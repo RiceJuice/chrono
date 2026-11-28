@@ -185,4 +185,3 @@ GRANT EXECUTE ON FUNCTION public.list_searchable_students_for_guardian(text[]) T
 REVOKE ALL ON FUNCTION public.search_students_for_guardian(text, text[]) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.search_students_for_guardian(text, text[]) TO authenticated;
 REVOKE ALL ON FUNCTION public.request_guardian_links(uuid[]) FROM anon;
-
