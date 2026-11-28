@@ -56,67 +56,62 @@ class GuardianPendingStatusList extends StatelessWidget {
                   child: Row(
                     children: [
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              link.childDisplayName,
-                              style: theme.textTheme.titleSmall,
-                            ),
-                            const SizedBox(height: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 9,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: chipColors.background,
-                                borderRadius: BorderRadius.circular(20),
-                                border:
-                                    status == GuardianPendingLinkStatus.waiting
-                                    ? Border.all(
-                                        color: scheme.onSurface.withValues(
-                                          alpha: 0.08,
-                                        ),
-                                      )
-                                    : null,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (status ==
-                                      GuardianPendingLinkStatus.waiting) ...[
-                                    Icon(
-                                      CupertinoIcons.clock,
-                                      size: 13,
-                                      color: chipColors.foreground,
-                                    ),
-                                    const SizedBox(width: 5),
-                                  ],
-                                  Flexible(
-                                    child: Text(
-                                      pendingLinkStatusLabel(status),
-                                      style: theme.textTheme.labelMedium
-                                          ?.copyWith(
-                                            color: chipColors.foreground,
-                                            fontWeight:
-                                                status ==
-                                                    GuardianPendingLinkStatus
-                                                        .waiting
-                                                ? FontWeight.w500
-                                                : FontWeight.w600,
-                                            letterSpacing: 0.1,
-                                          ),
-                                    ),
+                        child: Text(
+                          link.childDisplayName,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: chipColors.background,
+                          borderRadius: BorderRadius.circular(20),
+                          border: status == GuardianPendingLinkStatus.waiting
+                              ? Border.all(
+                                  color: scheme.onSurface.withValues(
+                                    alpha: 0.08,
                                   ),
-                                ],
+                                )
+                              : null,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (status ==
+                                GuardianPendingLinkStatus.waiting) ...[
+                              Icon(
+                                CupertinoIcons.clock,
+                                size: 13,
+                                color: chipColors.foreground,
+                              ),
+                              const SizedBox(width: 5),
+                            ],
+                            Flexible(
+                              child: Text(
+                                pendingLinkStatusLabel(status),
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: chipColors.foreground,
+                                  fontWeight:
+                                      status ==
+                                          GuardianPendingLinkStatus.waiting
+                                      ? FontWeight.w500
+                                      : FontWeight.w600,
+                                  letterSpacing: 0.1,
+                                ),
                               ),
                             ),
                           ],
                         ),
                       ),
                       if (status == GuardianPendingLinkStatus.waiting &&
-                          onSendReminder != null)
+                          onSendReminder != null) ...[
+                        const SizedBox(width: 8),
                         TextButton(
                           onPressed: reminderBusyLinkId == link.id
                               ? null
@@ -131,6 +126,7 @@ class GuardianPendingStatusList extends StatelessWidget {
                                 )
                               : const Text('Erinnern'),
                         ),
+                      ],
                     ],
                   ),
                 ),
