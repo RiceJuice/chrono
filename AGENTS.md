@@ -1,5 +1,9 @@
 # Chrono – dauerhafte Arbeitsregeln für Codex
 
+## Code-Stil
+
+- Verwende keine Emojis in Quellcode, Kommentaren oder String-Literalen. Wenn ein Symbol nötig ist, nutze ein vorhandenes Icon oder eine passende Textbeschriftung.
+
 ## Hot Reload im iOS-Simulator
 
 - Wenn du Dart-Code der App geändert hast und Chrono in einem iOS-Simulator über eine laufende Flutter-Debug-Sitzung geöffnet ist, führe nach der zusammenhängenden Änderung einen Hot Reload in dieser Sitzung aus.
