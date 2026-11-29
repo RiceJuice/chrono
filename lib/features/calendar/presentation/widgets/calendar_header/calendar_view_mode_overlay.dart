@@ -3,6 +3,8 @@ import 'package:chronoapp/features/calendar/presentation/widgets/calendar_week_l
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'calendar_view_toggle_style.dart';
+
 class CalendarViewModeOverlay extends StatelessWidget {
   const CalendarViewModeOverlay({
     required this.isOpen,
@@ -128,17 +130,23 @@ class _CalendarViewModeTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final tileColor = selected
-        ? scheme.primary.withValues(alpha: 0.08)
-        : Colors.transparent;
-    final foregroundColor = selected ? scheme.primary : scheme.onSurface;
+    final toggleStyle = CalendarViewToggleStyle.of(context);
+    final foregroundColor = scheme.onSurface;
+    const radius = BorderRadius.all(
+      Radius.circular(CalendarViewToggleStyle.tileRadius),
+    );
 
     return Material(
-      color: tileColor,
-      borderRadius: BorderRadius.circular(12),
+      color: selected ? toggleStyle.selectedTileFill : Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: selected
+            ? BorderSide(color: toggleStyle.selectedTileBorder)
+            : BorderSide.none,
+      ),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: radius,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
           child: Row(
@@ -150,7 +158,7 @@ class _CalendarViewModeTile extends StatelessWidget {
                   option.label,
                   style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                     color: scheme.onSurface,
-                    fontWeight: FontWeight.w400,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                     letterSpacing: -0.2,
                   ),
                 ),
@@ -158,7 +166,7 @@ class _CalendarViewModeTile extends StatelessWidget {
               SizedBox(
                 width: 28,
                 child: selected
-                    ? Icon(Icons.check_rounded, color: scheme.primary, size: 22)
+                    ? Icon(Icons.check_rounded, color: foregroundColor, size: 22)
                     : null,
               ),
             ],

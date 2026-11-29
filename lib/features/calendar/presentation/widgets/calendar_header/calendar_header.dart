@@ -11,6 +11,7 @@ import 'package:table_calendar/table_calendar.dart';
 import 'calendar_create_event_button.dart';
 import 'calendar_filter_deviation_icon.dart';
 import 'calendar_handle.dart';
+import 'calendar_view_toggle_style.dart';
 import 'custom_table_calendar.dart';
 
 const _headerMorphDuration = Duration(milliseconds: 420);
@@ -431,7 +432,7 @@ class _CalendarViewSegmentedControl extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final toggleStyle = CalendarViewToggleStyle.of(context);
     final textStyle = theme.textTheme.labelLarge?.copyWith(
       fontWeight: FontWeight.w600,
     );
@@ -443,8 +444,8 @@ class _CalendarViewSegmentedControl extends StatelessWidget {
       child: CupertinoSlidingSegmentedControl<CalendarViewMode>(
         groupValue: value,
         padding: const EdgeInsets.all(3),
-        backgroundColor: scheme.surfaceContainerHighest.withValues(alpha: 0.72),
-        thumbColor: scheme.surface,
+        backgroundColor: toggleStyle.track,
+        thumbColor: toggleStyle.thumb,
         onValueChanged: (nextValue) {
           if (nextValue == null) return;
           onChanged(nextValue);
@@ -453,7 +454,11 @@ class _CalendarViewSegmentedControl extends StatelessWidget {
           for (final option in options)
             option.mode: _CalendarViewSegment(
               label: option.label,
-              style: textStyle,
+              style: textStyle?.copyWith(
+                color: option.mode == value
+                    ? toggleStyle.selectedForeground
+                    : toggleStyle.unselectedForeground,
+              ),
             ),
         },
       ),
