@@ -6,6 +6,10 @@ import 'package:figma_squircle/figma_squircle.dart';
 import 'package:flutter/material.dart';
 
 /// Bildstreifen für Essen-Karten: feste Breite, Höhe aus dem Bildseitenverhältnis.
+///
+/// Fehlt das Bild oder lädt es nicht, bleibt der Streifen in der Grundgröße
+/// ([AppDimensions.eventCardImageWidth] × [AppDimensions.eventCardImageHeight])
+/// und zeigt [CalendarMealImagePlaceholder] statt eines Fehlersymbols.
 class CalendarMealCardImageStrip extends StatefulWidget {
   const CalendarMealCardImageStrip({
     super.key,
@@ -63,12 +67,43 @@ class _CalendarMealCardImageStripState extends State<CalendarMealCardImageStrip>
               CalendarEntryCachedImage(
                 entry: widget.entry,
                 placeholderColor: widget.placeholderColor,
+                errorPlaceholder: CalendarMealImagePlaceholder(
+                  backgroundColor: widget.placeholderColor,
+                ),
                 onAspectRatioResolved: _onAspectRatioResolved,
               ),
               if (widget.overlayColor != null)
                 Positioned.fill(child: ColoredBox(color: widget.overlayColor!)),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Ruhiger Platzhalter für ein fehlendes Essensbild: neutrale Fläche mit
+/// gedämpftem Besteck-Symbol, ohne Fehlersymbol oder Fehlertext.
+class CalendarMealImagePlaceholder extends StatelessWidget {
+  const CalendarMealImagePlaceholder({
+    super.key,
+    required this.backgroundColor,
+  });
+
+  final Color backgroundColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final iconColor = Theme.of(
+      context,
+    ).colorScheme.onSurfaceVariant.withValues(alpha: 0.6);
+    return Semantics(
+      label: 'Kein Bild verfügbar',
+      image: true,
+      child: ColoredBox(
+        color: backgroundColor,
+        child: Center(
+          child: Icon(Icons.restaurant_outlined, size: 28, color: iconColor),
         ),
       ),
     );

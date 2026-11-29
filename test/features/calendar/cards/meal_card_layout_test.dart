@@ -1,0 +1,120 @@
+import 'package:chronoapp/core/theme/app_theme.dart';
+import 'package:chronoapp/core/theme/theme_tokens.dart';
+import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
+import 'package:chronoapp/features/calendar/presentation/providers/meal_images_preference_provider.dart';
+import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/meal_card.dart';
+import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/calendar_entry_cached_image.dart';
+import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/calendar_meal_card_image_strip.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const _title = 'Gemüselasagne mit Salat und Joghurtdressing';
+
+CalendarEntry _meal({List<String>? imageUrls}) => CalendarEntry(
+  id: 'meal-1',
+  eventName: _title,
+  description: 'Dazu Obst',
+  startTime: DateTime(2030, 1, 7, 12, 30),
+  endTime: DateTime(2030, 1, 7, 13, 15),
+  accentColor: Colors.orange,
+  type: CalendarEntryType.meal,
+  imageUrls: imageUrls,
+);
+
+Future<void> _pumpCard(
+  WidgetTester tester,
+  CalendarEntry entry, {
+  required bool showImages,
+}) {
+  return tester.pumpWidget(
+    ProviderScope(
+      overrides: [showMealImagesProvider.overrideWithValue(showImages)],
+      child: MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(width: 360, child: MealCard(entry: entry)),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+void main() {
+  group('MealCard ohne Bildanzeige (B01)', () {
+    testWidgets('reserviert keinen Bildplatz', (tester) async {
+      await _pumpCard(tester, _meal(), showImages: false);
+      final sizeWithoutImages = tester.getSize(find.byType(MealCard));
+
+      await _pumpCard(
+        tester,
+        _meal(imageUrls: const ['https://example.invalid/a.jpg']),
+        showImages: false,
+      );
+
+      expect(find.byType(CalendarMealCardImageStrip), findsNothing);
+      expect(tester.getSize(find.byType(MealCard)), sizeWithoutImages);
+    });
+  });
+
+  group('MealCard mit Bildanzeige (B01)', () {
+    testWidgets('Bildstreifen hat vor dem Laden die Grundgröße', (
+      tester,
+    ) async {
+      await _pumpCard(
+        tester,
+        _meal(imageUrls: const ['https://example.invalid/a.jpg']),
+        showImages: true,
+      );
+
+      final strip = find.byType(CalendarEntryCachedImage);
+      expect(strip, findsOneWidget);
+      expect(
+        tester.getSize(strip),
+        const Size(
+          AppDimensions.eventCardImageWidth,
+          AppDimensions.eventCardImageHeight,
+        ),
+      );
+    });
+
+    testWidgets('fehlendes Bild nutzt den ruhigen Platzhalter', (
+      tester,
+    ) async {
+      await _pumpCard(
+        tester,
+        _meal(imageUrls: const ['https://example.invalid/a.jpg']),
+        showImages: true,
+      );
+
+      final image = tester.widget<CalendarEntryCachedImage>(
+        find.byType(CalendarEntryCachedImage),
+      );
+      expect(image.errorPlaceholder, isA<CalendarMealImagePlaceholder>());
+    });
+  });
+
+  testWidgets('Platzhalter zeigt kein Fehlersymbol', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: const Center(
+          child: SizedBox(
+            width: 120,
+            height: 96,
+            child: CalendarMealImagePlaceholder(backgroundColor: Colors.grey),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byIcon(Icons.restaurant_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.broken_image), findsNothing);
+    expect(find.bySemanticsLabel('Kein Bild verfügbar'), findsOneWidget);
+    semantics.dispose();
+  });
+}

@@ -22,6 +22,7 @@ class CalendarEntryCachedImage extends StatefulWidget {
     this.fit = BoxFit.cover,
     required this.placeholderColor,
     this.errorIconSize,
+    this.errorPlaceholder,
     this.onAspectRatioResolved,
   });
 
@@ -30,6 +31,9 @@ class CalendarEntryCachedImage extends StatefulWidget {
   final BoxFit fit;
   final Color placeholderColor;
   final double? errorIconSize;
+
+  /// Ersetzt das Fehlersymbol, wenn das Bild fehlt oder nicht lädt.
+  final Widget? errorPlaceholder;
 
   /// Breite geteilt durch Höhe (`ImageInfo.width / ImageInfo.height`).
   final ValueChanged<double>? onAspectRatioResolved;
@@ -174,10 +178,11 @@ class _CalendarEntryCachedImageState extends State<CalendarEntryCachedImage> {
   @override
   Widget build(BuildContext context) {
     final errorIconSize = widget.errorIconSize ?? 24;
-    final errorWidget = ColoredBox(
-      color: widget.placeholderColor,
-      child: Center(child: Icon(Icons.broken_image, size: errorIconSize)),
-    );
+    final errorWidget = widget.errorPlaceholder ??
+        ColoredBox(
+          color: widget.placeholderColor,
+          child: Center(child: Icon(Icons.broken_image, size: errorIconSize)),
+        );
 
     switch (_phase) {
       case _ImageLoadPhase.loading:
