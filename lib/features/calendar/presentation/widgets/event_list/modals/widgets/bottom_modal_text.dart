@@ -41,10 +41,14 @@ class BottomModalText extends ConsumerWidget {
     this.layout = BottomModalTextLayout.standard,
     this.includeScheduleSection = true,
     this.eventPart = BottomModalEventTextPart.full,
+    this.titleSuffix,
   });
 
   final CalendarEntry entry;
   final TextStyle? titleStyle;
+
+  /// Optionales Element hinter dem Titel (nur Standard-Layout).
+  final Widget? titleSuffix;
   final BottomModalTextLayout layout;
   final bool includeScheduleSection;
   final BottomModalEventTextPart eventPart;
@@ -65,6 +69,7 @@ class BottomModalText extends ConsumerWidget {
     return _StandardBottomModalTextContent(
       entry: entry,
       titleStyle: titleStyle,
+      titleSuffix: titleSuffix,
     );
   }
 }
@@ -305,10 +310,12 @@ class _StandardBottomModalTextContent extends ConsumerWidget {
   const _StandardBottomModalTextContent({
     required this.entry,
     this.titleStyle,
+    this.titleSuffix,
   });
 
   final CalendarEntry entry;
   final TextStyle? titleStyle;
+  final Widget? titleSuffix;
 
   static const double _kContentTop = AppSpacing.m;
 
@@ -363,10 +370,27 @@ class _StandardBottomModalTextContent extends ConsumerWidget {
             ),
             const SizedBox(height: AppSpacing.s),
           ],
-          Text(
-            lessonTitle,
-            style: titleStyle ?? theme.textTheme.titleLarge,
-          ),
+          if (titleSuffix == null)
+            Text(
+              lessonTitle,
+              style: titleStyle ?? theme.textTheme.titleLarge,
+            )
+          else
+            Text.rich(
+              TextSpan(
+                text: lessonTitle,
+                children: [
+                  WidgetSpan(
+                    alignment: PlaceholderAlignment.middle,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: titleSuffix,
+                    ),
+                  ),
+                ],
+              ),
+              style: titleStyle ?? theme.textTheme.titleLarge,
+            ),
           const SizedBox(height: AppSpacing.m),
           Text(
             '${AppDateTime.formatLocalHourMinute(entry.startTime)} – '
