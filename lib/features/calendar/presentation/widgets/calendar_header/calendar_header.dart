@@ -1,3 +1,4 @@
+import 'package:chronoapp/core/study/study_variants.dart';
 import 'package:chronoapp/core/widgets/app_hairline_divider.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/calendar_providers.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/calendar_view_options.dart';
@@ -13,6 +14,8 @@ import 'calendar_filter_deviation_icon.dart';
 import 'calendar_handle.dart';
 import 'calendar_view_toggle_style.dart';
 import 'custom_table_calendar.dart';
+import 'study/calendar_month_navigation.dart';
+import 'study/calendar_month_title_button.dart';
 
 const _headerMorphDuration = Duration(milliseconds: 420);
 const _headerMorphCurve = Cubic(0.2, 0.8, 0.2, 1);
@@ -133,6 +136,11 @@ class _CalendarHeaderState extends ConsumerState<CalendarHeader> {
         ? CalendarFormat.week
         : _calendarFormat;
     final selectedViewOption = calendarViewOptionFor(widget.viewMode);
+    final navVariant = ref.watch(studyVariantProvider(StudyFeature.nav));
+    final useMonthTitleMenu =
+        navVariant == StudyNavVariant.monthTitle && !widget.weekTimetableMode;
+    final monthPickerOpen =
+        useMonthTitleMenu && ref.watch(calendarMonthPickerOpenProvider);
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
@@ -159,39 +167,28 @@ class _CalendarHeaderState extends ConsumerState<CalendarHeader> {
               if (!usePhoneLandscapeChrome) ...[
                 AppBar(
                   toolbarHeight: widget.weekTimetableMode ? 50 : kToolbarHeight,
-                  title: AnimatedSwitcher(
-                    duration: _headerMorphDuration,
-                    switchInCurve: _headerMorphCurve,
-                    switchOutCurve: Curves.easeInCubic,
-                    transitionBuilder: (child, animation) {
-                      final curvedAnimation = CurvedAnimation(
-                        parent: animation,
-                        curve: _headerMorphCurve,
-                        reverseCurve: Curves.easeInCubic,
-                      );
-                      return FadeTransition(
-                        opacity: curvedAnimation,
-                        child: SlideTransition(
-                          position: Tween<Offset>(
-                            begin: const Offset(0, 0.12),
-                            end: Offset.zero,
-                          ).animate(curvedAnimation),
-                          child: child,
+                  title: useMonthTitleMenu
+                      ? CalendarMonthTitleButton(
+                          monthName: monthName,
+                          isOpen: monthPickerOpen,
+                          baseStyle: Theme.of(context).textTheme.headlineLarge,
+                          onPressed: _toggleMonthPicker,
+                          transitionBuilder: (child) =>
+                              _buildTitleSwitcher(child),
+                        )
+                      : _buildTitleSwitcher(
+                          AnimatedScale(
+                            duration: _headerMorphDuration,
+                            curve: _headerMorphCurve,
+                            scale: widget.weekTimetableMode ? 0.98 : 1,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              monthName,
+                              key: ValueKey<String>(monthName),
+                              style: Theme.of(context).textTheme.headlineLarge,
+                            ),
+                          ),
                         ),
-                      );
-                    },
-                    child: AnimatedScale(
-                      duration: _headerMorphDuration,
-                      curve: _headerMorphCurve,
-                      scale: widget.weekTimetableMode ? 0.98 : 1,
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        monthName,
-                        key: ValueKey<String>(monthName),
-                        style: Theme.of(context).textTheme.headlineLarge,
-                      ),
-                    ),
-                  ),
                   flexibleSpace: widget.showCenteredViewControl
                       ? SafeArea(
                           bottom: false,
@@ -342,6 +339,42 @@ class _CalendarHeaderState extends ConsumerState<CalendarHeader> {
         ),
       ),
     );
+  }
+
+  Widget _buildTitleSwitcher(Widget child) {
+    return AnimatedSwitcher(
+      duration: _headerMorphDuration,
+      switchInCurve: _headerMorphCurve,
+      switchOutCurve: Curves.easeInCubic,
+      transitionBuilder: (child, animation) {
+        final curvedAnimation = CurvedAnimation(
+          parent: animation,
+          curve: _headerMorphCurve,
+          reverseCurve: Curves.easeInCubic,
+        );
+        return FadeTransition(
+          opacity: curvedAnimation,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 0.12),
+              end: Offset.zero,
+            ).animate(curvedAnimation),
+            child: child,
+          ),
+        );
+      },
+      child: child,
+    );
+  }
+
+  /// Studienmodus R01a-A: Monatsmenü am Titel öffnen/schließen.
+  void _toggleMonthPicker() {
+    HapticFeedback.mediumImpact();
+    final isOpen = ref.read(calendarMonthPickerOpenProvider);
+    if (!isOpen) {
+      ref.read(calendarViewModeOverlayOpenProvider.notifier).set(isOpen: false);
+    }
+    ref.read(calendarMonthPickerOpenProvider.notifier).set(isOpen: !isOpen);
   }
 
   int _isoWeekNumber(DateTime date) {
