@@ -35,20 +35,32 @@ class CalendarHandle extends StatelessWidget {
           onVerticalDragEnd: onVerticalDragEnd,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(24, 8, 24, 10),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              curve: Curves.easeOutCubic,
-              width: isPressed ? 42 : 36,
-              height: 5,
-              decoration: BoxDecoration(
-                color: Theme.of(
-                  context,
-                ).colorScheme.onSurface.withValues(alpha: isPressed ? 1 : 0.6),
-                borderRadius: BorderRadius.circular(999),
-              ),
-            ),
+            child: CalendarHandlePill(isPressed: isPressed),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Der Strich des Griffs inkl. Press-Animation.
+class CalendarHandlePill extends StatelessWidget {
+  const CalendarHandlePill({super.key, required this.isPressed});
+
+  final bool isPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+      width: isPressed ? 42 : 36,
+      height: 5,
+      decoration: BoxDecoration(
+        color: Theme.of(
+          context,
+        ).colorScheme.onSurface.withValues(alpha: isPressed ? 1 : 0.6),
+        borderRadius: BorderRadius.circular(999),
       ),
     );
   }

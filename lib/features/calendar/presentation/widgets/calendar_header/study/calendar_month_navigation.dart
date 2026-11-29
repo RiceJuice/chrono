@@ -51,3 +51,82 @@ DateTime clampToCalendarRange(DateTime day) {
 void selectCalendarDay(WidgetRef ref, DateTime day) {
   ref.read(selectedDayProvider.notifier).update(clampToCalendarRange(day));
 }
+
+/// ISO-Kalenderwoche (wie im Kalenderheader).
+int isoWeekNumber(DateTime date) {
+  final day = DateTime(date.year, date.month, date.day);
+  final thursday = day.add(Duration(days: DateTime.thursday - day.weekday));
+  final firstThursday = DateTime(thursday.year, 1, 4);
+  final weekOneThursday = firstThursday.add(
+    Duration(days: DateTime.thursday - firstThursday.weekday),
+  );
+  return 1 + thursday.difference(weekOneThursday).inDays ~/ 7;
+}
+
+/// Fortlaufender Index des Monats bzw. der Woche von [day] (für Abstände).
+int calendarPageIndex(DateTime day, {required bool weekFormat}) {
+  if (weekFormat) {
+    final monday = AppDateTime.localMondayOfWeek(day);
+    return AppDateTime.localCalendarDaysBetween(kCalendarTableFirstDay, monday) ~/
+        7;
+  }
+  return day.year * 12 + day.month - 1;
+}
+
+/// Erster Tag (Monat) bzw. Montag (Woche) [offset] Seiten nach [focusedDay].
+DateTime calendarPageStart(
+  DateTime focusedDay, {
+  required bool weekFormat,
+  required int offset,
+}) {
+  if (weekFormat) {
+    return AppDateTime.addLocalCalendarDays(
+      AppDateTime.localMondayOfWeek(focusedDay),
+      offset * 7,
+    );
+  }
+  return DateTime(focusedDay.year, focusedDay.month + offset);
+}
+
+/// Liegt die Seite [offset] noch im Kalenderbereich?
+bool isCalendarPageInRange(
+  DateTime focusedDay, {
+  required bool weekFormat,
+  required int offset,
+}) {
+  final start = calendarPageStart(
+    focusedDay,
+    weekFormat: weekFormat,
+    offset: offset,
+  );
+  if (!weekFormat) return isCalendarMonthInRange(start);
+  final end = AppDateTime.addLocalCalendarDays(start, 6);
+  return !end.isBefore(kCalendarTableFirstDay) &&
+      !start.isAfter(kCalendarTableLastDay);
+}
+
+/// Tag, der beim Wechsel um [offset] Seiten gewählt wird – wie beim Wischen
+/// im Raster: Monat → heute (falls im Zielmonat) sonst der 1.; Woche →
+/// gleicher Wochentag wie der gewählte Tag.
+DateTime calendarSwipeTargetDay({
+  required DateTime focusedDay,
+  required DateTime selectedDay,
+  required bool weekFormat,
+  required int offset,
+  DateTime? today,
+}) {
+  final start = calendarPageStart(
+    focusedDay,
+    weekFormat: weekFormat,
+    offset: offset,
+  );
+  if (weekFormat) {
+    return AppDateTime.sameWeekdayInWeekOf(
+      weekReference: start,
+      weekdaySource: selectedDay,
+    );
+  }
+  final now = today ?? AppDateTime.todayLocal();
+  if (now.year == start.year && now.month == start.month) return now;
+  return start;
+}
