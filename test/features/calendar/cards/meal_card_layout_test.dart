@@ -5,6 +5,7 @@ import 'package:chronoapp/features/calendar/presentation/providers/meal_images_p
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/meal_card.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/calendar_entry_cached_image.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/calendar_meal_card_image_strip.dart';
+import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/calendar_meal_period_label.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/types/meal_bottom_modal.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/bottom_modal_images.dart';
 import 'package:flutter/material.dart';
@@ -132,5 +133,35 @@ void main() {
     );
     expect(find.byType(BottomModalImages), findsNothing);
     expect(find.text('Kein Bild vorhanden.'), findsNothing);
+  });
+
+  group('Etikett Mittag/Abendessen (B02)', () {
+    for (final width in [320.0, 360.0, 430.0]) {
+      testWidgets('überdeckt ohne Bild den Titel nicht bei $width dp', (
+        tester,
+      ) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [showMealImagesProvider.overrideWithValue(false)],
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: Align(
+                  alignment: Alignment.topLeft,
+                  child: SizedBox(
+                    width: width,
+                    child: MealCard(entry: _meal()),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        final title = tester.getRect(find.text(_title));
+        final chip = tester.getRect(find.byType(CalendarMealPeriodLabel));
+        expect(title.overlaps(chip), isFalse);
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 }

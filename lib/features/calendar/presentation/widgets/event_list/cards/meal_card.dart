@@ -87,6 +87,56 @@ class MealCard extends ConsumerWidget {
     }
 
     final rowHorizontalPadding = listTileHorizontalPadding ?? AppSpacing.l;
+    final showImageStrip =
+        !homeWidgetSnapshot &&
+        showMealImages &&
+        ((entry.imageUrls?.isNotEmpty ?? false) ||
+            (entry.imagePaths?.isNotEmpty ?? false));
+    final content = IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.s,
+                vertical: AppSpacing.s,
+              ),
+              child: TextContent(
+                entry: entry,
+                primaryTextColor: style.primaryTextColor,
+                secondaryTextColor: style.secondaryTextColor,
+                showInlineTimeRange: showInlineTimeRange ?? !showTimeColumn,
+                descriptionMaxLines: 2,
+              ),
+            ),
+          ),
+          if (showImageStrip)
+            CalendarMealCardImageStrip(
+              entry: entry,
+              placeholderColor: Theme.of(
+                context,
+              ).colorScheme.surfaceContainerHighest,
+              overlayColor: style.imageOverlayOpacity > 0
+                  ? Theme.of(context).colorScheme.surface.withValues(
+                      alpha: style.imageOverlayOpacity,
+                    )
+                  : null,
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.only(
+                top: AppSpacing.s,
+                right: AppSpacing.s,
+              ),
+              child: CalendarMealPeriodLabel(
+                startTime: entry.startTime,
+                textColor: style.secondaryTextColor,
+              ),
+            ),
+        ],
+      ),
+    );
 
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: rowHorizontalPadding),
@@ -121,50 +171,16 @@ class MealCard extends ConsumerWidget {
                       borderRadius: BorderRadius.circular(AppRadius.s),
                       color: style.cardBackgroundColor,
                     ),
-                    child: CalendarMealCardPeriodOverlay(
-                      entry: entry,
-                      labelTextColor: style.secondaryTextColor,
-                      child: IntrinsicHeight(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: AppSpacing.s,
-                                  vertical: AppSpacing.s,
-                                ),
-                                child: TextContent(
-                                  entry: entry,
-                                  primaryTextColor: style.primaryTextColor,
-                                  secondaryTextColor: style.secondaryTextColor,
-                                  showInlineTimeRange:
-                                      showInlineTimeRange ?? !showTimeColumn,
-                                  descriptionMaxLines: 2,
-                                ),
-                              ),
-                            ),
-                            if (!homeWidgetSnapshot &&
-                                showMealImages &&
-                                ((entry.imageUrls?.isNotEmpty ?? false) ||
-                                    (entry.imagePaths?.isNotEmpty ?? false)))
-                              CalendarMealCardImageStrip(
-                                entry: entry,
-                                placeholderColor: Theme.of(
-                                  context,
-                                ).colorScheme.surfaceContainerHighest,
-                                overlayColor: style.imageOverlayOpacity > 0
-                                    ? Theme.of(
-                                        context,
-                                      ).colorScheme.surface.withValues(
-                                        alpha: style.imageOverlayOpacity,
-                                      )
-                                    : null,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
+                    child: showImageStrip
+                        // Mit Bild liegt das Etikett auf dem Bild.
+                        ? CalendarMealCardPeriodOverlay(
+                            entry: entry,
+                            labelTextColor: style.secondaryTextColor,
+                            child: content,
+                          )
+                        // Ohne Bild bekommt das Etikett eigenen Platz neben
+                        // dem Titel, damit es ihn nicht überdeckt.
+                        : content,
                   ),
                 ),
               ],
