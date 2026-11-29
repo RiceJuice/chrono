@@ -5,6 +5,8 @@ import 'package:chronoapp/features/calendar/presentation/providers/meal_images_p
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/meal_card.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/calendar_entry_cached_image.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/calendar_meal_card_image_strip.dart';
+import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/types/meal_bottom_modal.dart';
+import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/bottom_modal_images.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -116,5 +118,19 @@ void main() {
     expect(find.byIcon(Icons.broken_image), findsNothing);
     expect(find.bySemanticsLabel('Kein Bild verfügbar'), findsOneWidget);
     semantics.dispose();
+  });
+
+  testWidgets('Detail ohne Bild zeigt keine leere Bildfläche', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [showMealImagesProvider.overrideWithValue(true)],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(body: MealBottomModal(entry: _meal())),
+        ),
+      ),
+    );
+    expect(find.byType(BottomModalImages), findsNothing);
+    expect(find.text('Kein Bild vorhanden.'), findsNothing);
   });
 }

@@ -12,12 +12,14 @@ class MealBottomModal extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final showMealImages = ref.watch(showMealImagesProvider);
+    final hasImages = (entry.imageUrls?.isNotEmpty ?? false) ||
+        (entry.imagePaths?.isNotEmpty ?? false);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (showMealImages)
+        if (showMealImages && hasImages)
           BottomModalImages(
             entry: entry,
             layout: BottomModalImagesLayout.single,

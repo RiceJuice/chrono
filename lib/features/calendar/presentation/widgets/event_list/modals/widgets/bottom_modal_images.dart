@@ -4,6 +4,8 @@ import 'package:chronoapp/features/calendar/data/calendar_image_cache_key.dart';
 import 'package:chronoapp/features/calendar/data/calendar_image_cache_manager.dart';
 import 'package:chronoapp/features/calendar/data/calendar_images.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
+import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/calendar_meal_card_image_strip.dart'
+    show CalendarMealImagePlaceholder;
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/bottom_modal_header.dart'
     show BottomModalHandle;
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/event_bottom_modal_typography.dart';
@@ -438,22 +440,14 @@ class _BottomModalImagesState extends State<BottomModalImages> {
         child: const SkeletonLoader(),
       );
     }
-    if (hasError) {
+    // Essen: fehlendes Bild ruhig darstellen, ohne Fehlersymbol oder -text.
+    final mealPlaceholder = CalendarMealImagePlaceholder(
+      backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+    );
+    if (hasError || imageUrls.isEmpty) {
       return _ModalSingleImageFrame(
         backgroundColor: imagePanelBg,
-        child: _NoImageState(
-          icon: Icons.error_outline,
-          text: 'Bild konnte nicht geladen werden.',
-        ),
-      );
-    }
-    if (imageUrls.isEmpty) {
-      return _ModalSingleImageFrame(
-        backgroundColor: imagePanelBg,
-        child: const _NoImageState(
-          icon: Icons.image_not_supported_outlined,
-          text: 'Kein Bild vorhanden.',
-        ),
+        child: mealPlaceholder,
       );
     }
     final imageUrl = imageUrls.first;
@@ -473,10 +467,7 @@ class _BottomModalImagesState extends State<BottomModalImages> {
         fadeInDuration: Duration.zero,
         fadeOutDuration: Duration.zero,
         placeholder: (context, _) => const SkeletonLoader(),
-        errorWidget: (context, _, _) => ColoredBox(
-          color: imagePanelBg,
-          child: const Icon(Icons.broken_image, size: 50),
-        ),
+        errorWidget: (context, _, _) => mealPlaceholder,
       ),
     );
   }
