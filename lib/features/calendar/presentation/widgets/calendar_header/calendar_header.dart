@@ -14,6 +14,7 @@ import 'calendar_filter_deviation_icon.dart';
 import 'calendar_handle.dart';
 import 'calendar_view_toggle_style.dart';
 import 'custom_table_calendar.dart';
+import 'study/calendar_handle_labels.dart';
 import 'study/calendar_handle_pills.dart';
 import 'study/calendar_month_navigation.dart';
 import 'study/calendar_month_title_button.dart';
@@ -338,6 +339,30 @@ class _CalendarHeaderState extends ConsumerState<CalendarHeader> {
                               });
                             },
                           )
+                        : navVariant == StudyNavVariant.handleLabels
+                        ? CalendarHandleLabels(
+                            key: const ValueKey<String>('day-header-labels'),
+                            focusedDay: ref.watch(focusedDayProvider),
+                            weekFormat: calendarFormat != CalendarFormat.month,
+                            isHandlePressed: _isHandlePressed,
+                            onNavigate: _navigateByPills,
+                            transitionBuilder: _buildTitleSwitcher,
+                            onHandleTapDown: (_) {
+                              setState(() {
+                                _isHandlePressed = true;
+                              });
+                            },
+                            onHandleTapUp: (_) {
+                              setState(() {
+                                _isHandlePressed = false;
+                              });
+                            },
+                            onHandleTapCancel: () {
+                              setState(() {
+                                _isHandlePressed = false;
+                              });
+                            },
+                          )
                         : CalendarHandle(
                             key: const ValueKey<String>('day-header-handle'),
                             isPressed: _isHandlePressed,
@@ -391,8 +416,8 @@ class _CalendarHeaderState extends ConsumerState<CalendarHeader> {
     );
   }
 
-  /// Studienmodus R01a-C: Wechsel um [offset] Monate bzw. Wochen, mit
-  /// derselben Tagesauswahl wie beim Wischen im Raster.
+  /// Studienmodus R01a-C und R01a-D: Wechsel um [offset] Monate bzw. Wochen,
+  /// mit derselben Tagesauswahl wie beim Wischen im Raster.
   void _navigateByPills(int offset) {
     final weekFormat = _calendarFormat != CalendarFormat.month;
     if (!isCalendarPageInRange(
