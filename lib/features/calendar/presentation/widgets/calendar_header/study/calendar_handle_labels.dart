@@ -38,21 +38,16 @@ class CalendarHandleLabels extends StatelessWidget {
   final GestureTapUpCallback? onHandleTapUp;
   final GestureTapCancelCallback? onHandleTapCancel;
 
-  /// Innenabstände des Griffs in [CalendarHandle] (oben 8, unten 10).
-  static const double handleTopPadding = 8;
-  static const double handleBottomPadding = 10;
-  static const double handleStrokeHeight = 5;
-
-  /// Höhe der bisherigen Griffzeile: 8 + 5 + 10 = 23 dp.
-  static const double rowHeight =
-      handleTopPadding + handleStrokeHeight + handleBottomPadding;
+  /// Höhe der Zeile. Die bisherige Griffzeile ist 23 dp hoch (8 + 5 + 10);
+  /// für lesbare Beschriftungen ist D bewusst 36 dp hoch (wie im Mockup).
+  static const double rowHeight = 36;
   static const double handleSlotWidth = 56;
 
   /// Gleicher horizontaler Innenabstand wie das Kalenderraster (Zellrand).
   static const double horizontalInset = kCalendarDayCellMargin;
 
-  static const double fontSize = 12;
-  static const double iconSize = 14;
+  static const double fontSize = 14;
+  static const double iconSize = 18;
   static const double iconGap = 2;
   static const double pressedOpacity = 0.5;
 
@@ -110,14 +105,8 @@ class CalendarHandleLabels extends StatelessWidget {
               onTapCancel: onHandleTapCancel,
               child: SizedBox(
                 width: handleSlotWidth,
-                child: Padding(
-                  padding: const EdgeInsets.only(
-                    top: handleTopPadding,
-                    bottom: handleBottomPadding,
-                  ),
-                  child: Center(
-                    child: CalendarHandlePill(isPressed: isHandlePressed),
-                  ),
+                child: Center(
+                  child: CalendarHandlePill(isPressed: isHandlePressed),
                 ),
               ),
             ),
@@ -224,12 +213,7 @@ class _NeighborLabelState extends State<_NeighborLabel> {
           curve: Curves.easeOutCubic,
           opacity: _pressed ? CalendarHandleLabels.pressedOpacity : 1,
           child: Padding(
-            // Mitte der Schrift auf Höhe der Griffmitte (8 + 2,5 dp von oben).
-            padding: const EdgeInsets.only(
-              bottom:
-                  CalendarHandleLabels.handleBottomPadding -
-                  CalendarHandleLabels.handleTopPadding,
-            ),
+            padding: EdgeInsets.zero,
             child: widget.transitionBuilder(
               KeyedSubtree(
                 key: ValueKey<String>(widget.text),

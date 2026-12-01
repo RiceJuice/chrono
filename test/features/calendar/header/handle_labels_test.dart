@@ -117,26 +117,27 @@ void main() {
     });
   }
 
-  testWidgets('Zeile ist nicht höher als die bisherige Griffzeile', (
-    tester,
-  ) async {
-    await _pump(tester, CalendarHandle(isPressed: false));
-    final before = tester.getSize(find.byType(CalendarHandle)).height;
+  testWidgets('Zeile ist 36 dp hoch, auch bei großer Schrift', (tester) async {
+    await _pump(tester, _Harness(initialDay: DateTime(2026, 12, 1)));
+    expect(
+      tester.getSize(find.byType(CalendarHandleLabels)).height,
+      CalendarHandleLabels.rowHeight,
+    );
     await _pump(
       tester,
       _Harness(initialDay: DateTime(2026, 12, 1)),
       textScale: 3,
     );
-    final after = tester.getSize(find.byType(CalendarHandleLabels)).height;
-    expect(before, 23);
-    expect(after, before);
+    expect(tester.getSize(find.byType(CalendarHandleLabels)).height, 36);
   });
 
-  testWidgets('Griff sitzt an derselben Stelle wie bisher', (tester) async {
-    await _pump(tester, CalendarHandle(isPressed: false));
-    final before = tester.getRect(find.byType(CalendarHandlePill));
+  testWidgets('Griff sitzt mittig in der Zeile', (tester) async {
     await _pump(tester, _Harness(initialDay: DateTime(2026, 12, 1)));
-    expect(tester.getRect(find.byType(CalendarHandlePill)), before);
+    final row = tester.getRect(find.byType(CalendarHandleLabels));
+    final pill = tester.getRect(find.byType(CalendarHandlePill));
+    expect(pill.size, const Size(36, 5));
+    expect(pill.center.dy, closeTo(row.center.dy, 0.01));
+    expect(pill.center.dx, closeTo(row.center.dx, 0.01));
   });
 
   testWidgets('Keine Knöpfe, Ripples, Hintergründe oder Rahmen', (
