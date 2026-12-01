@@ -84,6 +84,45 @@ void main() {
     );
   });
 
+  testWidgets('D ist wählbar, bleibt gespeichert und wird zurückgesetzt', (
+    tester,
+  ) async {
+    final container = await _pumpFooter(tester);
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.text(_version));
+    }
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('D – Nachbarmonate am Griff'));
+    await tester.pumpAndSettle();
+    expect(
+      container.read(studyVariantProvider(StudyFeature.nav)),
+      StudyNavVariant.handleLabels,
+    );
+    final preferences = await SharedPreferences.getInstance();
+    expect(preferences.getString('study_variant_nav'), 'handle_labels');
+
+    // Nach Neustart: neuer Container liest den gespeicherten Wert.
+    final restarted = ProviderContainer();
+    addTearDown(restarted.dispose);
+    restarted.read(studyVariantsProvider);
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+    expect(
+      restarted.read(studyVariantProvider(StudyFeature.nav)),
+      StudyNavVariant.handleLabels,
+    );
+
+    await tester.ensureVisible(find.text('Alle auf bisher'));
+    await tester.tap(find.text('Alle auf bisher'));
+    await tester.pumpAndSettle();
+    expect(
+      container.read(studyVariantProvider(StudyFeature.nav)),
+      StudyNavVariant.current,
+    );
+    expect(preferences.getString('study_variant_nav'), 'current');
+  });
+
   test('gespeicherte Auswahl wird geladen', () async {
     SharedPreferences.setMockInitialValues({
       'study_variant_nav': 'month_title',

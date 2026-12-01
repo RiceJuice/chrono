@@ -18,6 +18,10 @@ enum StudyFeature {
         StudyNavVariant.handlePills,
         'C: Striche neben dem Griff',
       ),
+      StudyVariantOption(
+        StudyNavVariant.handleLabels,
+        'D – Nachbarmonate am Griff',
+      ),
     ],
   );
 
@@ -47,6 +51,7 @@ abstract final class StudyNavVariant {
   static const current = 'current';
   static const monthTitle = 'month_title';
   static const handlePills = 'handle_pills';
+  static const handleLabels = 'handle_labels';
 }
 
 class StudyVariantsController extends Notifier<Map<StudyFeature, String>> {
