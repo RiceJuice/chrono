@@ -22,6 +22,10 @@ enum StudyFeature {
         StudyNavVariant.handleLabels,
         'D – Nachbarmonate am Griff',
       ),
+      StudyVariantOption(
+        StudyNavVariant.monthTitleHandleLabels,
+        'A + D – Monatsmenü und Nachbarmonate',
+      ),
     ],
   );
 
@@ -52,6 +56,20 @@ abstract final class StudyNavVariant {
   static const monthTitle = 'month_title';
   static const handlePills = 'handle_pills';
   static const handleLabels = 'handle_labels';
+
+  /// Kombination: Titel wie A, Griffzeile wie D.
+  static const monthTitleHandleLabels = 'month_title_handle_labels';
+
+  /// Titel mit Monatsmenü (A)? Gilt für A allein und in Kombinationen.
+  static bool hasMonthTitleMenu(String value) =>
+      value == monthTitle || value == monthTitleHandleLabels;
+
+  /// Striche neben dem Griff (C)?
+  static bool hasHandlePills(String value) => value == handlePills;
+
+  /// Nachbarmonate neben dem Griff (D)? Gilt für D allein und in Kombinationen.
+  static bool hasHandleLabels(String value) =>
+      value == handleLabels || value == monthTitleHandleLabels;
 }
 
 class StudyVariantsController extends Notifier<Map<StudyFeature, String>> {

@@ -123,6 +123,60 @@ void main() {
     expect(preferences.getString('study_variant_nav'), 'current');
   });
 
+  test('Kombination A + D: Titel wie A, Griffzeile wie D', () {
+    const combo = StudyNavVariant.monthTitleHandleLabels;
+    expect(StudyNavVariant.hasMonthTitleMenu(combo), isTrue);
+    expect(StudyNavVariant.hasHandleLabels(combo), isTrue);
+    expect(StudyNavVariant.hasHandlePills(combo), isFalse);
+    // Einzelvarianten bleiben getrennt.
+    expect(
+      StudyNavVariant.hasHandleLabels(StudyNavVariant.monthTitle),
+      isFalse,
+    );
+    expect(
+      StudyNavVariant.hasMonthTitleMenu(StudyNavVariant.handleLabels),
+      isFalse,
+    );
+    expect(
+      StudyNavVariant.hasMonthTitleMenu(StudyNavVariant.handlePills),
+      isFalse,
+    );
+    expect(StudyNavVariant.hasHandleLabels(StudyNavVariant.current), isFalse);
+    expect(StudyFeature.nav.allows(combo), isTrue);
+  });
+
+  testWidgets('A + D ist im Menü wählbar, bleibt gespeichert, Reset wirkt', (
+    tester,
+  ) async {
+    final container = await _pumpFooter(tester);
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.text(_version));
+    }
+    await tester.pumpAndSettle();
+
+    final option = find.text('A + D – Monatsmenü und Nachbarmonate');
+    await tester.ensureVisible(option);
+    await tester.tap(option);
+    await tester.pumpAndSettle();
+    expect(
+      container.read(studyVariantProvider(StudyFeature.nav)),
+      StudyNavVariant.monthTitleHandleLabels,
+    );
+    final preferences = await SharedPreferences.getInstance();
+    expect(
+      preferences.getString('study_variant_nav'),
+      'month_title_handle_labels',
+    );
+
+    await tester.ensureVisible(find.text('Alle auf bisher'));
+    await tester.tap(find.text('Alle auf bisher'));
+    await tester.pumpAndSettle();
+    expect(
+      container.read(studyVariantProvider(StudyFeature.nav)),
+      StudyNavVariant.current,
+    );
+  });
+
   test('gespeicherte Auswahl wird geladen', () async {
     SharedPreferences.setMockInitialValues({
       'study_variant_nav': 'month_title',

@@ -140,7 +140,8 @@ class _CalendarHeaderState extends ConsumerState<CalendarHeader> {
     final selectedViewOption = calendarViewOptionFor(widget.viewMode);
     final navVariant = ref.watch(studyVariantProvider(StudyFeature.nav));
     final useMonthTitleMenu =
-        navVariant == StudyNavVariant.monthTitle && !widget.weekTimetableMode;
+        StudyNavVariant.hasMonthTitleMenu(navVariant) &&
+            !widget.weekTimetableMode;
     final monthPickerOpen =
         useMonthTitleMenu && ref.watch(calendarMonthPickerOpenProvider);
 
@@ -316,7 +317,7 @@ class _CalendarHeaderState extends ConsumerState<CalendarHeader> {
                       )
                     : usePhoneLandscapeChrome
                         ? const SizedBox.shrink()
-                        : navVariant == StudyNavVariant.handlePills
+                        : StudyNavVariant.hasHandlePills(navVariant)
                         ? CalendarHandlePills(
                             key: const ValueKey<String>('day-header-pills'),
                             focusedDay: ref.watch(focusedDayProvider),
@@ -339,7 +340,7 @@ class _CalendarHeaderState extends ConsumerState<CalendarHeader> {
                               });
                             },
                           )
-                        : navVariant == StudyNavVariant.handleLabels
+                        : StudyNavVariant.hasHandleLabels(navVariant)
                         ? CalendarHandleLabels(
                             key: const ValueKey<String>('day-header-labels'),
                             focusedDay: ref.watch(focusedDayProvider),

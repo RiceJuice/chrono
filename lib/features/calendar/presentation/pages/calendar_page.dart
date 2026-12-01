@@ -580,8 +580,9 @@ class _CalendarPageState extends ConsumerState<CalendarPage>
         onClose: _closeViewModeOverlay,
         onSelected: _onCalendarViewModeChanged,
       ),
-      if (ref.watch(studyVariantProvider(StudyFeature.nav)) ==
-          StudyNavVariant.monthTitle)
+      if (StudyNavVariant.hasMonthTitleMenu(
+        ref.watch(studyVariantProvider(StudyFeature.nav)),
+      ))
         _buildStudyMonthPicker(),
     ];
 
