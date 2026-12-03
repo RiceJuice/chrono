@@ -1018,12 +1018,24 @@ struct ChronoScheduleLiveActivity: Widget {
             TimetableDynamicIslandBottomView(data: data, layout: .timetableDynamicIsland)
           }
         } compactLeading: {
-          Text(data.compactLeadingLabel)
-            .font(.subheadline.weight(.semibold))
-            .foregroundColor(.white)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-            .frame(maxWidth: .infinity, alignment: .leading)
+          // In Pausen / vor Unterrichtsbeginn zeigt ein Pfeil, dass die Stunde
+          // erst nach dem Countdown beginnt und nicht bereits laeuft.
+          HStack(spacing: 3) {
+            if data.isPreStart {
+              Image(systemName: "arrow.forward")
+                .font(.caption.weight(.bold))
+                .foregroundColor(.white.opacity(0.7))
+            }
+            Text(data.compactLeadingLabel)
+              .font(.subheadline.weight(.semibold))
+              .foregroundColor(.white)
+              .lineLimit(1)
+              .minimumScaleFactor(0.8)
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .accessibilityElement(children: .combine)
+          .accessibilityLabel(
+            data.isPreStart ? "Als Nächstes: \(data.currentTitle)" : data.currentTitle)
         } compactTrailing: {
           if data.segmentEnd > data.segmentStart {
             Text(
