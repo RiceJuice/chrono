@@ -10,6 +10,7 @@ import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/filter/calendar/calendar_filter_options_providers.dart';
 import 'package:chronoapp/core/widgets/app_modal_sheet.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/calendar_event_write_repository.dart';
@@ -219,7 +220,9 @@ class _CalendarEventFormPageState extends ConsumerState<CalendarEventFormPage> {
   }
 
   void _logUpload(String message) {
-    debugPrint('[EventSourceUpload] $message');
+    if (kDebugMode) {
+      debugPrint('[EventSourceUpload] $message');
+    }
   }
 
   Future<void> _onHeaderSave() async {
@@ -491,7 +494,9 @@ class _CalendarEventFormPageState extends ConsumerState<CalendarEventFormPage> {
           return EventAttachmentPicker.pickDocuments();
       }
     } catch (e, stack) {
-      debugPrint('[EventAttach] picker failed: $e\n$stack');
+      if (kDebugMode) {
+        debugPrint('[EventAttach] picker failed: $e\n$stack');
+      }
       if (mounted) {
         showAppToast(
           context,
@@ -642,7 +647,9 @@ class _CalendarEventFormPageState extends ConsumerState<CalendarEventFormPage> {
               );
             }
           } catch (e, stack) {
-            debugPrint('[EventForm] broadcast failed: $e\n$stack');
+            if (kDebugMode) {
+              debugPrint('[EventForm] broadcast failed: $e\n$stack');
+            }
             if (mounted) {
               showAppToast(
                 context,
@@ -665,7 +672,9 @@ class _CalendarEventFormPageState extends ConsumerState<CalendarEventFormPage> {
     } catch (e, stack) {
       await AppHaptics.error();
       if (!mounted) return;
-      debugPrint('[EventForm] save failed: $e\n$stack');
+      if (kDebugMode) {
+        debugPrint('[EventForm] save failed: $e\n$stack');
+      }
       showAppToast(
         context,
         'Speichern fehlgeschlagen. Bitte erneut versuchen.',
