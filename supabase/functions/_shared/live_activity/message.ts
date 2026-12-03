@@ -7,6 +7,8 @@ export type LiveActivityDevice = {
   fcm_token: string;
   push_to_start_token: string | null;
   live_activity_push_token: string | null;
+  /** App meldet den Token einer per Push gestarteten Activity zurueck. */
+  live_activity_push_start: boolean;
 };
 
 /** Gleiche ID wie liveActivityCustomIdForTimetableDay() in der App. */
@@ -80,6 +82,9 @@ export async function liveActivityMessage(
     };
   }
 
+  // Ohne Rueckmeldung des Update-Tokens bliebe eine per Push gestartete
+  // Activity stehen, bis die App geoeffnet wird.
+  if (action === "start" && !device.live_activity_push_start) return null;
   const liveActivityToken =
     (action === "start"
       ? device.push_to_start_token

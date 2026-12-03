@@ -152,8 +152,8 @@ AS $$
     ) AS is_free
   ),
   -- Erst die wenigen Serien des Tages bestimmen (billiger Wochentag-Vorfilter,
-  -- dann die exakte Regel), danach die teurere Faecherwahl pruefen. Das haelt
-  -- den Minuten-Takt bei wenigen Millisekunden.
+  -- dann die exakte Regel), danach die teurere Faecherwahl pruefen. Das spart
+  -- den Grossteil der Rechenzeit im Minuten-Takt.
   occurring AS MATERIALIZED (
     SELECT cs.id, cs.event_name, cs.location, cs.class, cs.schooltrack, cs.start_time, cs.end_time
     FROM public.calendar_series cs
@@ -211,6 +211,15 @@ AS $$
 $$;
 
 -- 3. Zustand je Kohorte -------------------------------------------------------
+
+-- Nur Apps, die den Update-Token einer per Push gestarteten Activity selbst
+-- zurueckmelden, bekommen Push-to-Start. Aeltere Versionen wuerden sonst eine
+-- Activity zeigen, die bis zum Oeffnen der App nicht mehr aktualisiert wird.
+ALTER TABLE public.profile_push_devices
+  ADD COLUMN IF NOT EXISTS live_activity_push_start boolean NOT NULL DEFAULT false;
+
+COMMENT ON COLUMN public.profile_push_devices.live_activity_push_start IS
+  'iOS-App meldet Tokens per Push gestarteter Live Activities (setzt die App selbst).';
 
 CREATE TABLE IF NOT EXISTS public.live_activity_cohorts (
   cohort text PRIMARY KEY,

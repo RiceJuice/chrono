@@ -185,16 +185,18 @@ supabase functions deploy notify-event-change
 **Grenzen:** `start` 15 Min vor der ersten eigenen Stunde, `update` an jedem Stundenbeginn und -ende, `end` nach der letzten Stunde.
 
 **Versand:**
-- iOS: `start` per Push-to-Start (mit `alert`, `attributes.id` und `input-push-token`), `update`/`end` über den Token der laufenden Activity. Die App meldet diesen Token nativ aus `AppDelegate` an `live-activity` (`mode=token`), auch wenn iOS sie nur im Hintergrund weckt.
+- iOS: `start` per Push-to-Start (mit `alert`, `attributes.id` und `input-push-token`), `update`/`end` über den Token der laufenden Activity. Die App meldet diesen Token nativ aus `AppDelegate` an `live-activity` (`mode=token`), auch wenn iOS sie nur im Hintergrund weckt. Push-to-Start bekommen nur Geräte mit `profile_push_devices.live_activity_push_start = true`; das setzt die App-Version mit dieser nativen Rückmeldung selbst.
 - Android: reine Datennachricht ohne sichtbare Benachrichtigung; die App aktualisiert ihre laufende Live-Activity-Benachrichtigung selbst.
 
 **Countdown/Progress:** iOS nativ (`ProgressView(timerInterval:)`); Android Countdown per Chronometer.
 
 ### Deploy
 
+Reihenfolge einhalten: Edge Function, dann Migration, dann App-Release (die App schreibt `live_activity_push_start`).
+
 ```bash
-supabase db push
 supabase functions deploy live-activity --no-verify-jwt
+supabase db push
 ```
 
 ### Secrets

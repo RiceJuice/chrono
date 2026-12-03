@@ -92,6 +92,7 @@ const ios = {
   fcm_token: "fcm",
   push_to_start_token: "ab12",
   live_activity_push_token: "cd34",
+  live_activity_push_start: true,
 };
 const now = new Date("2026-12-03T06:45:00Z");
 const alert = { title: "Stundenplan", body: "Physik um 08:00" };
@@ -149,6 +150,17 @@ Deno.test("iOS Update/Ende nutzen den Activity-Token, ohne Token wird uebersprun
   );
   assertEquals(
     await liveActivityMessage(
+      { ...ios, live_activity_push_start: false },
+      "start",
+      day,
+      state,
+      now,
+      alert,
+    ),
+    null,
+  );
+  assertEquals(
+    await liveActivityMessage(
       { ...ios, push_to_start_token: " " },
       "start",
       day,
@@ -167,6 +179,7 @@ Deno.test("Android bekommt eine reine Datennachricht ohne notification", async (
     fcm_token: "fcm-a",
     push_to_start_token: null,
     live_activity_push_token: null,
+    live_activity_push_start: false,
   };
   const start = await liveActivityMessage(
     android,

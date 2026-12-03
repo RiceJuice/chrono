@@ -49,6 +49,7 @@ type DeviceRow = {
   fcm_token: string;
   push_to_start_token: string | null;
   live_activity_push_token: string | null;
+  live_activity_push_start: boolean;
   profiles: Profile | Profile[] | null;
 };
 
@@ -129,7 +130,7 @@ async function handleTick(
   const { data, error } = await supabase
     .from("profile_push_devices")
     .select(
-      "id, platform, fcm_token, push_to_start_token, live_activity_push_token, profiles!inner(class_name, schooltrack, language_subject, arts_subject, school_completed_at)",
+      "id, platform, fcm_token, push_to_start_token, live_activity_push_token, live_activity_push_start, profiles!inner(class_name, schooltrack, language_subject, arts_subject, school_completed_at)",
     )
     .not("fcm_token", "is", null);
   if (error) throw new Error(error.message);
