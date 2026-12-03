@@ -151,25 +151,37 @@ AS $$
         END >= p_day
     ) AS is_free
   ),
-  series AS (
-    SELECT
-      cs.id,
-      cs.event_name,
-      cs.location,
-      public._series_instant_on_day(p_day, cs.start_time) AS start_time,
-      coalesce(
-        public._series_instant_on_day(p_day, cs.end_time),
-        public._series_instant_on_day(p_day, cs.start_time) + interval '45 minutes'
-      ) AS end_time
+  -- Erst die wenigen Serien des Tages bestimmen (billiger Wochentag-Vorfilter,
+  -- dann die exakte Regel), danach die teurere Faecherwahl pruefen. Das haelt
+  -- den Minuten-Takt bei wenigen Millisekunden.
+  occurring AS MATERIALIZED (
+    SELECT cs.id, cs.event_name, cs.location, cs.class, cs.schooltrack, cs.start_time, cs.end_time
     FROM public.calendar_series cs
     WHERE cs.type = 'lesson'
       AND cs.series_start <= p_day
       AND (cs.series_end IS NULL OR cs.series_end >= p_day)
+      AND (
+        cs.rrule !~* 'BYDAY='
+        OR cs.rrule ~* ('BYDAY=[^;]*'
+          || (ARRAY['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'])[extract(isodow FROM p_day)::int])
+      )
       AND NOT (SELECT is_free FROM free_day)
       AND public._series_occurs_on_local_day(cs.rrule, cs.series_start, cs.series_end, p_day)
-      AND public.resolve_school_lesson_subject(
-        cs.class, cs.schooltrack::text, cs.event_name, p_class, p_track, p_arts, p_language
-      ) IS NOT NULL
+  ),
+  series AS (
+    SELECT
+      o.id,
+      o.event_name,
+      o.location,
+      public._series_instant_on_day(p_day, o.start_time) AS start_time,
+      coalesce(
+        public._series_instant_on_day(p_day, o.end_time),
+        public._series_instant_on_day(p_day, o.start_time) + interval '45 minutes'
+      ) AS end_time
+    FROM occurring o
+    WHERE public.resolve_school_lesson_subject(
+      o.class, o.schooltrack::text, o.event_name, p_class, p_track, p_arts, p_language
+    ) IS NOT NULL
   )
   SELECT s.id, s.event_name, s.location, s.start_time, s.end_time
   FROM series s
