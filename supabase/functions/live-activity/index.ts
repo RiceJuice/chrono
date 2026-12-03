@@ -1,745 +1,264 @@
 /**
- * Vereinheitlichte Live-Activity Edge Function (Event-Ablaufplan + Stundenplan).
- * Aufruf nur via pg_cron-Einmal-Jobs (mode=dispatch) oder DB-Trigger (mode=change).
+ * Stundenplan-Live-Activities.
+ *
+ * mode "tick":  von live_activity_tick() (pg_cron, Minuten-Takt) nur dann
+ *               aufgerufen, wenn eine Stundengrenze erreicht ist oder sich der
+ *               laufende Tagesplan geaendert hat. Geschuetzt per x-cron-secret.
+ * mode "token": iOS meldet den Update-Token einer per Push gestarteten
+ *               Activity (nativ in AppDelegate, ohne Login-Session). Die
+ *               zufaellige Installations-ID des Geraets dient als Schluessel.
  */
 
-import { createClient } from "npm:@supabase/supabase-js@2.49.1";
-import { parseServiceAccountJson } from "../_shared/fcm_v1.ts";
-import type { LiveActivityFcmEvent } from "../_shared/fcm_v1.ts";
 import {
-  createDispatchSummary,
-  logDispatchSummary,
-  type DeviceDispatchDetail,
-} from "../_shared/live_activity/dispatch_log.ts";
+  createClient,
+  type SupabaseClient,
+} from "npm:@supabase/supabase-js@2.49.1";
 import {
-  asProfile,
-  groupDevicesByUser,
-  loadEventDevices,
-  loadTimetableDevicesBulk,
-  profileMatchesEvent,
-  resolveSegmentStartEvent,
-} from "../_shared/live_activity/devices.ts";
+  isUnregisteredTokenError,
+  parseServiceAccountJson,
+  sendFcmMessage,
+} from "../_shared/fcm_v1.ts";
 import {
-  sendLiveActivityBatch,
-  type DispatchTarget,
-} from "../_shared/live_activity/fcm_dispatch.ts";
+  type LiveActivityAction,
+  liveActivityMessage,
+} from "../_shared/live_activity/message.ts";
 import {
-  buildEventOnlySnapshot,
-  buildEventSnapshot,
-  emptyEventContentState,
-  isEventActiveToday,
-  isEventRelevantToday,
-  isEventType,
-  snapshotToContentState,
-  visibleSchedulesToday,
-} from "../_shared/live_activity/event_snapshot.ts";
-import type { TimetableCalendarRow } from "../_shared/live_activity/series_occurrences.ts";
-import {
-  buildTimetableSnapshot,
-  dayBoundsBerlin,
-  emptyTimetableContentState,
-  timetableSnapshotToContentState,
-} from "../_shared/live_activity/timetable_snapshot.ts";
-import type {
-  CalendarEventRow,
-  DeviceRow,
-  LiveActivityKind,
-  ProfileRow,
-  RequestBody,
-  ScheduleRow,
-} from "../_shared/live_activity/types.ts";
+  type ContentState,
+  endedContentState,
+  type Lesson,
+  timetableContentState,
+} from "../_shared/live_activity/timetable.ts";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-cron-secret",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
+type TickItem = {
+  cohort: string;
+  action: LiveActivityAction;
+  lessons: Lesson[];
 };
 
-function jsonResponse(body: unknown, status = 200): Response {
+type Profile = {
+  class_name: string | null;
+  schooltrack: string | null;
+  language_subject: string | null;
+  arts_subject: string | null;
+  school_completed_at: string | null;
+};
+
+type DeviceRow = {
+  id: string;
+  platform: string;
+  fcm_token: string;
+  push_to_start_token: string | null;
+  live_activity_push_token: string | null;
+  profiles: Profile | Profile[] | null;
+};
+
+const CONCURRENCY = 12;
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const TOKEN_RE = /^[0-9a-f]{32,512}$/i;
+
+function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json" },
   });
 }
 
-function normalizeRequest(raw: RequestBody): RequestBody {
-  const kind = raw.kind ??
-    (raw.event_id && !raw.reference_id ? "event" : raw.user_id ? "timetable" : "event");
-  const referenceId = raw.reference_id ?? raw.event_id ?? raw.day_date;
-  return {
-    ...raw,
-    kind: kind as LiveActivityKind,
-    reference_id: referenceId,
+/** Gleicher Schluessel wie in live_activity_tick(): klasse|zweig|sprache|kunst. */
+function cohortKey(profile: Profile): string {
+  return [
+    profile.class_name,
+    profile.schooltrack,
+    profile.language_subject,
+    profile.arts_subject,
+  ].map((value) => value ?? "").join("|");
+}
+
+const berlinTime = new Intl.DateTimeFormat("de-DE", {
+  timeZone: "Europe/Berlin",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+function startAlert(state: ContentState): { title: string; body: string } {
+  const title = String(state.currentTitle);
+  if (!state.isPreStart) {
+    return { title: "Stundenplan", body: `Jetzt: ${title}` };
+  }
+  const start = berlinTime.format(new Date(Number(state.segmentEndMs)));
+  return { title: "Stundenplan", body: `${title} um ${start}` };
+}
+
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await fn(items[index]);
+    }
   };
+  await Promise.all(
+    Array.from({ length: Math.min(CONCURRENCY, items.length) }, worker),
+  );
+  return results;
 }
 
-/** reference_id kann "YYYY-MM-DD" oder legacy "YYYY-MM-DD|klasse|track" sein. */
-function parseTimetableDayReference(referenceId: string): {
-  dayDate: string;
-  className?: string | null;
-  schooltrack?: string | null;
-} {
-  const parts = referenceId.split("|");
-  if (parts.length >= 3 && /^\d{4}-\d{2}-\d{2}$/.test(parts[0])) {
-    return {
-      dayDate: parts[0],
-      className: parts[1] || null,
-      schooltrack: parts[2] || null,
-    };
+async function handleTick(
+  supabase: SupabaseClient,
+  body: { day?: unknown; at?: unknown; items?: unknown },
+): Promise<Response> {
+  const day = String(body.day ?? "");
+  const items = Array.isArray(body.items) ? body.items as TickItem[] : null;
+  if (!DAY_RE.test(day) || !items) {
+    return json({ error: "day and items required" }, 400);
   }
-  return { dayDate: referenceId.slice(0, 10) };
-}
 
-async function loadEvent(
-  supabase: ReturnType<typeof createClient>,
-  eventId: string,
-  snapshot?: CalendarEventRow | null,
-): Promise<CalendarEventRow | null> {
-  if (snapshot?.id) return snapshot;
-
-  const { data, error } = await supabase
-    .from("calendar_events")
-    .select("id, event_name, start_time, end_time, location, choir, voices, type")
-    .eq("id", eventId)
-    .maybeSingle();
-
-  if (error) throw new Error(error.message);
-  return data as CalendarEventRow | null;
-}
-
-async function loadSchedules(
-  supabase: ReturnType<typeof createClient>,
-  eventId: string,
-): Promise<ScheduleRow[]> {
-  const { data, error } = await supabase
-    .from("event_schedules")
-    .select("id, event_id, title, location, start_time, end_time, choir, voices")
-    .eq("event_id", eventId)
-    .order("start_time", { ascending: true });
-
-  if (error) throw new Error(error.message);
-  return (data ?? []) as ScheduleRow[];
-}
-
-async function loadProfile(
-  supabase: ReturnType<typeof createClient>,
-  userId: string,
-) {
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("id, choir, voice, class_name, schooltrack")
-    .eq("id", userId)
-    .maybeSingle();
-
-  if (error) throw new Error(error.message);
-  return data;
-}
-
-async function loadMergedTimetableRows(
-  supabase: ReturnType<typeof createClient>,
-  dayDate: string,
-  profile: ProfileRow,
-): Promise<TimetableCalendarRow[]> {
-  const bounds = dayBoundsBerlin(dayDate);
-  const dayDateOnly = dayDate.slice(0, 10);
-
-  const [{ data: events, error: eventsError }, { data: series, error: seriesError }] =
-    await Promise.all([
-      supabase
-        .from("calendar_events")
-        .select(
-          "id, event_name, type, start_time, end_time, class, schooltrack, image_paths, series_id, recurrence_id",
-        )
-        .in("type", ["lesson", "meal"])
-        .gte("start_time", bounds.start)
-        .lte("start_time", bounds.end),
-      supabase
-        .from("calendar_series")
-        .select(
-          "id, event_name, type, rrule, series_start, series_end, start_time, end_time, class, schooltrack",
-        )
-        .in("type", ["lesson", "meal"])
-        .lte("series_start", dayDateOnly)
-        .or(`series_end.is.null,series_end.gte.${dayDateOnly}`),
-    ]);
-
-  if (eventsError) throw new Error(eventsError.message);
-  if (seriesError) throw new Error(seriesError.message);
-
-  const { mergeTimetableRowsForDay } = await import(
-    "../_shared/live_activity/series_occurrences.ts"
+  const serviceAccount = parseServiceAccountJson(
+    Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON") ?? "",
+  );
+  // Nie vor dem Tick-Zeitpunkt rechnen, sonst zeigt die Activity noch die alte Stunde.
+  const now = new Date(
+    Math.max(Date.now(), Date.parse(String(body.at ?? "")) || 0),
   );
 
-  return await mergeTimetableRowsForDay(
-    dayDateOnly,
-    events ?? [],
-    series ?? [],
-    profile,
-  );
-}
+  const { data, error } = await supabase
+    .from("profile_push_devices")
+    .select(
+      "id, platform, fcm_token, push_to_start_token, live_activity_push_token, profiles!inner(class_name, schooltrack, language_subject, arts_subject, school_completed_at)",
+    )
+    .not("fcm_token", "is", null);
+  if (error) throw new Error(error.message);
 
-function resolveFcmEvent(
-  device: { live_activity_push_token: string | null },
-  requested: LiveActivityFcmEvent | undefined,
-): LiveActivityFcmEvent {
-  if (requested === "end") return "end";
-  if (requested === "update") return "update";
-  if (requested === "start") return "start";
-  return resolveSegmentStartEvent(device);
-}
+  const devicesByCohort = new Map<string, DeviceRow[]>();
+  for (const device of (data ?? []) as unknown as DeviceRow[]) {
+    const profile = Array.isArray(device.profiles)
+      ? device.profiles[0]
+      : device.profiles;
+    if (!profile || profile.school_completed_at) continue;
+    const key = cohortKey(profile);
+    const list = devicesByCohort.get(key);
+    if (list) list.push(device);
+    else devicesByCohort.set(key, [device]);
+  }
 
-function respondWithSummary(
-  summary: ReturnType<typeof createDispatchSummary>,
-): Response {
-  logDispatchSummary(summary);
-  return jsonResponse(summary);
-}
-
-async function buildTimetableTargets(
-  supabase: ReturnType<typeof createClient>,
-  devices: DeviceRow[],
-  dayDate: string,
-  action: LiveActivityFcmEvent,
-  now: Date,
-): Promise<{ targets: DispatchTarget[]; usersProcessed: number; skipped: DeviceDispatchDetail[] }> {
-  const grouped = groupDevicesByUser(devices);
-  const targets: DispatchTarget[] = [];
-  const skipped: DeviceDispatchDetail[] = [];
-  let usersProcessed = 0;
-
-  const snapshotCache = new Map<
-    string,
-    Record<string, string | number | boolean> | null
-  >();
-
-  for (const [, userDevices] of grouped) {
-    const profile = asProfile(userDevices[0]?.profiles);
-    if (!profile) {
-      for (const device of userDevices) {
-        skipped.push({
-          device_id: device.device_id,
-          user_id: device.user_id,
-          platform: device.platform,
-          result: "skipped",
-          skip_reason: "no_profile",
-        });
-      }
-      continue;
-    }
-
-    usersProcessed++;
-
-    const cacheKey = `${profile.class_name ?? ""}|${profile.schooltrack ?? ""}`;
-    let resolvedContentState = snapshotCache.get(cacheKey);
-
-    if (resolvedContentState === undefined) {
-      if (action === "end") {
-        resolvedContentState = emptyTimetableContentState(dayDate);
-      } else {
-        const rows = await loadMergedTimetableRows(supabase, dayDate, profile);
-        const snapshot = buildTimetableSnapshot(dayDate, rows, profile, now);
-        resolvedContentState = snapshot
-          ? timetableSnapshotToContentState(snapshot)
-          : null;
-      }
-      snapshotCache.set(cacheKey, resolvedContentState);
-    }
-
-    if (resolvedContentState === null) {
-      for (const device of userDevices) {
-        skipped.push({
-          device_id: device.device_id,
-          user_id: device.user_id,
-          platform: device.platform,
-          result: "skipped",
-          skip_reason: "no_snapshot",
-        });
-      }
-      continue;
-    }
-
-    for (const device of userDevices) {
-      const fcmEvent = resolveFcmEvent(device, action);
-      targets.push({
+  const jobs: Array<{ device: DeviceRow; message: Record<string, unknown> }> =
+    [];
+  let skipped = 0;
+  for (const item of items) {
+    const devices = devicesByCohort.get(item.cohort) ?? [];
+    const live = item.action === "end"
+      ? null
+      : timetableContentState(day, item.lessons ?? [], now);
+    // Ohne laufenden Zustand (z. B. Tagesende knapp ueberschritten) beenden.
+    const action: LiveActivityAction = live ? item.action : "end";
+    const state = live ?? endedContentState(day);
+    const alert = startAlert(state);
+    for (const device of devices) {
+      const message = await liveActivityMessage(
         device,
-        fcmEvent,
-        contentState: resolvedContentState,
-        dedupKey: {
-          day_date: dayDate,
-          user_id: device.user_id,
-          device_id: device.device_id,
-        },
-      });
+        action,
+        day,
+        state,
+        now,
+        alert,
+      );
+      if (message) jobs.push({ device, message });
+      else skipped++;
     }
   }
 
-  return { targets, usersProcessed, skipped };
-}
-
-async function handleEventDispatch(
-  supabase: ReturnType<typeof createClient>,
-  serviceAccount: ReturnType<typeof parseServiceAccountJson>,
-  request: RequestBody,
-  now: Date,
-): Promise<Response> {
-  const startedAt = Date.now();
-  const eventId = request.reference_id!;
-  const action = request.action;
-  if (!action || (action !== "start" && action !== "update" && action !== "end")) {
-    return jsonResponse({ error: "action (start|update|end) required" }, 400);
-  }
-
-  const event = await loadEvent(supabase, eventId);
-  if (!event || !isEventType(event.type)) {
-    const summary = createDispatchSummary({
-      mode: "dispatch",
-      kind: "event",
-      reference_id: eventId,
-      action,
-      users_processed: 0,
-      devices_total: 0,
-      job_id: request.job_id ?? null,
-    }, startedAt, []);
-    return respondWithSummary(summary);
-  }
-
-  const schedules = await loadSchedules(supabase, eventId);
-  const devices = await loadEventDevices(supabase, event);
-  const scheduleId = request.schedule_id?.trim() || eventId;
-  const targets: DispatchTarget[] = [];
-  const preSkipped: DeviceDispatchDetail[] = [];
-
-  for (const device of devices) {
-    const profile = asProfile(device.profiles);
-    if (!profile) {
-      preSkipped.push({
-        device_id: device.device_id,
-        user_id: device.user_id,
-        platform: device.platform,
-        result: "skipped",
-        skip_reason: "no_profile",
-      });
-      continue;
-    }
-
-    const filter = device.schedule_filter ?? "all";
-    let contentState: Record<string, string | number | boolean>;
-
-    if (schedules.length === 0) {
-      const snapshot = buildEventOnlySnapshot(event);
-      if (!snapshot) {
-        preSkipped.push({
-          device_id: device.device_id,
-          user_id: device.user_id,
-          platform: device.platform,
-          result: "skipped",
-          skip_reason: "no_snapshot",
-        });
-        continue;
-      }
-      contentState = snapshotToContentState(snapshot, eventId);
-    } else {
-      const visible = visibleSchedulesToday(schedules, profile, filter, now);
-      const snapshot = buildEventSnapshot(visible, now);
-      if (!snapshot) {
-        preSkipped.push({
-          device_id: device.device_id,
-          user_id: device.user_id,
-          platform: device.platform,
-          result: "skipped",
-          skip_reason: "no_snapshot",
-        });
-        continue;
-      }
-      contentState = snapshotToContentState(snapshot, eventId);
-    }
-
-    const fcmEvent = action === "start"
-      ? resolveSegmentStartEvent(device)
-      : action;
-
-    targets.push({
+  const results = await mapWithConcurrency(
+    jobs,
+    async ({ device, message }) => ({
       device,
-      fcmEvent,
-      contentState,
-      dedupKey: {
-        schedule_id: scheduleId,
-        user_id: device.user_id,
-        device_id: device.device_id,
-      },
-    });
+      result: await sendFcmMessage(serviceAccount, message),
+    }),
+  );
+
+  const unregistered = results
+    .filter(({ result }) =>
+      !result.ok && isUnregisteredTokenError(result.errorCode)
+    )
+    .map(({ device }) => device.id);
+  if (unregistered.length > 0) {
+    await supabase.from("profile_push_devices").delete().in("id", unregistered);
   }
 
-  const sendDetails = await sendLiveActivityBatch(supabase, serviceAccount, targets, {
-    kind: "event",
-    referenceId: eventId,
-    activityType: "schedule_live_activity",
-    dedupTable: "schedule_live_activity_dispatches",
-    skipDedup: action === "update",
-  });
+  const failures = results.filter(({ result }) => !result.ok);
+  for (const { device, result } of failures) {
+    console.error(
+      `live_activity: FCM ${device.id} ${result.errorCode} ${result.errorMessage}`,
+    );
+  }
 
-  const summary = createDispatchSummary({
-    mode: "dispatch",
-    kind: "event",
-    reference_id: eventId,
-    action,
-    users_processed: new Set(devices.map((d) => d.user_id)).size,
-    devices_total: devices.length,
-    job_id: request.job_id ?? null,
-  }, startedAt, [...preSkipped, ...sendDetails]);
-
-  return respondWithSummary(summary);
+  const summary = {
+    day,
+    items: items.map((item) => `${item.cohort}=${item.action}`),
+    sent: results.length - failures.length,
+    failed: failures.length,
+    skipped,
+  };
+  console.log(JSON.stringify({ tag: "live_activity_tick", ...summary }));
+  return json(summary);
 }
 
-async function handleTimetableDispatch(
-  supabase: ReturnType<typeof createClient>,
-  serviceAccount: ReturnType<typeof parseServiceAccountJson>,
-  request: RequestBody,
-  now: Date,
+async function handleToken(
+  supabase: SupabaseClient,
+  body: { device_id?: unknown; token?: unknown },
 ): Promise<Response> {
-  const startedAt = Date.now();
-  const parsed = parseTimetableDayReference(request.reference_id!);
-  const dayDate = parsed.dayDate;
-  const action = request.action;
-
-  if (!action || (action !== "start" && action !== "update" && action !== "end")) {
-    return jsonResponse({ error: "action (start|update|end) required" }, 400);
+  const deviceId = String(body.device_id ?? "");
+  const token = String(body.token ?? "");
+  if (!UUID_RE.test(deviceId) || !TOKEN_RE.test(token)) {
+    return json({ error: "device_id and token required" }, 400);
   }
 
-  const className = request.class_name ?? parsed.className;
-  const schooltrack = request.schooltrack ?? parsed.schooltrack;
-
-  const devices = await loadTimetableDevicesBulk(supabase, {
-    userId: request.user_id,
-    className: request.user_id ? undefined : className,
-    schooltrack: request.user_id ? undefined : schooltrack,
-  });
-
-  if (devices.length === 0) {
-    const summary = createDispatchSummary({
-      mode: "dispatch",
-      kind: "timetable",
-      reference_id: dayDate,
-      action,
-      user_id: request.user_id ?? null,
-      class_name: className ?? null,
-      schooltrack: schooltrack ?? null,
-      users_processed: 0,
-      devices_total: 0,
-      job_id: request.job_id ?? null,
-    }, startedAt, []);
-    return respondWithSummary(summary);
-  }
-
-  const { targets, usersProcessed, skipped } = await buildTimetableTargets(
-    supabase,
-    devices,
-    dayDate,
-    action,
-    now,
-  );
-
-  const sendDetails = await sendLiveActivityBatch(supabase, serviceAccount, targets, {
-    kind: "timetable",
-    referenceId: dayDate,
-    activityType: "timetable_live_activity",
-    dayDate,
-    dedupTable: "timetable_live_activity_dispatches",
-    skipDedup: action === "update",
-  });
-
-  const summary = createDispatchSummary({
-    mode: "dispatch",
-    kind: "timetable",
-    reference_id: dayDate,
-    action,
-    user_id: request.user_id ?? null,
-    class_name: className ?? null,
-    schooltrack: schooltrack ?? null,
-    users_processed: usersProcessed,
-    devices_total: devices.length,
-    job_id: request.job_id ?? null,
-  }, startedAt, [...skipped, ...sendDetails]);
-
-  return respondWithSummary(summary);
-}
-
-async function handleEventChange(
-  supabase: ReturnType<typeof createClient>,
-  serviceAccount: ReturnType<typeof parseServiceAccountJson>,
-  request: RequestBody,
-  now: Date,
-): Promise<Response> {
-  const startedAt = Date.now();
-  const eventId = request.reference_id!;
-  const event = await loadEvent(
-    supabase,
-    eventId,
-    request.op === "DELETE" ? request.event_snapshot : null,
-  );
-
-  if (event && !isEventType(event.type)) {
-    const summary = createDispatchSummary({
-      mode: "change",
-      kind: "event",
-      reference_id: eventId,
-      users_processed: 0,
-      devices_total: 0,
-    }, startedAt, []);
-    return respondWithSummary(summary);
-  }
-
-  const schedules = await loadSchedules(supabase, eventId);
-  const isDeleted = request.op === "DELETE" || event == null;
-
-  if (!isDeleted && event && !isEventRelevantToday(event, schedules, now)) {
-    const summary = createDispatchSummary({
-      mode: "change",
-      kind: "event",
-      reference_id: eventId,
-      users_processed: 0,
-      devices_total: 0,
-    }, startedAt, []);
-    return respondWithSummary(summary);
-  }
-
-  const referenceEvent = event ?? request.event_snapshot;
-  if (!referenceEvent) {
-    const summary = createDispatchSummary({
-      mode: "change",
-      kind: "event",
-      reference_id: eventId,
-      users_processed: 0,
-      devices_total: 0,
-    }, startedAt, []);
-    return respondWithSummary(summary);
-  }
-
-  const devices = await loadEventDevices(supabase, referenceEvent as CalendarEventRow);
-  const targets: DispatchTarget[] = [];
-  const preSkipped: DeviceDispatchDetail[] = [];
-
-  for (const device of devices) {
-    const profile = asProfile(device.profiles);
-    if (!profile) {
-      preSkipped.push({
-        device_id: device.device_id,
-        user_id: device.user_id,
-        platform: device.platform,
-        result: "skipped",
-        skip_reason: "no_profile",
-      });
-      continue;
-    }
-
-    if (isDeleted || !event || !profileMatchesEvent(profile, referenceEvent as CalendarEventRow)) {
-      targets.push({
-        device,
-        fcmEvent: "end",
-        contentState: emptyEventContentState(eventId),
-        dedupKey: {
-          schedule_id: schedules.at(-1)?.id ?? eventId,
-          user_id: device.user_id,
-          device_id: device.device_id,
-        },
-      });
-      continue;
-    }
-
-    const filter = device.schedule_filter ?? "all";
-    let contentState: Record<string, string | number | boolean>;
-
-    if (schedules.length === 0) {
-      const snapshot = buildEventOnlySnapshot(event);
-      if (!snapshot || !isEventActiveToday(event, now)) {
-        preSkipped.push({
-          device_id: device.device_id,
-          user_id: device.user_id,
-          platform: device.platform,
-          result: "skipped",
-          skip_reason: "no_snapshot",
-        });
-        continue;
-      }
-      contentState = snapshotToContentState(snapshot, eventId);
-    } else {
-      const visible = visibleSchedulesToday(schedules, profile, filter, now);
-      const snapshot = buildEventSnapshot(visible, now);
-      if (!snapshot) {
-        preSkipped.push({
-          device_id: device.device_id,
-          user_id: device.user_id,
-          platform: device.platform,
-          result: "skipped",
-          skip_reason: "no_snapshot",
-        });
-        continue;
-      }
-      contentState = snapshotToContentState(snapshot, eventId);
-    }
-
-    const fcmEvent = resolveSegmentStartEvent(device);
-    targets.push({
-      device,
-      fcmEvent: fcmEvent === "start" ? "update" : fcmEvent,
-      contentState,
-      dedupKey: {
-        schedule_id: schedules.length > 0
-          ? (buildEventSnapshot(visibleSchedulesToday(schedules, profile, filter, now), now)
-            ?.currentScheduleId ?? eventId)
-          : eventId,
-        user_id: device.user_id,
-        device_id: device.device_id,
-      },
-    });
-  }
-
-  const sendDetails = await sendLiveActivityBatch(supabase, serviceAccount, targets, {
-    kind: "event",
-    referenceId: eventId,
-    activityType: "schedule_live_activity",
-    dedupTable: "schedule_live_activity_dispatches",
-    skipDedup: true,
-  });
-
-  const summary = createDispatchSummary({
-    mode: "change",
-    kind: "event",
-    reference_id: eventId,
-    users_processed: new Set(devices.map((d) => d.user_id)).size,
-    devices_total: devices.length,
-  }, startedAt, [...preSkipped, ...sendDetails]);
-
-  return respondWithSummary(summary);
-}
-
-async function handleTimetableChange(
-  supabase: ReturnType<typeof createClient>,
-  serviceAccount: ReturnType<typeof parseServiceAccountJson>,
-  request: RequestBody,
-  now: Date,
-): Promise<Response> {
-  const startedAt = Date.now();
-  const dayDate = request.reference_id ?? new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Berlin",
-  }).format(now);
-
-  const devices = await loadTimetableDevicesBulk(supabase, {});
-  const { targets, usersProcessed, skipped } = await buildTimetableTargets(
-    supabase,
-    devices,
-    dayDate,
-    "update",
-    now,
-  );
-
-  // Change-Events nutzen update/start je nach Gerätestatus.
-  const adjustedTargets = targets.map((target) => {
-    const fcmEvent = resolveSegmentStartEvent(target.device);
-    return {
-      ...target,
-      fcmEvent: fcmEvent === "start" ? "update" : fcmEvent,
-    };
-  });
-
-  const sendDetails = await sendLiveActivityBatch(
-    supabase,
-    serviceAccount,
-    adjustedTargets,
-    {
-      kind: "timetable",
-      referenceId: dayDate,
-      activityType: "timetable_live_activity",
-      dayDate,
-      dedupTable: "timetable_live_activity_dispatches",
-      skipDedup: true,
-    },
-  );
-
-  const summary = createDispatchSummary({
-    mode: "change",
-    kind: "timetable",
-    reference_id: dayDate,
-    users_processed: usersProcessed,
-    devices_total: devices.length,
-  }, startedAt, [...skipped, ...sendDetails]);
-
-  return respondWithSummary(summary);
+  const { error } = await supabase
+    .from("profile_push_devices")
+    .update({
+      live_activity_push_token: token,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("device_id", deviceId)
+    .eq("platform", "ios");
+  if (error) throw new Error(error.message);
+  return json({ ok: true });
 }
 
 Deno.serve(async (req) => {
+  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+
+  let body: Record<string, unknown>;
   try {
-    if (req.method === "OPTIONS") {
-      return new Response(null, { headers: corsHeaders });
-    }
-    if (req.method !== "POST") {
-      return jsonResponse({ error: "Method not allowed" }, 405);
-    }
+    body = await req.json();
+  } catch {
+    return json({ error: "Invalid JSON body" }, 400);
+  }
 
-    const cronSecret = Deno.env.get("SCHEDULE_LIVE_ACTIVITY_CRON_SECRET");
-    const headerSecret = req.headers.get("x-cron-secret");
-    if (!cronSecret || headerSecret !== cronSecret) {
-      return jsonResponse({ error: "Unauthorized" }, 401);
+  const supabase = createClient(
+    Deno.env.get("SUPABASE_URL") ?? "",
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
+  );
+
+  try {
+    if (body.mode === "token") {
+      return await handleToken(supabase, body);
     }
-
-    const serviceAccountRaw = Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON");
-    const supabaseUrl = Deno.env.get("SUPABASE_URL");
-    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-    if (!serviceAccountRaw || !supabaseUrl || !serviceRoleKey) {
-      return jsonResponse({ error: "Server misconfigured" }, 500);
-    }
-
-    const serviceAccount = parseServiceAccountJson(serviceAccountRaw);
-    const supabase = createClient(supabaseUrl, serviceRoleKey);
-    const now = new Date();
-
-    let body: RequestBody = {};
-    try {
-      const rawBody = await req.text();
-      if (rawBody.trim().length === 0) {
-        return jsonResponse({ error: "Request body required" }, 400);
+    if (body.mode === "tick") {
+      const secret = Deno.env.get("SCHEDULE_LIVE_ACTIVITY_CRON_SECRET");
+      if (!secret || req.headers.get("x-cron-secret") !== secret) {
+        return json({ error: "Unauthorized" }, 401);
       }
-      body = normalizeRequest(JSON.parse(rawBody) as RequestBody);
-    } catch {
-      return jsonResponse({ error: "Invalid JSON body" }, 400);
+      return await handleTick(supabase, body);
     }
-
-    const kind = body.kind ?? "event";
-    const referenceId = body.reference_id;
-    // Initial rollout: only school lessons create or update Live Activities.
-    if (kind !== "timetable") {
-      return jsonResponse({ skipped: true, reason: "lessons_only" });
-    }
-
-    if (body.mode === "dispatch") {
-      if (!referenceId) {
-        return jsonResponse({ error: "reference_id required" }, 400);
-      }
-      if (kind === "timetable") {
-        return await handleTimetableDispatch(supabase, serviceAccount, body, now);
-      }
-      return await handleEventDispatch(supabase, serviceAccount, body, now);
-    }
-
-    if (body.mode === "change") {
-      if (kind === "timetable") {
-        return await handleTimetableChange(supabase, serviceAccount, body, now);
-      }
-      if (!referenceId) {
-        return jsonResponse({ error: "reference_id required" }, 400);
-      }
-      return await handleEventChange(supabase, serviceAccount, body, now);
-    }
-
-    return jsonResponse({ error: "Invalid mode" }, 400);
+    return json({ error: "Invalid mode" }, 400);
   } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
-    console.error(JSON.stringify({
-      tag: "live_activity_dispatch",
-      error: "unhandled",
-      detail: message,
-    }));
-    return jsonResponse({ error: "Unhandled error", detail: message }, 500);
+    const detail = e instanceof Error ? e.message : String(e);
+    console.error(JSON.stringify({ tag: "live_activity", error: detail }));
+    return json({ error: "Unhandled error" }, 500);
   }
 });
