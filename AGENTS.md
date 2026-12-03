@@ -18,4 +18,5 @@
 - Verwende eine kurze, aussagekräftige Commit-Message im Conventional-Commits-Stil, zum Beispiel `feat(calendar): add event filters` oder `fix(login): handle expired sessions`.
 - Committe ausschließlich Änderungen, die du in der aktuellen Aufgabe selbst vorgenommen hast. Übernimm keine bereits vorhandenen oder fremden Änderungen aus dem Arbeitsverzeichnis; verwende insbesondere nicht pauschal `git add -A`.
 - Push den Commit zum konfigurierten GitHub-Upstream, wenn der aktuelle Branch und sein Upstream eindeutig sind und der Push ohne Force-Push möglich ist.
+- Wenn eine Aufgabe vollständig umgesetzt und überprüft ist, pushe sie zusätzlich nach `main`, denn Xcode Cloud baut die App von dort. Hole dafür zuerst den aktuellen Stand von `main`, integriere ihn per Merge in den Arbeitsbranch und pushe dann ohne Force-Push nach `main`. Zwischenstände gehen nicht nach `main`.
 - Führe niemals einen Force-Push aus und ändere oder überschreibe keine vorhandenen Commits. Wenn der Branch detached ist, kein klarer Upstream besteht oder der Push nicht sicher zugeordnet werden kann, erstelle keinen Push und melde kurz, was dafür fehlt.
