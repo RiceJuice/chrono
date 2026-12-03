@@ -182,7 +182,7 @@ supabase functions deploy notify-event-change
 
 **Ablauf:** Der pg_cron-Job `live-activity-tick` ruft jede Minute `public.live_activity_tick()` auf. Die Funktion berechnet den heutigen Stundenplan je Kohorte (Klasse, Zweig, Sprache, Kunst/Musik) mit `public._live_activity_lessons()`, inklusive Ferien/Feiertagen, Ausfällen und Verschiebungen, und vergleicht ihn mit `live_activity_cohorts`. Nur wenn eine Grenze erreicht ist oder sich der laufende Tagesplan ändert, ruft sie die Edge Function `live-activity` (`mode=tick`) mit den betroffenen Kohorten und deren Stunden auf. Im Leerlauf schreibt der Takt nichts in die Datenbank.
 
-**Grenzen:** `start` 15 Min vor der ersten eigenen Stunde, `update` an jedem Stundenbeginn und -ende, `end` nach der letzten Stunde.
+**Grenzen:** Der Takt schaut eine Minute voraus; die Edge Function wartet bis 3 s vor der Grenze (`LEAD_MS`) und pusht dann. `start` 15 Min vor der ersten eigenen Stunde, `update` an jedem Stundenbeginn und -ende, `end` nach der letzten Stunde.
 
 **Versand:**
 - iOS: `start` per Push-to-Start (mit `alert`, `attributes.id` und `input-push-token`), `update`/`end` über den Token der laufenden Activity. Die App meldet diesen Token nativ aus `AppDelegate` an `live-activity` (`mode=token`), auch wenn iOS sie nur im Hintergrund weckt. Push-to-Start bekommen nur Geräte mit `profile_push_devices.live_activity_push_start = true`; das setzt die App-Version mit dieser nativen Rückmeldung selbst.

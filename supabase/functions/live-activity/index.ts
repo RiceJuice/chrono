@@ -54,6 +54,17 @@ type DeviceRow = {
 };
 
 const CONCURRENCY = 12;
+/**
+ * Vorlauf vor der Stundengrenze: Apple und Firebase brauchen 1 bis 3 Sekunden
+ * bis zum Geraet, der Push soll genau zur Grenze ankommen.
+ */
+const LEAD_MS = 3000;
+/** Laengste Wartezeit; der Takt ruft eine Minute vor der Grenze auf. */
+const MAX_WAIT_MS = 90_000;
+
+declare const EdgeRuntime:
+  | { waitUntil(promise: Promise<unknown>): void }
+  | undefined;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -109,23 +120,41 @@ async function mapWithConcurrency<T, R>(
   return results;
 }
 
+type Tick = { day: string; items: TickItem[]; atMs: number };
+
+function parseTick(
+  body: { day?: unknown; at?: unknown; items?: unknown },
+): Tick | null {
+  const day = String(body.day ?? "");
+  if (!DAY_RE.test(day) || !Array.isArray(body.items)) return null;
+  return {
+    day,
+    items: body.items as TickItem[],
+    atMs: Date.parse(String(body.at ?? "")) || 0,
+  };
+}
+
+/** Wartet bis kurz vor die Grenze, damit der Push genau dann ankommt. */
+async function waitForBoundary(atMs: number): Promise<void> {
+  const wait = atMs - LEAD_MS - Date.now();
+  if (wait > 0) {
+    await new Promise((resolve) =>
+      setTimeout(resolve, Math.min(wait, MAX_WAIT_MS))
+    );
+  }
+}
+
 async function handleTick(
   supabase: SupabaseClient,
-  body: { day?: unknown; at?: unknown; items?: unknown },
-): Promise<Response> {
-  const day = String(body.day ?? "");
-  const items = Array.isArray(body.items) ? body.items as TickItem[] : null;
-  if (!DAY_RE.test(day) || !items) {
-    return json({ error: "day and items required" }, 400);
-  }
-
+  { day, items, atMs }: Tick,
+) {
+  await waitForBoundary(atMs);
   const serviceAccount = parseServiceAccountJson(
     Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON") ?? "",
   );
-  // Nie vor dem Tick-Zeitpunkt rechnen, sonst zeigt die Activity noch die alte Stunde.
-  const now = new Date(
-    Math.max(Date.now(), Date.parse(String(body.at ?? "")) || 0),
-  );
+  // Inhalt immer fuer die Grenze selbst berechnen, auch wenn der Push
+  // LEAD_MS davor rausgeht, sonst zeigt die Activity noch die alte Stunde.
+  const now = new Date(Math.max(Date.now(), atMs));
 
   const { data, error } = await supabase
     .from("profile_push_devices")
@@ -205,7 +234,7 @@ async function handleTick(
     skipped,
   };
   console.log(JSON.stringify({ tag: "live_activity_tick", ...summary }));
-  return json(summary);
+  return summary;
 }
 
 async function handleToken(
@@ -254,7 +283,19 @@ Deno.serve(async (req) => {
       if (!secret || req.headers.get("x-cron-secret") !== secret) {
         return json({ error: "Unauthorized" }, 401);
       }
-      return await handleTick(supabase, body);
+      const tick = parseTick(body);
+      if (!tick) return json({ error: "day and items required" }, 400);
+      // Antwort sofort, die Wartezeit bis zur Grenze laeuft im Hintergrund.
+      const run = handleTick(supabase, tick).catch((e) =>
+        console.error(
+          JSON.stringify({ tag: "live_activity_tick", error: String(e) }),
+        )
+      );
+      if (typeof EdgeRuntime !== "undefined") {
+        EdgeRuntime.waitUntil(run);
+        return json({ accepted: true, items: tick.items.length });
+      }
+      return json(await run);
     }
     return json({ error: "Invalid mode" }, 400);
   } catch (e) {
