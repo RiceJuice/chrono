@@ -120,6 +120,45 @@ function startAlert(state: ContentState): { title: string; body: string } {
   return { title: "Stundenplan", body: `${title} um ${start}` };
 }
 
+/** Platzhalter in live_activity_tokens: per Push gestartet, Token fehlt noch. */
+const PENDING_TOKEN = "";
+
+/**
+ * Aktion und Update-Token fuer ein Geraet. iOS-Geraete mit Push-to-Start, die
+ * fuer diese Activity noch nie einen Start bekommen haben (App neu installiert
+ * oder aktualisiert, nachdem die Activity schon lief), bekommen statt des
+ * Updates einen Start, sonst sehen sie bis zum naechsten Tag nichts.
+ */
+function deliveryFor(
+  device: DeviceRow,
+  action: LiveActivityAction,
+  stored: string | undefined,
+  legacyToken: string | null,
+): { action: LiveActivityAction; updateToken: string | null } {
+  if (device.platform !== "ios") return { action, updateToken: null };
+  if (!device.live_activity_push_start) {
+    // Alte App-Versionen melden den Token ohne Activity-Zuordnung.
+    return { action, updateToken: stored || legacyToken };
+  }
+  if (action === "update" && stored === undefined) {
+    return { action: "start", updateToken: null };
+  }
+  // Laeuft die Activity schon (z. B. lokal von der App gestartet), nur
+  // aktualisieren statt eine zweite zu starten.
+  if (action === "start" && stored) {
+    return { action: "update", updateToken: stored };
+  }
+  return { action, updateToken: stored || null };
+}
+
+function startedUuid(
+  device: DeviceRow,
+  action: LiveActivityAction,
+  uuid: string,
+): string | null {
+  return device.platform === "ios" && action === "start" ? uuid : null;
+}
+
 async function mapWithConcurrency<T, R>(
   items: T[],
   fn: (item: T) => Promise<R>,
@@ -212,8 +251,11 @@ async function handleTick(
     );
   }
 
-  const jobs: Array<{ device: DeviceRow; message: Record<string, unknown> }> =
-    [];
+  const jobs: Array<{
+    device: DeviceRow;
+    message: Record<string, unknown>;
+    startedUuid: string | null;
+  }> = [];
   let skipped = 0;
   for (const [index, item] of items.entries()) {
     const activityId = activityIds[index];
@@ -237,8 +279,14 @@ async function handleTick(
           continue;
         }
         const state = live ?? endedScheduleState(info);
+        const { action, updateToken } = deliveryFor(
+          device,
+          live ? item.action : "end",
+          tokens.get(`${device.device_id}|${uuid}`),
+          null,
+        );
         const message = await liveActivityMessage(device, {
-          action: live ? item.action : "end",
+          action,
           activityId,
           type: "schedule_live_activity",
           state,
@@ -247,10 +295,15 @@ async function handleTick(
             title: info.title,
             body: live ? `Jetzt: ${state.currentTitle}` : info.title,
           },
-          updateToken: tokens.get(`${device.device_id}|${uuid}`) ?? null,
+          updateToken,
         });
-        if (message) jobs.push({ device, message });
-        else skipped++;
+        if (message) {
+          jobs.push({
+            device,
+            message,
+            startedUuid: startedUuid(device, action, uuid),
+          });
+        } else skipped++;
       }
       continue;
     }
@@ -266,29 +319,56 @@ async function handleTick(
       if (profile.school_completed_at || cohortKey(profile) !== item.cohort) {
         continue;
       }
-      const message = await liveActivityMessage(device, {
+      const delivery = deliveryFor(
+        device,
         action,
+        tokens.get(`${device.device_id}|${uuid}`),
+        device.live_activity_push_token,
+      );
+      const message = await liveActivityMessage(device, {
+        action: delivery.action,
         activityId,
         type: "timetable_live_activity",
         state,
         now,
         alert,
-        // Alte App-Versionen melden den Token ohne Activity-Zuordnung.
-        updateToken: tokens.get(`${device.device_id}|${uuid}`) ??
-          device.live_activity_push_token,
+        updateToken: delivery.updateToken,
       });
-      if (message) jobs.push({ device, message });
-      else skipped++;
+      if (message) {
+        jobs.push({
+          device,
+          message,
+          startedUuid: startedUuid(device, delivery.action, uuid),
+        });
+      } else skipped++;
     }
   }
 
   const results = await mapWithConcurrency(
     jobs,
-    async ({ device, message }) => ({
+    async ({ device, message, startedUuid }) => ({
       device,
+      startedUuid,
       result: await sendFcmMessage(serviceAccount, message),
     }),
   );
+
+  // Gestartete iOS-Activities vormerken, bis die App ihren Token meldet, damit
+  // der naechste Takt nicht noch einmal startet. Ein bereits gemeldeter Token
+  // bleibt unangetastet.
+  const startedRows = results
+    .filter(({ result, startedUuid }) => result.ok && startedUuid)
+    .map(({ device, startedUuid }) => ({
+      device_id: device.device_id,
+      activity_uuid: startedUuid,
+      token: PENDING_TOKEN,
+    }));
+  if (startedRows.length > 0) {
+    const { error: pendingError } = await supabase
+      .from("live_activity_tokens")
+      .upsert(startedRows, { ignoreDuplicates: true });
+    if (pendingError) console.error(`live_activity: ${pendingError.message}`);
+  }
 
   const unregistered = results
     .filter(({ result }) =>
