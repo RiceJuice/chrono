@@ -29,7 +29,12 @@ const _motionCurve = Curves.easeOutCubic;
 const _touchMotionPause = Duration(milliseconds: 400);
 
 /// Bis die Stimmgabel so leise ist, hört das Mikrofon vor allem sie selbst.
+/// Beim Singen klingt sie danach rasch aus.
 const _voiceAudibleForkLevel = 0.08;
+
+/// Nach dem Verklingen wartet die Gesangsanzeige noch auf Nachhall und die
+/// letzten Messblöcke mit der Stimmgabel.
+const _listenAfterForkDelay = Duration(milliseconds: 300);
 
 /// Vorgeladen wird erst, wenn die Tonwahl kurz ruht.
 const _prepareDelay = Duration(milliseconds: 250);
@@ -56,6 +61,7 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
   TuningForkMotionStrikes? _motionStrikes;
   TuningPitchMonitor? _pitchMonitor;
   Timer? _prepareTimer;
+  Timer? _tailFadeTimer;
 
   TuningNote _note = TuningNote.a;
   TuningAccidental _accidental = TuningAccidental.natural;
@@ -66,7 +72,6 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
   double _strikeLevel = 1;
   int _strikeCount = 0;
   bool _singing = false;
-  bool _voiceDrownedOut = false;
   bool _appVisible = true;
   int _activePointers = 0;
 
@@ -171,8 +176,11 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
 
     // Beim Anschlagen des Handys spürt man den Stoß selbst.
     if (byTouch) AppHaptics.medium();
-    _pitchMonitor?.drownOutFor(
+    _pitchMonitor?.drownOut();
+    _tailFadeTimer?.cancel();
+    _tailFadeTimer = Timer(
       _resonance.audibleAbove(_voiceAudibleForkLevel, now),
+      _fadeOutTailWhileListening,
     );
     if (!MediaQuery.disableAnimationsOf(context)) {
       unawaited(_strike.forward(from: 0));
@@ -194,6 +202,7 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
           // Ein inzwischen neuer Anschlag klingt weiter.
           if (strikeId != _strikeCount) return;
           _resonance.silence();
+          _pitchMonitor?.endDrownOut(delay: _listenAfterForkDelay);
           if (!mounted) return;
           setState(() => _playing = false);
           _schedulePrepare();
@@ -202,7 +211,8 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
       if (mounted && !finished) setState(() => _playing = true);
     } catch (_) {
       _resonance.silence();
-      _pitchMonitor?.drownOutFor(Duration.zero);
+      _tailFadeTimer?.cancel();
+      _pitchMonitor?.endDrownOut();
       if (!mounted) return;
       showAppToast(
         context,
@@ -241,6 +251,7 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
 
     final result = await monitor.enable();
     if (!mounted) return;
+    _fadeOutTailWhileListening();
     final message = switch (result) {
       TuningMicrophoneStart.started => null,
       TuningMicrophoneStart.permissionDenied =>
@@ -254,21 +265,22 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
     }
   }
 
+  /// Ist die Gabel schon leise genug und hört das Mikrofon zu, klingt ihr
+  /// Rest rasch aus, damit er nicht als gesungener Ton erscheint. Die
+  /// Gesangsanzeige hört wieder zu, sobald der Ton verklungen ist.
+  void _fadeOutTailWhileListening() {
+    // Solange der Timer läuft, ist die Gabel noch lauter als eine Stimme.
+    if (_tailFadeTimer?.isActive ?? false) return;
+    if (!_playing ||
+        _pitchMonitor?.status != TuningPitchMonitorStatus.listening) {
+      return;
+    }
+    unawaited(_tonePlayer.fadeOut());
+  }
+
   void _onPitchMonitorChanged() {
     final monitor = _pitchMonitor;
     if (monitor == null || !mounted) return;
-
-    // Hört das Mikrofon wieder auf die Stimme, klingt der leise Rest der
-    // Gabel rasch aus, damit er die Messung nicht verfälscht.
-    final drownedOut = monitor.isDrownedOut;
-    if (_voiceDrownedOut &&
-        !drownedOut &&
-        _playing &&
-        monitor.status == TuningPitchMonitorStatus.listening) {
-      unawaited(_tonePlayer.fadeOut());
-    }
-    _voiceDrownedOut = drownedOut;
-
     if (_singing != monitor.isEnabled) {
       setState(() => _singing = monitor.isEnabled);
     }
@@ -306,6 +318,7 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
   @override
   void dispose() {
     _prepareTimer?.cancel();
+    _tailFadeTimer?.cancel();
     _lifecycle.dispose();
     _strike.dispose();
     _pitchMonitor

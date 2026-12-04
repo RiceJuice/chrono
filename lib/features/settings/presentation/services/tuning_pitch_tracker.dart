@@ -50,12 +50,16 @@ class TuningPitchTracker {
   /// Zerlegt PCM16-Rohdaten (mono, little endian) in Blöcke und liefert je
   /// Block mit Stimme die geglättete Frequenz sowie `null`, sobald die Stimme
   /// verstummt ist.
-  Stream<double?> track(Stream<Uint8List> pcm16) async* {
+  ///
+  /// Abbestellen wirkt sofort, auch während Stille. Mit einer `await for`-
+  /// Schleife würde es bis zum nächsten Ergebnis warten, das bei Stille nie
+  /// kommt.
+  Stream<double?> track(Stream<Uint8List> pcm16) {
     final blockBytes = blockSize * 2;
     final pending = BytesBuilder(copy: false);
-    await for (final chunk in pcm16) {
+    return pcm16.asyncExpand((chunk) async* {
       pending.add(chunk);
-      if (pending.length < blockBytes) continue;
+      if (pending.length < blockBytes) return;
 
       final bytes = pending.takeBytes();
       var offset = 0;
@@ -68,7 +72,7 @@ class TuningPitchTracker {
       if (offset < bytes.length) {
         pending.add(Uint8List.sublistView(bytes, offset));
       }
-    }
+    });
   }
 
   /// Vergisst die bisherigen Messungen.

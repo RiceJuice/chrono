@@ -121,7 +121,13 @@ class _Reading extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
+            // Bei großer Systemschrift brechen die Zeilen um, statt
+            // überzulaufen.
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
               children: [
                 Text(
                   'Du singst',
@@ -129,7 +135,6 @@ class _Reading extends StatelessWidget {
                     color: scheme.onSurfaceVariant,
                   ),
                 ),
-                const Spacer(),
                 if (reading.isInTune)
                   _AccentPill(child: Text(deviation, style: deviationStyle))
                 else
@@ -137,8 +142,10 @@ class _Reading extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 2),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 4,
               children: [
                 Text(
                   frequency,
@@ -146,7 +153,6 @@ class _Reading extends StatelessWidget {
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
-                const SizedBox(width: 12),
                 if (hitsTarget) _AccentPill(child: noteName) else noteName,
               ],
             ),

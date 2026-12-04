@@ -95,15 +95,22 @@ void main() {
     await tester.pump();
     expect(monitor.reading, isNotNull);
 
-    monitor.drownOutFor(const Duration(seconds: 2));
+    monitor.drownOut();
     expect(monitor.isDrownedOut, isTrue);
     expect(monitor.reading, isNull);
 
     detector.frequencies.add(440);
-    await tester.pump();
+    await tester.pump(const Duration(seconds: 5));
     expect(monitor.reading, isNull);
 
-    await tester.pump(const Duration(seconds: 2));
+    // Erst nach dem Verklingen und einer kurzen Wartezeit zählt die Stimme.
+    monitor.endDrownOut(delay: const Duration(milliseconds: 300));
+    detector.frequencies.add(440);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(monitor.isDrownedOut, isTrue);
+    expect(monitor.reading, isNull);
+
+    await tester.pump(const Duration(milliseconds: 100));
     expect(monitor.isDrownedOut, isFalse);
     expect(detector.smoothingResets, 1);
 
@@ -112,24 +119,21 @@ void main() {
     expect(monitor.reading?.frequency, 445);
   });
 
-  testWidgets('ein neuer Anschlag verlängert das Ausblenden', (tester) async {
+  testWidgets('ein neuer Anschlag hebt ein geplantes Ende auf', (tester) async {
     final monitor = TuningPitchMonitor(
       createDetector: FakeTuningPitchDetector.new,
     );
     addTearDown(monitor.dispose);
 
-    monitor.drownOutFor(const Duration(seconds: 1));
-    await tester.pump(const Duration(milliseconds: 800));
-    monitor.drownOutFor(const Duration(seconds: 1));
-    await tester.pump(const Duration(milliseconds: 800));
+    monitor
+      ..drownOut()
+      ..endDrownOut(delay: const Duration(seconds: 1));
+    await tester.pump(const Duration(milliseconds: 500));
+    monitor.drownOut();
+    await tester.pump(const Duration(seconds: 2));
     expect(monitor.isDrownedOut, isTrue);
 
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(monitor.isDrownedOut, isFalse);
-
-    monitor
-      ..drownOutFor(const Duration(seconds: 1))
-      ..drownOutFor(Duration.zero);
+    monitor.endDrownOut();
     expect(monitor.isDrownedOut, isFalse);
   });
 

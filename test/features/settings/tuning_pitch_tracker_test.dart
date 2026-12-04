@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -110,6 +111,19 @@ void main() {
       );
 
       expect(results.every((value) => (value! - 440).abs() < 2), isTrue);
+    });
+
+    test('Abbestellen wirkt sofort, auch während Stille', () async {
+      final pcm = StreamController<Uint8List>();
+      final subscription = TuningPitchTracker()
+          .track(pcm.stream)
+          .listen((_) {});
+      pcm.add(_silence(blocks: 20));
+      await pumpEventQueue();
+
+      await subscription.cancel().timeout(const Duration(seconds: 1));
+      expect(pcm.hasListener, isFalse);
+      await pcm.close();
     });
 
     test('reset verwirft alte Messungen', () async {

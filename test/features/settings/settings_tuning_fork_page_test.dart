@@ -231,13 +231,51 @@ void main() {
       await tester.pump();
       expect(find.text('Sauber'), findsNothing);
 
-      // Bei A4 fällt der Ton nach knapp drei Sekunden unter die Stimme.
+      // Bei A4 fällt der Ton nach knapp drei Sekunden unter die Stimme und
+      // klingt dann rasch aus; die Anzeige wartet noch den Nachhall ab.
       await tester.pump(const Duration(seconds: 3));
+      expect(page.player.fadeOuts, 1);
+      page.detector.frequencies.add(440);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Stimmgabel klingt …'), findsOneWidget);
+
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
       expect(find.text('Sing einen Ton'), findsOneWidget);
       expect(page.detector.smoothingResets, 1);
-      expect(page.player.fadeOuts, 1);
       expect(find.text('Zum Anschlagen antippen'), findsOneWidget);
+    },
+  );
+
+  testWidgets('ohne Singen klingt die Stimmgabel voll aus', (tester) async {
+    final page = await _pumpPage(tester);
+
+    await tester.tap(find.bySemanticsLabel('Stimmgabel anschlagen'));
+    await tester.pump(const Duration(seconds: 4));
+
+    expect(page.player.fadeOuts, 0);
+    expect(find.text('Klingt aus'), findsOneWidget);
+    page.player.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Zum Anschlagen antippen'), findsOneWidget);
+  });
+
+  testWidgets(
+    'wer beim leisen Nachklang Singen einschaltet, lässt die Gabel ausklingen',
+    (tester) async {
+      final page = await _pumpPage(tester);
+      await tester.tap(find.bySemanticsLabel('Stimmgabel anschlagen'));
+      await tester.pump(const Duration(seconds: 3));
+      expect(page.player.fadeOuts, 0);
+
+      await tester.tap(_chip('Singen'));
+      await tester.pump();
+      expect(page.player.fadeOuts, 1);
+      expect(find.text('Stimmgabel klingt …'), findsOneWidget);
+
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(find.text('Sing einen Ton'), findsOneWidget);
     },
   );
 

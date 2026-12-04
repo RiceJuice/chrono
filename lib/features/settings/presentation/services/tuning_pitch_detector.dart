@@ -57,9 +57,16 @@ class TuningPitchDetector {
           // spürbar leiser machen.
           echoCancel: false,
           noiseSuppress: false,
+          // Der Ton der Stimmgabel holt sich den Audiofokus. Die Aufnahme
+          // läuft dabei weiter, statt dauerhaft zu pausieren.
+          audioInterruption: AudioInterruptionMode.none,
           androidConfig: AndroidRecordConfig(
             audioSource: AndroidAudioSource.mic,
             speakerphone: true,
+          ),
+          // Sonst schaltet iOS während der Aufnahme jede Haptik der Seite ab.
+          iosConfig: IosRecordConfig(
+            allowHapticsAndSystemSoundsDuringRecording: true,
           ),
         ),
       );
@@ -81,13 +88,16 @@ class TuningPitchDetector {
     final subscription = _subscription;
     _subscription = null;
     _tracker.reset();
+    final cancelled = subscription?.cancel();
     try {
-      await subscription?.cancel();
-      if (await _recorder.isRecording()) await _recorder.stop();
+      // Auch eine pausierte Aufnahme belegt das Mikrofon, daher ohne Abfrage
+      // des Zustands beenden.
+      await _recorder.stop();
     } on Object {
       // Ein Fehler beim Beenden ist unkritisch: Der nächste Start richtet das
       // Mikrofon ohnehin neu ein.
     }
+    await cancelled;
   }
 
   Future<void> dispose() async {

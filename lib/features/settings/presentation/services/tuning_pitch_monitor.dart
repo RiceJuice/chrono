@@ -70,22 +70,30 @@ class TuningPitchMonitor extends ChangeNotifier {
     await _sync();
   }
 
-  /// Blendet die Messung für [duration] aus, weil die Stimmgabel klingt.
-  void drownOutFor(Duration duration) {
+  /// Blendet die Messung aus, solange die Stimmgabel klingt: Das Mikrofon
+  /// hört dann vor allem sie selbst.
+  void drownOut() {
     _drownOutTimer?.cancel();
     _drownOutTimer = null;
-    if (duration <= Duration.zero) {
-      _endDrownOut();
-      return;
-    }
-    _drownOutTimer = Timer(duration, _endDrownOut);
     if (_drownedOut && _reading == null) return;
     _drownedOut = true;
     _reading = null;
     _notify();
   }
 
-  void _endDrownOut() {
+  /// Hört nach [delay] wieder auf die Stimme, etwa wenn die Stimmgabel
+  /// verklungen ist und ihr Nachhall abgeklungen sein soll.
+  void endDrownOut({Duration delay = Duration.zero}) {
+    _drownOutTimer?.cancel();
+    _drownOutTimer = null;
+    if (delay <= Duration.zero) {
+      _finishDrownOut();
+    } else {
+      _drownOutTimer = Timer(delay, _finishDrownOut);
+    }
+  }
+
+  void _finishDrownOut() {
     _drownOutTimer = null;
     if (!_drownedOut) return;
     _drownedOut = false;
