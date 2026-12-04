@@ -6,14 +6,30 @@ export type LiveActivityDevice = {
   platform: string;
   fcm_token: string;
   push_to_start_token: string | null;
-  live_activity_push_token: string | null;
   /** App meldet den Token einer per Push gestarteten Activity zurueck. */
   live_activity_push_start: boolean;
 };
 
-/** Gleiche ID wie liveActivityCustomIdForTimetableDay() in der App. */
+export type LiveActivityPush = {
+  action: LiveActivityAction;
+  /** customId der App, z. B. timetable_2026-12-03 oder event_<uuid>. */
+  activityId: string;
+  /** FCM-Datentyp fuer Android, z. B. timetable_live_activity. */
+  type: string;
+  state: ContentState;
+  now: Date;
+  alert: { title: string; body: string };
+  /** Update-Token genau dieser Activity (nur iOS update/end). */
+  updateToken: string | null;
+};
+
+/** Gleiche IDs wie liveActivityCustomIdForTimetableDay/-ForEvent in der App. */
 export function timetableActivityId(dayDate: string): string {
   return `timetable_${dayDate}`;
+}
+
+export function eventActivityId(eventId: string): string {
+  return `event_${eventId}`;
 }
 
 // Namespace, den das live_activities-Plugin fuer uuid5(customId) verwendet.
@@ -58,24 +74,19 @@ export async function pluginActivityUuid(customId: string): Promise<string> {
  */
 export async function liveActivityMessage(
   device: LiveActivityDevice,
-  action: LiveActivityAction,
-  dayDate: string,
-  state: ContentState,
-  now: Date,
-  alert: { title: string; body: string },
+  push: LiveActivityPush,
 ): Promise<Record<string, unknown> | null> {
-  const activityId = timetableActivityId(dayDate);
+  const { action, activityId, state, now } = push;
 
   if (device.platform !== "ios") {
     return {
       token: device.fcm_token,
       android: { priority: "high" },
       data: {
-        type: "timetable_live_activity",
+        type: push.type,
         // Das Plugin kennt auf Android nur update (legt bei Bedarf an) und end.
         event: action === "end" ? "end" : "update",
         "activity-id": activityId,
-        day_date: dayDate,
         timestamp: String(now.getTime()),
         "content-state": JSON.stringify(state),
       },
@@ -86,9 +97,8 @@ export async function liveActivityMessage(
   // Activity stehen, bis die App geoeffnet wird.
   if (action === "start" && !device.live_activity_push_start) return null;
   const liveActivityToken =
-    (action === "start"
-      ? device.push_to_start_token
-      : device.live_activity_push_token)?.trim();
+    (action === "start" ? device.push_to_start_token : push.updateToken)
+      ?.trim();
   if (!liveActivityToken) return null;
 
   const timestamp = Math.floor(now.getTime() / 1000);
@@ -101,7 +111,7 @@ export async function liveActivityMessage(
     // Apple verlangt fuer Push-to-Start ein alert und dekodierbare attributes.
     aps["attributes-type"] = "LiveActivitiesAppAttributes";
     aps.attributes = { id: await pluginActivityUuid(activityId) };
-    aps.alert = alert;
+    aps.alert = push.alert;
     // iOS 18+: Update-Token fuer die neue Activity erzeugen.
     aps["input-push-token"] = 1;
   }

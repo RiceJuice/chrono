@@ -19,9 +19,19 @@ import {
   sendFcmMessage,
 } from "../_shared/fcm_v1.ts";
 import {
+  eventActivityId,
   type LiveActivityAction,
   liveActivityMessage,
+  pluginActivityUuid,
+  timetableActivityId,
 } from "../_shared/live_activity/message.ts";
+import {
+  endedScheduleState,
+  type EventInfo,
+  eventMatchesProfile,
+  scheduleContentState,
+  type SchedulePoint,
+} from "../_shared/live_activity/schedule.ts";
 import {
   type ContentState,
   endedContentState,
@@ -31,8 +41,12 @@ import {
 
 type TickItem = {
   cohort: string;
+  /** "timetable" (Stundenplan je Kohorte) oder "event" (Ablaufplan). */
+  kind?: string;
+  day?: string;
   action: LiveActivityAction;
-  lessons: Lesson[];
+  lessons: Lesson[] | SchedulePoint[];
+  info?: EventInfo | null;
 };
 
 type Profile = {
@@ -41,10 +55,14 @@ type Profile = {
   language_subject: string | null;
   arts_subject: string | null;
   school_completed_at: string | null;
+  choir: string | null;
+  voice: string | null;
 };
 
 type DeviceRow = {
   id: string;
+  device_id: string;
+  schedule_filter: string | null;
   platform: string;
   fcm_token: string;
   push_to_start_token: string | null;
@@ -159,44 +177,106 @@ async function handleTick(
   const { data, error } = await supabase
     .from("profile_push_devices")
     .select(
-      "id, platform, fcm_token, push_to_start_token, live_activity_push_token, live_activity_push_start, profiles!inner(class_name, schooltrack, language_subject, arts_subject, school_completed_at)",
+      "id, device_id, schedule_filter, platform, fcm_token, push_to_start_token, live_activity_push_token, live_activity_push_start, profiles!inner(class_name, schooltrack, language_subject, arts_subject, school_completed_at, choir, voice)",
     )
     .not("fcm_token", "is", null);
   if (error) throw new Error(error.message);
 
-  const devicesByCohort = new Map<string, DeviceRow[]>();
+  const devices: Array<{ device: DeviceRow; profile: Profile }> = [];
   for (const device of (data ?? []) as unknown as DeviceRow[]) {
     const profile = Array.isArray(device.profiles)
       ? device.profiles[0]
       : device.profiles;
-    if (!profile || profile.school_completed_at) continue;
-    const key = cohortKey(profile);
-    const list = devicesByCohort.get(key);
-    if (list) list.push(device);
-    else devicesByCohort.set(key, [device]);
+    if (profile) devices.push({ device, profile });
+  }
+
+  // Update-Tokens pro Geraet und Activity (attributes.id der App).
+  const activityIds = items.map((item) =>
+    item.kind === "event" && item.info
+      ? eventActivityId(item.info.event_id)
+      : timetableActivityId(item.day ?? day)
+  );
+  const uuids = await Promise.all(
+    activityIds.map(async (id) => (await pluginActivityUuid(id)).toLowerCase()),
+  );
+  const tokens = new Map<string, string>();
+  const { data: tokenRows, error: tokenError } = await supabase
+    .from("live_activity_tokens")
+    .select("device_id, activity_uuid, token")
+    .in("activity_uuid", uuids);
+  if (tokenError) throw new Error(tokenError.message);
+  for (const row of tokenRows ?? []) {
+    tokens.set(
+      `${row.device_id}|${String(row.activity_uuid).toLowerCase()}`,
+      row.token,
+    );
   }
 
   const jobs: Array<{ device: DeviceRow; message: Record<string, unknown> }> =
     [];
   let skipped = 0;
-  for (const item of items) {
-    const devices = devicesByCohort.get(item.cohort) ?? [];
+  for (const [index, item] of items.entries()) {
+    const activityId = activityIds[index];
+    const uuid = uuids[index];
+    const itemDay = item.day ?? day;
+
+    if (item.kind === "event" && item.info) {
+      const info = item.info;
+      for (const { device, profile } of devices) {
+        if (!eventMatchesProfile(info, profile)) continue;
+        const live = item.action === "end" ? null : scheduleContentState(
+          info,
+          item.lessons as SchedulePoint[],
+          profile,
+          device.schedule_filter ?? "all",
+          now,
+        );
+        // Mit Filter "mine" kann fuer ein Geraet gerade nichts sichtbar sein.
+        if (!live && item.action === "start") {
+          skipped++;
+          continue;
+        }
+        const state = live ?? endedScheduleState(info);
+        const message = await liveActivityMessage(device, {
+          action: live ? item.action : "end",
+          activityId,
+          type: "schedule_live_activity",
+          state,
+          now,
+          alert: {
+            title: info.title,
+            body: live ? `Jetzt: ${state.currentTitle}` : info.title,
+          },
+          updateToken: tokens.get(`${device.device_id}|${uuid}`) ?? null,
+        });
+        if (message) jobs.push({ device, message });
+        else skipped++;
+      }
+      continue;
+    }
+
     const live = item.action === "end"
       ? null
-      : timetableContentState(day, item.lessons ?? [], now);
+      : timetableContentState(itemDay, item.lessons as Lesson[], now);
     // Ohne laufenden Zustand (z. B. Tagesende knapp ueberschritten) beenden.
     const action: LiveActivityAction = live ? item.action : "end";
-    const state = live ?? endedContentState(day);
+    const state = live ?? endedContentState(itemDay);
     const alert = startAlert(state);
-    for (const device of devices) {
-      const message = await liveActivityMessage(
-        device,
+    for (const { device, profile } of devices) {
+      if (profile.school_completed_at || cohortKey(profile) !== item.cohort) {
+        continue;
+      }
+      const message = await liveActivityMessage(device, {
         action,
-        day,
+        activityId,
+        type: "timetable_live_activity",
         state,
         now,
         alert,
-      );
+        // Alte App-Versionen melden den Token ohne Activity-Zuordnung.
+        updateToken: tokens.get(`${device.device_id}|${uuid}`) ??
+          device.live_activity_push_token,
+      });
       if (message) jobs.push({ device, message });
       else skipped++;
     }
@@ -239,22 +319,29 @@ async function handleTick(
 
 async function handleToken(
   supabase: SupabaseClient,
-  body: { device_id?: unknown; token?: unknown },
+  body: { device_id?: unknown; token?: unknown; activity_uuid?: unknown },
 ): Promise<Response> {
   const deviceId = String(body.device_id ?? "");
   const token = String(body.token ?? "");
+  const activityUuid = String(body.activity_uuid ?? "");
   if (!UUID_RE.test(deviceId) || !TOKEN_RE.test(token)) {
     return json({ error: "device_id and token required" }, 400);
   }
 
-  const { error } = await supabase
-    .from("profile_push_devices")
-    .update({
-      live_activity_push_token: token,
-      updated_at: new Date().toISOString(),
+  const now = new Date().toISOString();
+  const { error } = UUID_RE.test(activityUuid)
+    ? await supabase.from("live_activity_tokens").upsert({
+      device_id: deviceId,
+      activity_uuid: activityUuid.toLowerCase(),
+      token,
+      updated_at: now,
     })
-    .eq("device_id", deviceId)
-    .eq("platform", "ios");
+    // Aeltere App-Versionen ohne Activity-Zuordnung.
+    : await supabase
+      .from("profile_push_devices")
+      .update({ live_activity_push_token: token, updated_at: now })
+      .eq("device_id", deviceId)
+      .eq("platform", "ios");
   if (error) throw new Error(error.message);
   return json({ ok: true });
 }

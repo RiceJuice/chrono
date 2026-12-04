@@ -40,10 +40,10 @@ class TimetableLiveActivityService {
   }
 }
 
-/// Android im Hintergrund: Server-Push direkt auf die Live-Activity-
-/// Benachrichtigung anwenden, ohne die App zu starten. iOS erhält diese Pushes
-/// über ActivityKit und braucht das nicht.
-Future<void> applyTimetableLiveActivityPush(Map<String, String> data) async {
+/// Android im Hintergrund: Server-Push (Stundenplan oder Ablaufplan) direkt
+/// auf die Live-Activity-Benachrichtigung anwenden, ohne die App zu starten.
+/// iOS erhält diese Pushes über ActivityKit und braucht das nicht.
+Future<void> applyLiveActivityPush(Map<String, String> data) async {
   if (kIsWeb || !Platform.isAndroid) return;
   final activityId = data['activity-id'];
   final rawState = data['content-state'];

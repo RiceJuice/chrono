@@ -142,7 +142,7 @@ struct LiveActivitiesAppAttributes: ActivityAttributes {
   var id = UUID()
 }
 
-/// Meldet den Update-Token jeder Stundenplan-Live-Activity an den Server, auch
+/// Meldet den Update-Token jeder Live Activity (Stundenplan, Ablaufplan) an den Server, auch
 /// wenn iOS die Activity per Push gestartet und die App nur im Hintergrund
 /// geweckt hat. Das live_activities-Plugin beobachtet nur selbst gestartete
 /// Activities, ohne diesen Token kommen Stundenwechsel nie an.
@@ -168,12 +168,17 @@ private enum LiveActivityTokenReporter {
     guard observedActivityIds.insert(activity.id).inserted else { return }
     Task {
       for await tokenData in activity.pushTokenUpdates {
-        await report(token: tokenData.map { String(format: "%02x", $0) }.joined())
+        await report(
+          token: tokenData.map { String(format: "%02x", $0) }.joined(),
+          activityUuid: activity.attributes.id.uuidString
+        )
       }
     }
   }
 
-  private static func report(token: String) async {
+  /// [activityUuid] ordnet den Token der Activity zu: Stundenplan und
+  /// Ablaufplan koennen gleichzeitig laufen.
+  private static func report(token: String, activityUuid: String) async {
     // Installations-ID aus SharedPreferences (PushDeviceRepository).
     guard let deviceId = UserDefaults.standard.string(forKey: "flutter.push_device_install_id")
     else { return }
@@ -184,6 +189,7 @@ private enum LiveActivityTokenReporter {
       "mode": "token",
       "device_id": deviceId,
       "token": token,
+      "activity_uuid": activityUuid,
     ])
     _ = try? await URLSession.shared.data(for: request)
   }
