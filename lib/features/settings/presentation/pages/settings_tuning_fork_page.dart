@@ -63,6 +63,7 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
   bool _starting = false;
   bool _playing = false;
   double _strikeLevel = 1;
+  int _strikeCount = 0;
   bool _singing = false;
   bool _voiceDrownedOut = false;
   bool _appVisible = true;
@@ -175,6 +176,7 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
     if (!MediaQuery.disableAnimationsOf(context)) {
       unawaited(_strike.forward(from: 0));
     }
+    final strikeId = ++_strikeCount;
     setState(() {
       _strikeLevel = volume;
       _starting = true;
@@ -188,6 +190,8 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
         volume: volume,
         onComplete: () {
           finished = true;
+          // Ein inzwischen neuer Anschlag klingt weiter.
+          if (strikeId != _strikeCount) return;
           _resonance.silence();
           if (!mounted) return;
           setState(() => _playing = false);
