@@ -178,9 +178,15 @@ supabase functions deploy notify-event-change
 
 `verify_jwt = true` — nur authentifizierte Admins.
 
-## 10. Live Activities (Stundenplan: `live-activity`)
+## 10. Live Activities (Stundenplan und Ablaufplan: `live-activity`)
 
 **Ablauf:** Der pg_cron-Job `live-activity-tick` ruft jede Minute `public.live_activity_tick()` auf. Die Funktion berechnet den heutigen Stundenplan je Kohorte (Klasse, Zweig, Sprache, Kunst/Musik) mit `public._live_activity_lessons()`, inklusive Ferien/Feiertagen, Ausfällen und Verschiebungen, und vergleicht ihn mit `live_activity_cohorts`. Nur wenn eine Grenze erreicht ist oder sich der laufende Tagesplan ändert, ruft sie die Edge Function `live-activity` (`mode=tick`) mit den betroffenen Kohorten und deren Stunden auf. Im Leerlauf schreibt der Takt nichts in die Datenbank.
+
+**Ablaufplan (Konzerte, Reisen):** Events vom Typ `event` mit `event_schedules` laufen im selben Takt (`public._live_activity_plans()`, Schlüssel `event:<event_id>:<tag>`). `start` am ersten Punkt, `update` an jedem Punkt, `end` nach dem letzten (auch über Mitternacht). Ein Punkt ohne Endzeit läuft bis zum nächsten, der letzte 45 Min. Zielgruppe sind Chor/Stimmen des Events; mit `schedule_filter = 'mine'` sieht ein Gerät nur seine Punkte. Events ohne Ablaufplan (Proben) bekommen keine Activity.
+
+**Tokens:** Die App meldet den Update-Token je Activity (`activity_uuid` = `attributes.id`) in `live_activity_tokens`, weil Stundenplan und Konzert am selben Tag gleichzeitig laufen können. Einträge älter als 3 Tage räumt der Takt ab.
+
+**Neu senden (Initial Push):** Setzt man für eine laufende Kohorte `started = false, last_boundary = NULL`, schickt der nächste Takt erneut `start`.
 
 **Grenzen:** Der Takt schaut eine Minute voraus; die Edge Function wartet bis 3 s vor der Grenze (`LEAD_MS`) und pusht dann. `start` 15 Min vor der ersten eigenen Stunde, `update` an jedem Stundenbeginn und -ende, `end` nach der letzten Stunde.
 
@@ -245,7 +251,8 @@ curl -X POST "https://chrbvfaknykaycwumuba.supabase.co/functions/v1/live-activit
 ### iOS
 
 - Widget Extension `ChronoWidgetExtension` (App Group `group.com.domspatzen.chronoapp`)
-- Push-to-Start-/Activity-Tokens in `profile_push_devices`
+- Push-to-Start-Token in `profile_push_devices`, Update-Tokens je Activity in `live_activity_tokens`
+- Oberfläche: `ChronoWidgetExtensionLiveActivity.swift` (`kind` `timetable` oder `schedule`)
 - APNs Auth Key (.p8) in Firebase
 
 ### Android
