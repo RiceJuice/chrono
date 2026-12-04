@@ -3,9 +3,13 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 class TuningForkModel extends StatelessWidget {
-  const TuningForkModel({super.key, required this.strike});
+  const TuningForkModel({super.key, required this.strike, this.amplitude = 1});
 
   final Animation<double> strike;
+
+  /// Stärke des Anschlags von 0 bis 1; bestimmt, wie weit die Zinken
+  /// ausschwingen.
+  final double amplitude;
 
   @override
   Widget build(BuildContext context) {
@@ -13,6 +17,7 @@ class TuningForkModel extends StatelessWidget {
       child: CustomPaint(
         painter: _ForkPainter(
           strike: strike,
+          amplitude: amplitude,
           isDark: Theme.of(context).brightness == Brightness.dark,
         ),
         child: const SizedBox.expand(),
@@ -22,17 +27,26 @@ class TuningForkModel extends StatelessWidget {
 }
 
 class _ForkPainter extends CustomPainter {
-  _ForkPainter({required this.strike, required this.isDark})
-    : super(repaint: strike);
+  _ForkPainter({
+    required this.strike,
+    required this.amplitude,
+    required this.isDark,
+  }) : super(repaint: strike);
 
   final Animation<double> strike;
+  final double amplitude;
   final bool isDark;
 
   @override
   void paint(Canvas canvas, Size size) {
     final scale = math.min(size.width / 220, size.height / 250);
     final t = strike.value;
-    final bend = 3.4 * math.sin(t * math.pi * 26) * math.exp(-5 * t) * (1 - t);
+    final bend =
+        3.4 *
+        amplitude *
+        math.sin(t * math.pi * 26) *
+        math.exp(-5 * t) *
+        (1 - t);
     final silhouette = _silhouette(bend);
 
     canvas.save();
@@ -137,5 +151,7 @@ class _ForkPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _ForkPainter oldDelegate) =>
-      oldDelegate.strike != strike || oldDelegate.isDark != isDark;
+      oldDelegate.strike != strike ||
+      oldDelegate.amplitude != amplitude ||
+      oldDelegate.isDark != isDark;
 }
