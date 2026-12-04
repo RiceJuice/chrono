@@ -1,6 +1,7 @@
 import 'package:chronoapp/features/settings/domain/tuning_note.dart';
 import 'package:chronoapp/features/settings/domain/tuning_pitch_reading.dart';
 import 'package:chronoapp/features/settings/presentation/services/tuning_pitch_monitor.dart';
+import 'package:chronoapp/features/settings/presentation/widgets/tuning_accent.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/tuning_accidental_mark.dart';
 import 'package:flutter/material.dart';
 
@@ -98,10 +99,19 @@ class _Reading extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final onAccent = tuningOnAccent(scheme);
     final name = TuningPitchName.fromMidi(reading.midiNote, preferred: target);
+    // Getroffen ist der Zielton auch eine Oktave höher oder tiefer.
     final hitsTarget = reading.midiNote % 12 == target.midi % 12;
     final deviation = _deviationLabel(reading);
-    final noteColor = hitsTarget ? scheme.primary : scheme.onSurface;
+    final deviationStyle = theme.textTheme.labelLarge?.copyWith(
+      color: reading.isInTune ? onAccent : scheme.onSurfaceVariant,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final noteName = _NoteName(
+      name,
+      color: hitsTarget ? onAccent : scheme.onSurface,
+    );
     final frequency = '${reading.frequency.round()} Hz';
 
     return Semantics(
@@ -120,15 +130,10 @@ class _Reading extends StatelessWidget {
                   ),
                 ),
                 const Spacer(),
-                Text(
-                  deviation,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: reading.isInTune
-                        ? scheme.primary
-                        : scheme.onSurfaceVariant,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
+                if (reading.isInTune)
+                  _AccentPill(child: Text(deviation, style: deviationStyle))
+                else
+                  Text(deviation, style: deviationStyle),
               ],
             ),
             const SizedBox(height: 2),
@@ -142,11 +147,11 @@ class _Reading extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 12),
-                _NoteName(name, color: noteColor, emphasized: hitsTarget),
+                if (hitsTarget) _AccentPill(child: noteName) else noteName,
               ],
             ),
             const SizedBox(height: 8),
-            _CentsMeter(cents: reading.cents, isInTune: reading.isInTune),
+            _CentsMeter(cents: reading.cents),
           ],
         ),
       ),
@@ -167,18 +172,40 @@ class _Reading extends StatelessWidget {
   }
 }
 
-class _NoteName extends StatelessWidget {
-  const _NoteName(this.name, {required this.color, required this.emphasized});
+/// Hebt einen Treffer mit der Akzentfarbe hervor.
+class _AccentPill extends StatelessWidget {
+  const _AccentPill({required this.child});
 
-  final TuningPitchName name;
-  final Color color;
-  final bool emphasized;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.titleLarge?.copyWith(
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.primary,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+        child: child,
+      ),
+    );
+  }
+}
+
+class _NoteName extends StatelessWidget {
+  const _NoteName(this.name, {required this.color});
+
+  final TuningPitchName name;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    // Wie die Notenkacheln der Stimmgabel, damit Töne überall gleich aussehen.
+    final style = Theme.of(context).textTheme.titleMedium?.copyWith(
+      fontSize: 22,
       color: color,
-      fontWeight: emphasized ? FontWeight.w700 : FontWeight.w500,
+      fontWeight: FontWeight.w600,
     );
     return Text.rich(
       TextSpan(
@@ -202,10 +229,9 @@ class _NoteName extends StatelessWidget {
 
 /// Zeiger von -50 bis +50 Cent; die Mitte markiert den sauberen Bereich.
 class _CentsMeter extends StatelessWidget {
-  const _CentsMeter({required this.cents, required this.isInTune});
+  const _CentsMeter({required this.cents});
 
   final double cents;
-  final bool isInTune;
 
   @override
   Widget build(BuildContext context) {
@@ -235,7 +261,7 @@ class _CentsMeter extends StatelessWidget {
                     constraints.maxWidth * tuningInTuneCents / _meterRangeCents,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: scheme.primary.withValues(alpha: 0.35),
+                  color: scheme.primary,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -248,14 +274,12 @@ class _CentsMeter extends StatelessWidget {
                 duration: duration,
                 curve: Curves.easeOut,
                 alignment: Alignment(position, 0),
-                child: AnimatedContainer(
-                  duration: duration,
-                  width: 12,
-                  height: 12,
+                child: DecoratedBox(
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: isInTune ? scheme.primary : scheme.onSurface,
+                    color: scheme.onSurface,
                   ),
+                  child: const SizedBox.square(dimension: 12),
                 ),
               ),
             ],

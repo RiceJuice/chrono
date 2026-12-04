@@ -12,6 +12,7 @@ import 'package:chronoapp/features/settings/presentation/services/tuning_fork_mo
 import 'package:chronoapp/features/settings/presentation/services/tuning_pitch_detector.dart';
 import 'package:chronoapp/features/settings/presentation/services/tuning_pitch_monitor.dart';
 import 'package:chronoapp/features/settings/presentation/services/tuning_reference_tone_player.dart';
+import 'package:chronoapp/features/settings/presentation/widgets/tuning_accent.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/tuning_accidental_mark.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/tuning_fork_model.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/tuning_pitch_readout.dart';
@@ -739,7 +740,9 @@ class _InputToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final foreground = selected ? scheme.onPrimary : scheme.onSurfaceVariant;
+    final foreground = selected
+        ? tuningOnAccent(scheme)
+        : scheme.onSurfaceVariant;
     return FilterChip(
       selected: selected,
       showCheckmark: false,
