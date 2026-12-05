@@ -5,6 +5,8 @@ import 'package:chronoapp/core/time/app_clock.dart';
 import 'package:chronoapp/core/time/app_date_time.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
 import 'package:chronoapp/features/calendar/live_activity/data/schedule_segment_timer_scheduler.dart';
+import 'package:chronoapp/features/calendar/live_activity/data/study_live_activity_push_store.dart';
+import 'package:chronoapp/features/calendar/live_activity/domain/study_live_activity_plan.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/calendar_accent_overrides_provider.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/calendar_providers.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/subjects_providers.dart';
@@ -26,17 +28,23 @@ class TimetableLiveActivityCoordinator {
     required TimetableLiveActivityLocalScheduler localScheduler,
     required ScheduleSegmentTimerScheduler segmentTimerScheduler,
     required Ref ref,
+    StudyLiveActivityPushStore? studyPushStore,
   }) : _dataSource = dataSource,
        _service = service,
        _localScheduler = localScheduler,
        _segmentTimerScheduler = segmentTimerScheduler,
-       _ref = ref;
+       _ref = ref,
+       _studyPushStore = studyPushStore;
 
   final TimetableLiveActivityDataSource _dataSource;
   final TimetableLiveActivityService _service;
   final TimetableLiveActivityLocalScheduler _localScheduler;
   final ScheduleSegmentTimerScheduler _segmentTimerScheduler;
   final Ref _ref;
+  final StudyLiveActivityPushStore? _studyPushStore;
+
+  /// Zuletzt gespeicherter Plan je Activity (Studienzeit, R12).
+  final Map<String, String> _studyPlanSignatures = {};
 
   final Set<String> _activeCustomIds = {};
   final Map<String, String> _lastContentFingerprint = {};
@@ -58,6 +66,7 @@ class TimetableLiveActivityCoordinator {
   void forgetActivity() {
     _activeCustomIds.clear();
     _lastContentFingerprint.clear();
+    _studyPlanSignatures.clear();
   }
 
   Future<void> start() async {
@@ -220,6 +229,7 @@ class TimetableLiveActivityCoordinator {
       _activeCustomIds
         ..clear()
         ..add(customId);
+      await _planStudyUpdates(day: today, snapshot: snapshot, now: now);
       return;
     }
 
@@ -227,7 +237,55 @@ class TimetableLiveActivityCoordinator {
       await _service.end(customId);
       _activeCustomIds.remove(customId);
       _lastContentFingerprint.remove(customId);
+      await _removeStudyPlan(customId);
     }
+  }
+
+  /// Unter einer Studienzeit: Stundenwechsel des Tages im Backend ablegen,
+  /// damit sie auch bei gesperrtem Handy ankommen (R12).
+  Future<void> _planStudyUpdates({
+    required DateTime day,
+    required TimetableLiveActivitySnapshot snapshot,
+    required DateTime now,
+  }) async {
+    final store = _studyPushStore;
+    if (store == null || !AppClock.isSimulated) return;
+
+    final entries = await _dataSource.entriesForDay(day);
+    final filters = _ref.read(calendarFiltersProvider);
+    final plan = planStudyLiveActivityUpdates(
+      boundaries: [
+        for (final segment in snapshot.segments) ...[
+          DateTime.fromMillisecondsSinceEpoch(segment.startMs),
+          DateTime.fromMillisecondsSinceEpoch(segment.endMs),
+        ],
+      ],
+      now: now,
+      resolveAt: (at) {
+        final state = TimetableLiveActivityResolver.resolve(
+          day: day,
+          entries: entries,
+          filters: filters,
+          resolveAccent: _resolveAccent,
+          now: at,
+        );
+        if (state == null) return null;
+        return (
+          payload: state.toActivityPayload(),
+          fingerprint: state.contentFingerprint,
+        );
+      },
+    );
+
+    final signature = studyLiveActivityPlanSignature(plan);
+    if (_studyPlanSignatures[snapshot.customId] == signature) return;
+    _studyPlanSignatures[snapshot.customId] = signature;
+    await store.replacePlan(snapshot.customId, plan);
+  }
+
+  Future<void> _removeStudyPlan(String customId) async {
+    if (_studyPlanSignatures.remove(customId) == null) return;
+    await _studyPushStore?.removePlan(customId);
   }
 
   Future<void> _activateForDay(String dayDateKey) async {
@@ -252,6 +310,7 @@ class TimetableLiveActivityCoordinator {
     await _service.end(id);
     _activeCustomIds.remove(id);
     _lastContentFingerprint.remove(id);
+    await _removeStudyPlan(id);
   }
 
   Future<void> _applySnapshotIfNeeded(
@@ -326,5 +385,6 @@ final timetableLiveActivityCoordinatorProvider =
         localScheduler: TimetableLiveActivityLocalScheduler(),
         segmentTimerScheduler: ScheduleSegmentTimerScheduler(),
         ref: ref,
+        studyPushStore: ref.watch(studyLiveActivityPushStoreProvider),
       );
     });

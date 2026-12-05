@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/time/app_clock.dart';
 import '../../../login/presentation/providers/profile_gate_notifier.dart';
 import '../data/schedule_live_activity_service_provider.dart';
+import '../data/study_live_activity_push_store.dart';
 import 'schedule_list_filter_provider.dart';
 import 'schedule_live_activity_coordinator.dart';
 import 'schedule_live_activity_deep_link_handler.dart';
@@ -133,6 +134,10 @@ class ScheduleLiveActivityBootstrap with WidgetsBindingObserver {
       service.onPushToStartToken = (token) {
         unawaited(repository.syncPushToStartToken(token));
       };
+      final studyPushStore = _ref.read(studyLiveActivityPushStoreProvider);
+      service.onStudyActivityToken = (activityId, token) {
+        unawaited(studyPushStore.saveToken(activityId, token));
+      };
 
       service.onUrlScheme = _deepLinkHandler?.handleUrlSchemeData;
 
@@ -195,6 +200,8 @@ class ScheduleLiveActivityBootstrap with WidgetsBindingObserver {
     try {
       await _stopCoordinators();
       await _ref.read(scheduleLiveActivityServiceProvider).endAll();
+      // Geplante Server-Updates der alten Studienzeit verwerfen.
+      await _ref.read(studyLiveActivityPushStoreProvider).clearAll();
 
       final repository = _ref.read(scheduleLiveActivityRepositoryProvider);
       if (offset != Duration.zero) {
@@ -246,6 +253,7 @@ class ScheduleLiveActivityBootstrap with WidgetsBindingObserver {
     _paused = true;
     await _stopCoordinators();
     await _ref.read(scheduleLiveActivityServiceProvider).endAll();
+    await _ref.read(studyLiveActivityPushStoreProvider).clearAll();
   }
 
   void dispose() {

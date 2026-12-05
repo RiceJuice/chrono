@@ -76,3 +76,23 @@ String _shiftSegmentsJson(String segmentsJson, int shiftMs) {
   }).toList();
   return jsonEncode(shifted);
 }
+
+/// Felder, die ein Server-Push nicht mitschickt: `segmentsJson` ist groß
+/// (APNs erlaubt 4 KB) und das Widget nutzt es nur als Rückfall; dafür liegt
+/// der Wert vom App-Start noch in den App-Group-Daten.
+const Set<String> _pushOmittedKeys = {'segmentsJson'};
+
+/// `content-state` für einen Server-Push an eine Studien-Activity: wie
+/// [liveActivityPayloadForSystem], aber nur JSON-Werte und ohne große Felder.
+Map<String, dynamic> studyLiveActivityPushContentState(
+  Map<String, dynamic> payload,
+  Duration offset,
+) {
+  final system = liveActivityPayloadForSystem(payload, offset);
+  return {
+    for (final entry in system.entries)
+      if (!_pushOmittedKeys.contains(entry.key) &&
+          (entry.value is String || entry.value is num || entry.value is bool))
+        entry.key: entry.value,
+  };
+}

@@ -12,6 +12,22 @@ class FakeLiveActivities extends Fake implements LiveActivities {
   var endAllCount = 0;
   var enabled = true;
   final pushToStartTokens = StreamController<String>.broadcast();
+  final activityUpdates = StreamController<ActivityUpdate>.broadcast();
+
+  /// ActivityKit-ID, die das Plugin beim Anlegen zurückgibt; `null`: die
+  /// übergebene ID.
+  String? createdActivityId;
+
+  /// Meldet den Update-Token einer Activity wie das Plugin.
+  void emitToken(String activityId, String token) {
+    activityUpdates.add(
+      ActivityUpdate.fromMap({
+        'activityId': activityId,
+        'status': 'active',
+        'token': token,
+      }),
+    );
+  }
 
   @override
   Future init({
@@ -21,7 +37,7 @@ class FakeLiveActivities extends Fake implements LiveActivities {
   }) async {}
 
   @override
-  Stream<ActivityUpdate> get activityUpdateStream => const Stream.empty();
+  Stream<ActivityUpdate> get activityUpdateStream => activityUpdates.stream;
 
   @override
   Stream<String> get pushToStartTokenUpdateStream => pushToStartTokens.stream;
@@ -42,7 +58,7 @@ class FakeLiveActivities extends Fake implements LiveActivities {
     Duration? staleIn,
   }) async {
     created.add((id: activityId, data: data));
-    return activityId;
+    return createdActivityId ?? activityId;
   }
 
   @override

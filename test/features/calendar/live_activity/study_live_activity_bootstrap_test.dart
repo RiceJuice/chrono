@@ -2,6 +2,8 @@ import 'package:chronoapp/core/time/app_clock.dart';
 import 'package:chronoapp/features/calendar/live_activity/data/schedule_live_activity_repository.dart';
 import 'package:chronoapp/features/calendar/live_activity/data/schedule_live_activity_service.dart';
 import 'package:chronoapp/features/calendar/live_activity/data/schedule_live_activity_service_provider.dart';
+import 'package:chronoapp/features/calendar/live_activity/data/study_live_activity_push_store.dart';
+import 'package:chronoapp/features/calendar/live_activity/domain/study_live_activity_plan.dart';
 import 'package:chronoapp/features/calendar/live_activity/presentation/schedule_list_filter_provider.dart';
 import 'package:chronoapp/features/calendar/live_activity/presentation/schedule_live_activity_bootstrap.dart';
 import 'package:chronoapp/features/calendar/live_activity/presentation/schedule_live_activity_coordinator.dart';
@@ -28,6 +30,7 @@ void main() {
   late _FakeTimetableCoordinator timetable;
   late _FakeScheduleCoordinator schedule;
   late _FakeRepository repository;
+  late _FakePushStore pushStore;
   late ProviderContainer container;
   ScheduleLiveActivityBootstrap? bootstrap;
 
@@ -41,6 +44,7 @@ void main() {
     timetable = _FakeTimetableCoordinator();
     schedule = _FakeScheduleCoordinator();
     repository = _FakeRepository();
+    pushStore = _FakePushStore();
   });
 
   tearDown(() {
@@ -61,6 +65,7 @@ void main() {
           timetableLiveActivityCoordinatorProvider.overrideWithValue(timetable),
           scheduleLiveActivityCoordinatorProvider.overrideWithValue(schedule),
           scheduleLiveActivityRepositoryProvider.overrideWithValue(repository),
+          studyLiveActivityPushStoreProvider.overrideWithValue(pushStore),
         ],
         child: Consumer(
           builder: (context, ref, _) {
@@ -108,6 +113,7 @@ void main() {
     expect(timetable.calls, ['dispose', 'start']);
     expect(schedule.calls, ['start', 'refresh']);
     expect(repository.cleared, 1);
+    expect(pushStore.clearAllCount, 1);
     expect(ScheduleLiveActivityCoordinator.instance, same(schedule));
 
     // Eine weitere Studienzeit: wieder beenden und neu starten.
@@ -142,6 +148,24 @@ void main() {
     expect(schedule.isRunning, isFalse);
     expect(ScheduleLiveActivityCoordinator.instance, isNull);
     expect(repository.syncedPushToStart, ['push-to-start']);
+    expect(pushStore.clearAllCount, 2);
+  });
+
+  testWidgets('Token einer Studien-Activity geht an den Store', (
+    tester,
+  ) async {
+    await pumpBootstrap(tester);
+    await container.read(appClockProvider.notifier).setAppTime(studyTime);
+    await settle(tester);
+
+    plugin.createdActivityId = 'activitykit-1';
+    await service.createOrUpdatePayload('timetable_2026-07-02', {
+      'kind': 'timetable',
+    });
+    plugin.emitToken('activitykit-1', 'abcdef');
+    await settle(tester);
+
+    expect(pushStore.tokens, ['study_timetable_2026-07-02=abcdef']);
   });
 
   testWidgets('Menü: beenden pausiert, jetzt starten startet neu', (
@@ -155,6 +179,7 @@ void main() {
 
     await bootstrap!.endAll();
     expect(plugin.endAllCount, 2);
+    expect(pushStore.clearAllCount, 2);
     expect(timetable.calls, ['dispose']);
     expect(schedule.calls, ['dispose']);
 
@@ -284,4 +309,26 @@ class _FakeRepository implements ScheduleLiveActivityRepository {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakePushStore implements StudyLiveActivityPushStore {
+  var clearAllCount = 0;
+  final tokens = <String>[];
+
+  @override
+  Future<void> clearAll() async => clearAllCount++;
+
+  @override
+  Future<void> saveToken(String systemActivityId, String token) async {
+    tokens.add('$systemActivityId=$token');
+  }
+
+  @override
+  Future<void> replacePlan(
+    String customId,
+    List<StudyLiveActivityPlannedUpdate> updates,
+  ) async {}
+
+  @override
+  Future<void> removePlan(String customId) async {}
 }
