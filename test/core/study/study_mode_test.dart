@@ -52,6 +52,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(StudyModeSheet), findsOneWidget);
     expect(find.text('Studienmodus'), findsOneWidget);
+    // Teil 2 (R00b): Abschnitt „Studienzeit“ im versteckten Menü.
+    expect(find.text('Studienzeit'), findsOneWidget);
+    expect(find.text('Echte Zeit'), findsOneWidget);
     // Monatswechsel ist fest: keine Auswahl und kein Zurücksetzen mehr.
     expect(find.byType(RadioListTile<String>), findsNothing);
     expect(find.text('Alle auf bisher'), findsNothing);

@@ -1,3 +1,4 @@
+import 'package:chronoapp/core/study/study_time_section.dart';
 import 'package:chronoapp/core/widgets/app_modal_sheet.dart';
 import 'package:flutter/material.dart';
 
@@ -36,6 +37,8 @@ class StudyModeSheet extends StatelessWidget {
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
+            const SizedBox(height: 24),
+            const StudyTimeSection(),
           ],
         ),
       ),

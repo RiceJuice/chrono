@@ -15,6 +15,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:chronoapp/core/time/app_clock.dart';
 
 abstract final class HomeworkCreateFormSheet {
   static const _channel = MethodChannel('chrono/homework_create');
@@ -133,7 +134,8 @@ final _nativeOptionsProvider = Provider<Map<String, Object?>>((ref) {
   final subjects = ref.watch(subjectsListProvider);
   final entries = ref.watch(filteredCalendarAllEntriesProvider);
   final currentSubject = ref.watch(currentSubjectIdProvider);
-  final now = DateTime.now();
+  ref.watch(appClockProvider);
+  final now = AppClock.now();
   return {
     'currentSubjectId': currentSubject,
     'subjectsLoading': subjects.isLoading,

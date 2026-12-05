@@ -19,6 +19,7 @@ class EventInlineDatePicker extends StatelessWidget {
       initialDate: AppDateTime.localDay(value),
       firstDate: DateTime(2000),
       lastDate: DateTime(2100, 12, 31),
+      currentDate: AppDateTime.todayLocal(),
       onDateChanged: (picked) {
         AppHaptics.selection();
         onChanged(AppDateTime.localDay(picked));

@@ -1,3 +1,4 @@
+import 'package:chronoapp/core/time/app_clock.dart';
 import 'package:chronoapp/core/time/app_date_time.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
 import 'package:chronoapp/features/calendar/domain/models/event_schedule.dart';
@@ -14,7 +15,7 @@ abstract final class CalendarNowAnchor {
     List<CalendarEntry> entries, {
     DateTime? now,
   }) {
-    final clock = now ?? DateTime.now();
+    final clock = now ?? AppClock.now();
     for (var i = 0; i < entries.length; i++) {
       final localEnd = AppDateTime.toLocal(entries[i].endTime);
       if (localEnd.isAfter(clock)) return i;
@@ -26,7 +27,7 @@ abstract final class CalendarNowAnchor {
     List<EventSchedule> schedules, {
     DateTime? now,
   }) {
-    final clock = now ?? DateTime.now();
+    final clock = now ?? AppClock.now();
     for (var i = 0; i < schedules.length; i++) {
       final end = scheduleEffectiveEndAt(schedules, i);
       if (AppDateTime.toLocal(end).isAfter(clock)) return i;
@@ -82,7 +83,7 @@ abstract final class CalendarNowAnchor {
     List<EventSchedule> schedules, {
     DateTime? now,
   }) {
-    final clock = now ?? DateTime.now();
+    final clock = now ?? AppClock.now();
     for (var i = 0; i < schedules.length; i++) {
       final schedule = schedules[i];
       if (!scheduleApplyPastStyling(schedule, now: now)) continue;

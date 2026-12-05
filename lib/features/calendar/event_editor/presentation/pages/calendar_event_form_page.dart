@@ -12,6 +12,7 @@ import 'package:chronoapp/core/widgets/app_modal_sheet.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:chronoapp/core/time/app_clock.dart';
 import '../../data/calendar_event_write_repository.dart';
 import '../../domain/calendar_event_form_factory.dart';
 import '../../domain/calendar_event_change_summary.dart';
@@ -143,7 +144,7 @@ class _CalendarEventFormPageState extends ConsumerState<CalendarEventFormPage> {
     _formState = _isCreateMode
         ? (widget.initialFormState ??
             CalendarEventFormFactory.forCreate(
-              day: widget.initialDay ?? DateTime.now(),
+              day: widget.initialDay ?? AppClock.now(),
             ))
         : CalendarEventFormFactory.fromEntry(widget.sourceEntry!);
     _initialFormState = _formState;
@@ -417,7 +418,7 @@ class _CalendarEventFormPageState extends ConsumerState<CalendarEventFormPage> {
   /// iOS: Modal-Sheet schließen, damit der UIDocumentPicker Touch-Events erhält.
   Future<void> _pickDocumentWithIosSheetDismissed() async {
     final hostContext = Navigator.of(context, rootNavigator: true).context;
-    final initialDay = widget.initialDay ?? DateTime.now();
+    final initialDay = widget.initialDay ?? AppClock.now();
     final formSnapshot = _snapshotFromControllers();
     final pendingSnapshot =
         List<CalendarEventPendingAttachment>.from(_pendingAttachments);

@@ -127,6 +127,28 @@ gestellt:
 | Backend (Edge Function `live-activity`, pg_cron) | `new Date()`, `now()` in SQL | Echtzeit; das Backend kennt die Studienzeit nicht (siehe `phase0-analyse.md`). |
 | SQL in der lokalen PowerSync-Datenbank | kein `now()` oder `CURRENT_TIMESTAMP` gefunden | nichts zu tun |
 
+## Stand nach Teil 2 (R00b)
+
+- Die zentrale Uhr steht in `lib/core/time/app_clock.dart` (`AppClock.now()`,
+  `appClockProvider`, `bootstrapAppClock()`). `AppDateTime.nowLocal()`,
+  `todayLocal()`, `isTodayLocal()`, `isBeforeTodayLocal()` und
+  `isPastInstant()` nutzen sie als Standardwert.
+- Alle Fachzeit-Stellen mit „Teil 2“ aus der Tabelle oben sind umgestellt,
+  ebenso `currentDay` des Monatsrasters und `currentDate` der
+  Datumsauswahlen.
+- Provider, die „heute“ oder „jetzt“ nur beim Aufbau lesen, beobachten
+  `appClockProvider`: Tagesauswahl (`selectedDayProvider`,
+  `focusedDayProvider`), Suchfenster und Gesamtfenster des Kalenders,
+  laufende Stunde, nächste Stunde je Fach, Vorschläge aus der Klasse und die
+  Uhr der Hausaufgabenliste.
+- Widgets, die „heute“ beim Aufbau lesen, baut `AppClockRebuildScope`
+  (`lib/core/time/app_clock_rebuild_scope.dart`) bei einer neuen
+  Studienzeit sofort neu auf, ohne Zustand zu verlieren.
+- Die Live-Activity-Stellen (Nr. 28, 29, 31 bis 37, 45 bis 48) rechnen bis
+  Teil 3 weiter mit echter Zeit. Sie stehen deshalb vorübergehend in der
+  erlaubten Liste und werden in Teil 3 zusammen mit der Umrechnung in echte
+  Zeit für ActivityKit und lokale Benachrichtigungen umgestellt.
+
 ## Erlaubte `DateTime.now()`-Stellen
 
 Der Test `test/core/time/datetime_now_guard_test.dart` liest diese Tabelle und
@@ -163,4 +185,11 @@ Echte Echtzeit-Stellen werden hier mit Begründung eingetragen.
 | `lib/features/settings/data/profile_avatar_repository.dart` | 1 | Dateiname beim Hochladen |
 | `lib/features/settings/presentation/helpers/calendar_defaults_display.dart` | 4 | Anzeige der Fächerwahl wie im Profil-Formular |
 | `lib/features/settings/presentation/widgets/settings_footer.dart` | 1 | Drei Taps öffnen den Studienmodus |
+| `lib/features/calendar/live_activity/data/schedule_live_activity_local_scheduler.dart` | 2 | Vorübergehend: wird in Teil 3 umgestellt |
+| `lib/features/calendar/live_activity/data/schedule_segment_timer_scheduler.dart` | 1 | Vorübergehend: wird in Teil 3 umgestellt |
+| `lib/features/calendar/live_activity/domain/schedule_live_activity_resolver.dart` | 3 | Vorübergehend: wird in Teil 3 umgestellt |
+| `lib/features/calendar/live_activity/presentation/schedule_live_activity_coordinator.dart` | 3 | Vorübergehend: wird in Teil 3 umgestellt |
+| `lib/features/calendar/timetable_live_activity/data/timetable_live_activity_local_scheduler.dart` | 1 | Vorübergehend: wird in Teil 3 umgestellt |
+| `lib/features/calendar/timetable_live_activity/domain/timetable_live_activity_resolver.dart` | 1 | Vorübergehend: wird in Teil 3 umgestellt |
+| `lib/features/calendar/timetable_live_activity/presentation/timetable_live_activity_coordinator.dart` | 2 | Vorübergehend: wird in Teil 3 umgestellt |
 <!-- datetime-now-allowlist:end -->
