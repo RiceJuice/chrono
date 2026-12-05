@@ -216,10 +216,12 @@ class TuningForkResonance {
   }
 
   void _forgetOldSegments(Duration now) {
-    // Der neue Abschnitt trägt die Energie der alten bereits in sich.
-    _segments.removeWhere(
-      (segment) => segment != _segments.last && now - segment.start > _memory,
-    );
+    // Der neue Abschnitt trägt die Energie der alten bereits in sich. Ein
+    // Abschnitt wird aber erst vergessen, wenn sein Nachfolger lange genug
+    // zurückliegt: Bis dahin brauchen Wellen und Unschärfe ihn noch.
+    for (var i = _segments.length - 2; i >= 0; i--) {
+      if (now - _segments[i + 1].start > _memory) _segments.removeAt(i);
+    }
     if (_segments.length > _maxSegments) {
       _segments.removeRange(0, _segments.length - _maxSegments);
     }

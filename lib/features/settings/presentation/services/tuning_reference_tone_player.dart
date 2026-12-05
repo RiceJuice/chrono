@@ -185,6 +185,11 @@ class TuningReferenceTonePlayer {
     } catch (_) {
       next.sounding = false;
       _clearCompletion();
+      // Der Anschlag gilt als gescheitert; ein noch klingender Vorgänger
+      // würde sonst ohne Meldung und ohne Ende weiterlaufen.
+      if (previous != null && !identical(previous, next)) {
+        await _silence(previous).catchError((Object _) {});
+      }
       rethrow;
     }
 
@@ -271,10 +276,22 @@ class TuningReferenceTonePlayer {
       if (voice.loadedFrequency == frequency) continue;
       voice.loadedFrequency = null;
       await _silence(voice);
-      await voice.voice.load(wave);
+      await voice.voice.load(_bytesFor(voice, wave));
       voice.loadedFrequency = frequency;
       voice.armed = true;
     }
+  }
+
+  /// Gibt jeder Stimme eigene Bytes: Auf iOS legt audioplayers die Daten in
+  /// einer Datei ab, deren Name vom Inhalt abhängt. Gleiche Bytes würden
+  /// beide Stimmen auf dieselbe Datei zeigen lassen, und das Laden der einen
+  /// überschriebe die der anderen.
+  Uint8List _bytesFor(_Voice voice, Uint8List wave) {
+    if (identical(voice, _voices.first)) return wave;
+    final copy = Uint8List.fromList(wave);
+    // Das letzte Sample liegt in der Stille am Ende; ein Bit ist unhörbar.
+    copy[copy.length - 1] ^= 1;
+    return copy;
   }
 
   Future<Uint8List> _waveFor(double frequency) async {

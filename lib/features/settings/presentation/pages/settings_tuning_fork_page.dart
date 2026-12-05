@@ -207,12 +207,11 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
       );
     } catch (_) {
       // Ein neuerer Anschlag hat die Gabel längst wieder übernommen.
-      if (strikeId != _strikeCount) return;
+      if (strikeId != _strikeCount || !mounted) return;
       _resonance.silence();
       _stopFrames();
       _tailFadeTimer?.cancel();
       _pitchMonitor?.endDrownOut();
-      if (!mounted) return;
       setState(() => _playing = false);
       showAppToast(
         context,

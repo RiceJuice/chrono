@@ -327,9 +327,24 @@ void main() {
     test('vergisst alte Anschläge', () {
       final resonance = TuningForkResonance()
         ..strike(frequency: _a4, level: 0.6, at: Duration.zero)
-        ..strike(frequency: _a4, level: 0.6, at: _seconds(5));
+        ..strike(frequency: _a4, level: 0.6, at: _seconds(5))
+        ..strike(frequency: _a4, level: 0.6, at: _seconds(8));
 
-      expect(resonance.impactsSince(Duration.zero), hasLength(1));
+      final impacts = resonance.impactsSince(Duration.zero);
+      expect(impacts.map((impact) => impact.at), [_seconds(5), _seconds(8)]);
+    });
+
+    test('behält einen Abschnitt, solange sein Nachfolger jung ist', () {
+      final resonance = TuningForkResonance()
+        ..strike(frequency: _a4, level: 1, at: Duration.zero)
+        ..strike(frequency: _a4, level: 0.4, at: _seconds(2.3));
+
+      // Die Wellen aus dem ersten Abschnitt sind noch zu sehen.
+      expect(
+        resonance.wavefronts(from: _seconds(1.6), to: _seconds(2.3)),
+        isNotEmpty,
+      );
+      expect(resonance.levelAt(_seconds(2.2)), greaterThan(0.1));
     });
 
     test('isVibratingAt endet mit dem Abklingen', () {

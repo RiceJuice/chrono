@@ -13,6 +13,7 @@ class _FakeVoice implements TuningToneVoice {
   final List<String> log;
   final completion = StreamController<void>.broadcast();
   final volumes = <double>[];
+  final loaded = <Uint8List>[];
   int loads = 0;
   int starts = 0;
   int stops = 0;
@@ -22,6 +23,7 @@ class _FakeVoice implements TuningToneVoice {
   @override
   Future<void> load(Uint8List wave) async {
     loads++;
+    loaded.add(wave);
     log.add('$name:load');
   }
 
@@ -184,6 +186,19 @@ void main() {
       expect(rig.voices.map((voice) => voice.loads), [2, 2]);
       await rig.player.dispose();
     });
+
+    test(
+      'gibt jeder Stimme eigene Bytes, damit keine Datei geteilt wird',
+      () async {
+        final rig = _Rig();
+        await rig.play(1);
+
+        final first = rig.voices[0].loaded.single;
+        final second = rig.voices[1].loaded.single;
+        expect(first, isNot(orderedEquals(second)));
+        expect(first.length, second.length);
+      },
+    );
 
     test('spielt den ersten Anschlag mit der gewünschten Lautstärke', () async {
       final rig = _Rig();
