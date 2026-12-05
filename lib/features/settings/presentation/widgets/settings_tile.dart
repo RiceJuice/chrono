@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:chronoapp/core/theme/app_color_schemes.dart';
 import 'package:chronoapp/features/settings/presentation/helpers/settings_icons.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -28,13 +29,18 @@ class SettingsTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final useDestructiveFill = enabled && isDestructive;
     final effectiveContentColor = enabled
-        ? (isDestructive ? scheme.error : scheme.onSurface)
+        ? (useDestructiveFill ? Colors.white : scheme.onSurface)
+        : scheme.outline;
+    final secondaryColor = enabled
+        ? (useDestructiveFill ? Colors.white : scheme.onSurfaceVariant)
         : scheme.outline;
     final value = subtitle?.trim();
 
-    return InkWell(
+    final tile = InkWell(
       onTap: enabled && onTap != null
           ? () {
               HapticFeedback.selectionClick();
@@ -47,18 +53,14 @@ class SettingsTile extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(
             children: [
-              PhosphorIcon(
-                icon,
-                size: 22,
-                color: enabled ? scheme.onSurfaceVariant : scheme.outline,
-              ),
+              PhosphorIcon(icon, size: 22, color: secondaryColor),
               const SizedBox(width: 16),
               Expanded(
                 child: Text(
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                  style: theme.textTheme.bodyLarge?.copyWith(
                     color: effectiveContentColor,
                     fontWeight: FontWeight.w600,
                   ),
@@ -73,8 +75,8 @@ class SettingsTile extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.right,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: enabled ? scheme.onSurfaceVariant : scheme.outline,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: secondaryColor,
                     ),
                   ),
                 ),
@@ -84,13 +86,17 @@ class SettingsTile extends StatelessWidget {
                   PhosphorIcon(
                     SettingsIcons.chevron,
                     size: 18,
-                    color: enabled ? scheme.onSurfaceVariant : scheme.outline,
+                    color: secondaryColor,
                   ),
             ],
           ),
         ),
       ),
     );
+
+    return useDestructiveFill
+        ? Material(color: AppColorSchemes.destructiveFill, child: tile)
+        : tile;
   }
 }
 
