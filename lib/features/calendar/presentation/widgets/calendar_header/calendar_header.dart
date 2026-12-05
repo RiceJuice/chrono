@@ -2,7 +2,9 @@ import 'package:chronoapp/core/widgets/app_hairline_divider.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/calendar_providers.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/calendar_view_options.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/calendar_week_layout_tokens.dart';
+import 'package:cupertino_native_better/cupertino_native_better.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -489,6 +491,13 @@ class _CalendarViewSegmentedControl extends StatelessWidget {
   final List<CalendarViewOption> options;
   final ValueChanged<CalendarViewMode> onChanged;
 
+  static bool _useNativeGlass() {
+    final isApple =
+        defaultTargetPlatform == TargetPlatform.iOS ||
+        defaultTargetPlatform == TargetPlatform.macOS;
+    return isApple && PlatformVersion.shouldUseNativeGlass;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -498,6 +507,31 @@ class _CalendarViewSegmentedControl extends StatelessWidget {
     );
 
     final controlWidth = (options.length * 92.0).clamp(184.0, 320.0).toDouble();
+
+    if (options.isNotEmpty && _useNativeGlass()) {
+      final selectedIndex = options
+          .indexWhere((option) => option.mode == value)
+          .clamp(0, options.length - 1)
+          .toInt();
+      final labels = [for (final option in options) option.label];
+      // Native UISegmentedControl / NSSegmentedControl: ab iOS/iPadOS/macOS 26
+      // automatisch im Liquid-Glass-Stil. Labels werden nativ nur beim
+      // Erzeugen gesetzt, daher erzwingt der Key bei geaenderten Optionen
+      // eine neue Plattform-View.
+      return SizedBox(
+        width: controlWidth,
+        child: CNSegmentedControl(
+          key: ValueKey<String>(labels.join('|')),
+          labels: labels,
+          selectedIndex: selectedIndex,
+          height: 34,
+          onValueChanged: (index) {
+            if (index < 0 || index >= options.length) return;
+            onChanged(options[index].mode);
+          },
+        ),
+      );
+    }
 
     return SizedBox(
       width: controlWidth,

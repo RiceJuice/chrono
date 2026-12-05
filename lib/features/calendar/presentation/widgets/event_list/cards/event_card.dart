@@ -2,6 +2,7 @@ import 'package:chronoapp/features/calendar/presentation/providers/calendar_acce
 import 'package:chronoapp/features/calendar/presentation/providers/event_schedules_providers.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/calendar_card_image_strip.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/calendar_entry_cached_image.dart';
+import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/calendar_short_entry_line.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/event_schedule_indicator.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/text_content.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/time_column.dart';
@@ -92,11 +93,11 @@ class _EventCardState extends State<EventCard> {
     required bool showScheduleIndicator,
   }) {
     final scheme = theme.colorScheme;
-    final hasImageCandidate = !widget.homeWidgetSnapshot &&
+    final hasImageCandidate =
+        !widget.homeWidgetSnapshot &&
         ((entry.imageUrls?.isNotEmpty ?? false) ||
             (entry.imagePaths?.isNotEmpty ?? false));
-    final wantTimeRange =
-        widget.showInlineTimeRange ?? !widget.showTimeColumn;
+    final wantTimeRange = widget.showInlineTimeRange ?? !widget.showTimeColumn;
     final trimmedLocation = (entry.location ?? '').trim();
     final hasDescription = entry.displayDescription.isNotEmpty;
 
@@ -109,25 +110,36 @@ class _EventCardState extends State<EventCard> {
             HapticFeedback.heavyImpact();
             BaseBottomModal.show(context, entry: widget.entry);
           },
-          child: Ink(
-            height: double.infinity,
-            padding: AppInsets.eventCardContentCompact,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppRadius.s),
-              color: style.cardBackgroundColor,
-            ),
-            child: Align(
-              alignment: Alignment.topLeft,
-              child: CalendarCompactCardText(
-                entry: entry,
-                primaryTextColor: style.primaryTextColor,
-                secondaryTextColor: style.secondaryTextColor,
-                wantInlineTimeRange: wantTimeRange,
-                showChoirAboveTitle: true,
-                titleFontSize: 14,
-                titleFontWeight: FontWeight.w500,
-              ),
-            ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final shortLine = calendarUsesShortEntryLine(constraints);
+              return Ink(
+                height: double.infinity,
+                padding: shortLine ? null : AppInsets.eventCardContentCompact,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(AppRadius.s),
+                  color: style.cardBackgroundColor,
+                ),
+                child: shortLine
+                    ? CalendarShortEntryLine(
+                        entry: entry,
+                        primaryTextColor: style.primaryTextColor,
+                        secondaryTextColor: style.secondaryTextColor,
+                      )
+                    : Align(
+                        alignment: Alignment.topLeft,
+                        child: CalendarCompactCardText(
+                          entry: entry,
+                          primaryTextColor: style.primaryTextColor,
+                          secondaryTextColor: style.secondaryTextColor,
+                          wantInlineTimeRange: wantTimeRange,
+                          showChoirAboveTitle: true,
+                          titleFontSize: 14,
+                          titleFontWeight: FontWeight.w500,
+                        ),
+                      ),
+              );
+            },
           ),
         ),
       );
@@ -203,8 +215,8 @@ class _EventCardState extends State<EventCard> {
                                   ),
                                   if (trimmedLocation.isNotEmpty) ...[
                                     const SizedBox(
-                                      height:
-                                          AppDimensions.eventCardDescriptionSpacing,
+                                      height: AppDimensions
+                                          .eventCardDescriptionSpacing,
                                     ),
                                     CalendarEntryLocationRow(
                                       location: trimmedLocation,
@@ -214,8 +226,8 @@ class _EventCardState extends State<EventCard> {
                                     ),
                                   ] else if (hasDescription) ...[
                                     const SizedBox(
-                                      height:
-                                          AppDimensions.eventCardDescriptionSpacing,
+                                      height: AppDimensions
+                                          .eventCardDescriptionSpacing,
                                     ),
                                     Text(
                                       entry.displayDescription,
@@ -230,7 +242,8 @@ class _EventCardState extends State<EventCard> {
                                   ],
                                   if (wantTimeRange) ...[
                                     SizedBox(
-                                      height: trimmedLocation.isNotEmpty ||
+                                      height:
+                                          trimmedLocation.isNotEmpty ||
                                               hasDescription
                                           ? 6
                                           : 4,

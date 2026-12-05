@@ -12,12 +12,16 @@ struct ChronoWidgetExtensionBundle: WidgetBundle {
   }
 }
 
+// MARK: - Attribute und Zustand
+
+/// Muss zum Typ des live_activities-Plugins passen (Name und `id`), sonst kann
+/// ActivityKit per Push gestartete Activities nicht zuordnen.
 struct LiveActivitiesAppAttributes: ActivityAttributes, Identifiable {
   public typealias LiveDeliveryData = ContentState
 
-  /// Vollstaendiger Payload fuer Remote Push-to-Start/-Update (APNS `content-state`).
-  /// Lokale Starts via Flutter schreiben weiterhin in UserDefaults; fehlende Felder
-  /// werden dort als Fallback gelesen.
+  /// Vollstaendiger Zustand aus dem Server-Push (APNs `content-state`).
+  /// Lokal ueber das Plugin gestartete Activities tragen hier nur `appGroupId`;
+  /// ihre Felder liegen in den App-Group-UserDefaults (siehe [LiveActivityFields]).
   public struct ContentState: Codable, Hashable {
     var appGroupId: String?
     var kind: String?
@@ -44,42 +48,56 @@ struct LiveActivitiesAppAttributes: ActivityAttributes, Identifiable {
   var id = UUID()
 }
 
-let sharedDefault = UserDefaults(suiteName: "group.com.domspatzen.chronoapp")!
+extension LiveActivitiesAppAttributes {
+  /// Schluessel, unter dem das Plugin die Felder in den UserDefaults ablegt.
+  func prefixedKey(_ key: String) -> String {
+    return "\(id)_\(key)"
+  }
+}
 
-/// Liest Anzeigefelder primaer aus [ActivityViewContext.state] (Remote-Push),
-/// mit UserDefaults als Fallback (lokaler App-Start via live_activities-Plugin).
-private struct LiveActivityDataSource {
+private let sharedDefaults = UserDefaults(suiteName: "group.com.domspatzen.chronoapp")
+
+/// Liest ein Feld aus dem Push-Zustand, sonst aus den UserDefaults des Plugins.
+private struct LiveActivityFields {
   let state: LiveActivitiesAppAttributes.ContentState
-  let prefixedKey: (String) -> String
+  let attributes: LiveActivitiesAppAttributes
 
   init(context: ActivityViewContext<LiveActivitiesAppAttributes>) {
     state = context.state
-    prefixedKey = context.attributes.prefixedKey
+    attributes = context.attributes
   }
 
-  func string(_ name: String, stateValue: String?) -> String {
-    if let value = stateValue { return value }
-    return sharedDefault.string(forKey: prefixedKey(name)) ?? ""
+  private func stored(_ name: String) -> Any? {
+    sharedDefaults?.object(forKey: attributes.prefixedKey(name))
   }
 
-  func double(_ name: String, stateValue: Double?) -> Double {
-    if let value = stateValue { return value }
-    return sharedDefault.double(forKey: prefixedKey(name))
+  func string(_ name: String, _ value: String?) -> String {
+    value ?? (stored(name) as? String) ?? ""
   }
 
-  func int(_ name: String, stateValue: Int?) -> Int {
-    if let value = stateValue { return value }
-    return Int(sharedDefault.integer(forKey: prefixedKey(name)))
+  func double(_ name: String, _ value: Double?) -> Double {
+    value ?? (stored(name) as? NSNumber)?.doubleValue ?? 0
   }
 
-  func bool(_ name: String, stateValue: Bool?) -> Bool? {
-    if let value = stateValue { return value }
-    if sharedDefault.object(forKey: prefixedKey(name)) != nil {
-      return sharedDefault.bool(forKey: prefixedKey(name))
-    }
-    return nil
+  func int(_ name: String, _ value: Int?) -> Int {
+    value ?? (stored(name) as? NSNumber)?.intValue ?? 0
+  }
+
+  func bool(_ name: String, _ value: Bool?) -> Bool? {
+    value ?? (stored(name) as? NSNumber)?.boolValue
+  }
+
+  var kind: String {
+    let value = string("kind", state.kind)
+    return value.isEmpty ? "schedule" : value
   }
 }
+
+private func date(fromMs ms: Double) -> Date {
+  Date(timeIntervalSince1970: ms / 1000)
+}
+
+// MARK: - Ablaufplan (Konzerte, Reisen)
 
 private struct ScheduleLiveData {
   let eventId: String
@@ -92,139 +110,35 @@ private struct ScheduleLiveData {
   let segmentEnd: Date
 
   init(context: ActivityViewContext<LiveActivitiesAppAttributes>) {
-    let source = LiveActivityDataSource(context: context)
-    currentTitle = source.string("currentTitle", stateValue: source.state.currentTitle)
-    currentSubtitle = source.string("currentSubtitle", stateValue: source.state.currentSubtitle)
-    eventId = source.string("eventId", stateValue: source.state.eventId)
-    nextTitle = source.string("nextTitle", stateValue: source.state.nextTitle)
-    nextSubtitle = source.string("nextSubtitle", stateValue: source.state.nextSubtitle)
-    if let resolvedHasNext = source.bool("hasNext", stateValue: source.state.hasNext) {
-      hasNext = resolvedHasNext
-    } else {
-      hasNext = !nextTitle.isEmpty
-    }
-    let startMs = source.double("segmentStartMs", stateValue: source.state.segmentStartMs)
-    let endMs = source.double("segmentEndMs", stateValue: source.state.segmentEndMs)
-    segmentStart = Date(timeIntervalSince1970: startMs / 1000)
-    segmentEnd = Date(timeIntervalSince1970: endMs / 1000)
+    let fields = LiveActivityFields(context: context)
+    let state = fields.state
+    eventId = fields.string("eventId", state.eventId)
+    currentTitle = fields.string("currentTitle", state.currentTitle)
+    currentSubtitle = fields.string("currentSubtitle", state.currentSubtitle)
+    nextTitle = fields.string("nextTitle", state.nextTitle)
+    nextSubtitle = fields.string("nextSubtitle", state.nextSubtitle)
+    hasNext = fields.bool("hasNext", state.hasNext) ?? !nextTitle.isEmpty
+    segmentStart = date(fromMs: fields.double("segmentStartMs", state.segmentStartMs))
+    segmentEnd = date(fromMs: fields.double("segmentEndMs", state.segmentEndMs))
   }
+
+  var hasSegment: Bool { segmentEnd > segmentStart }
 }
 
-private func formatTime(_ date: Date) -> String {
-  let formatter = DateFormatter()
-  formatter.locale = Locale(identifier: "de_DE")
-  formatter.dateFormat = "HH:mm"
-  return formatter.string(from: date)
-}
+// MARK: - Stundenplan
 
-private func compactTitle(_ title: String) -> String {
-  let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-  guard trimmed.count > 10 else { return trimmed }
-  return String(trimmed.prefix(9)) + "…"
-}
-
-private func scheduleDeepLink(for eventId: String) -> URL? {
-  guard !eventId.isEmpty else { return nil }
-  var components = URLComponents()
-  components.scheme = "chronoapp"
-  components.host = "schedule"
-  components.queryItems = [URLQueryItem(name: "eventId", value: eventId)]
-  return components.url
-}
-
-private func timetableDeepLink(for dayDate: String) -> URL? {
-  guard !dayDate.isEmpty else { return nil }
-  var components = URLComponents()
-  components.scheme = "chronoapp"
-  components.host = "timetable"
-  components.queryItems = [URLQueryItem(name: "date", value: dayDate)]
-  return components.url
-}
-
-private func readKind(context: ActivityViewContext<LiveActivitiesAppAttributes>) -> String {
-  if let kind = context.state.kind, !kind.isEmpty {
-    return kind
-  }
-  let key = context.attributes.prefixedKey("kind")
-  return sharedDefault.string(forKey: key) ?? "schedule"
-}
-
-/// Ein Segment aus `segmentsJson` (Fallback-Quelle, siehe unten).
-private struct TimetableSegmentData {
-  let id: String
+/// Eine Stunde aus `segmentsJson`.
+private struct TimetableSegment: Decodable {
   let title: String
-  let shortTitle: String
-  let subtitle: String
+  let subtitle: String?
   let startMs: Double
   let endMs: Double
-  let accentColor: String
-  let isMeal: Bool
-  let imageUrl: String?
+  let accentColor: String?
 }
 
-private func parseTimetableSegments(_ rawJson: String?) -> [TimetableSegmentData] {
-  guard let rawJson = rawJson, !rawJson.isEmpty,
-    let data = rawJson.data(using: .utf8),
-    let array = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
-  else { return [] }
-
-  return array.compactMap { dict in
-    guard let id = dict["id"] as? String,
-      let title = dict["title"] as? String,
-      let startMs = (dict["startMs"] as? NSNumber)?.doubleValue,
-      let endMs = (dict["endMs"] as? NSNumber)?.doubleValue
-    else { return nil }
-
-    return TimetableSegmentData(
-      id: id,
-      title: title,
-      shortTitle: dict["shortTitle"] as? String ?? title,
-      subtitle: dict["subtitle"] as? String ?? "",
-      startMs: startMs,
-      endMs: endMs,
-      accentColor: dict["accentColor"] as? String ?? "#124E30",
-      isMeal: (dict["type"] as? String) == "meal",
-      imageUrl: dict["imageUrl"] as? String
-    )
-  }
-}
-
-private struct ResolvedTimetableSegment {
-  let index: Int
-  let segmentStartMs: Double
-  let segmentEndMs: Double
-  let isPreStart: Bool
-}
-
-/// Ermittelt das aktuelle Segment rein aus den Rohdaten - identische Logik wie
-/// serverseitig (timetable_snapshot.ts) und im Dart-Resolver. Dient als
-/// Fallback, falls das per Push gesendete segmentStart/segmentEnd fehlt oder
-/// ungueltig ist (z. B. 0/0 bei einem fehlgeschlagenen Server-Snapshot).
-private func resolveTimetableSegment(
-  segments: [TimetableSegmentData],
-  activityStartMs: Double,
-  nowMs: Double
-) -> ResolvedTimetableSegment? {
-  for (index, segment) in segments.enumerated() {
-    if nowMs < segment.startMs {
-      let gapStart = index > 0 ? segments[index - 1].endMs : activityStartMs
-      return ResolvedTimetableSegment(
-        index: index, segmentStartMs: gapStart, segmentEndMs: segment.startMs, isPreStart: true)
-    }
-    if nowMs < segment.endMs {
-      return ResolvedTimetableSegment(
-        index: index, segmentStartMs: segment.startMs, segmentEndMs: segment.endMs,
-        isPreStart: false)
-    }
-  }
-  return nil
-}
-
-/// Stundenplan: primär payload-gesteuert (wie Schedule); segmentsJson dient als
-/// lokaler Fallback, wenn segmentStart/segmentEnd aus dem Push fehlen oder
-/// ungueltig sind (verhindert eingefrorene "0:00"-Anzeige).
 private struct TimetableLiveData {
   let dayDate: String
+  let currentIndex: Int
   let currentTitle: String
   let currentSubtitle: String
   let hasNext: Bool
@@ -233,362 +147,176 @@ private struct TimetableLiveData {
   let segmentStart: Date
   let segmentEnd: Date
   let accentColor: Color
-  let isMeal: Bool
-  let imageUrl: String?
-  let mealImagePath: String?
-  let remainingLessons: Int
   let isPreStart: Bool
 
   init(context: ActivityViewContext<LiveActivitiesAppAttributes>) {
-    let source = LiveActivityDataSource(context: context)
-    dayDate = source.string("dayDate", stateValue: source.state.dayDate)
+    let fields = LiveActivityFields(context: context)
+    let state = fields.state
+    dayDate = fields.string("dayDate", state.dayDate)
 
-    var resolvedCurrentTitle = source.string("currentTitle", stateValue: source.state.currentTitle)
-    var resolvedCurrentSubtitle = source.string(
-      "currentSubtitle", stateValue: source.state.currentSubtitle)
-    var resolvedNextTitle = source.string("nextTitle", stateValue: source.state.nextTitle)
-    var resolvedNextSubtitle = source.string("nextSubtitle", stateValue: source.state.nextSubtitle)
-    var resolvedHasNext: Bool
-    if let hasNextValue = source.bool("hasNext", stateValue: source.state.hasNext) {
-      resolvedHasNext = hasNextValue
-    } else {
-      resolvedHasNext = !resolvedNextTitle.isEmpty
-    }
-    var resolvedAccentHex = source.string("accentColor", stateValue: source.state.accentColor)
-    if resolvedAccentHex.isEmpty {
-      resolvedAccentHex = "#124E30"
-    }
-    var resolvedIsMeal = source.bool("isMeal", stateValue: source.state.isMeal) ?? false
-    var resolvedIsPreStart = source.bool("isPreStart", stateValue: source.state.isPreStart) ?? false
-    var resolvedRemainingLessons = source.int(
-      "remainingLessons", stateValue: source.state.remainingLessons)
+    var index = fields.int("currentIndex", state.currentIndex)
+    var title = fields.string("currentTitle", state.currentTitle)
+    var subtitle = fields.string("currentSubtitle", state.currentSubtitle)
+    var next = fields.string("nextTitle", state.nextTitle)
+    var nextSub = fields.string("nextSubtitle", state.nextSubtitle)
+    var hasNextValue = fields.bool("hasNext", state.hasNext) ?? !next.isEmpty
+    var accentHex = fields.string("accentColor", state.accentColor)
+    var preStart = fields.bool("isPreStart", state.isPreStart) ?? false
+    var startMs = fields.double("segmentStartMs", state.segmentStartMs)
+    var endMs = fields.double("segmentEndMs", state.segmentEndMs)
 
-    var startMs = source.double("segmentStartMs", stateValue: source.state.segmentStartMs)
-    var endMs = source.double("segmentEndMs", stateValue: source.state.segmentEndMs)
-
+    // Ohne gueltiges Zeitfenster aus den Stunden des Tages neu bestimmen,
+    // damit kein eingefrorener Countdown erscheint.
     if endMs <= startMs {
-      let segmentsJson = source.string("segmentsJson", stateValue: source.state.segmentsJson)
-      let segments = parseTimetableSegments(segmentsJson.isEmpty ? nil : segmentsJson)
-      let activityStartMs = source.double(
-        "activityStartMs", stateValue: source.state.activityStartMs)
+      let segments = TimetableLiveData.decodeSegments(fields.string("segmentsJson", state.segmentsJson))
+      let activityStartMs = fields.double("activityStartMs", state.activityStartMs)
       let nowMs = Date().timeIntervalSince1970 * 1000
-      if let resolved = resolveTimetableSegment(
-        segments: segments, activityStartMs: activityStartMs, nowMs: nowMs)
-      {
-        resolvedIsPreStart = resolved.isPreStart
-        startMs = resolved.segmentStartMs
-        endMs = resolved.segmentEndMs
-        let current = segments[resolved.index]
-        let next = resolved.index + 1 < segments.count ? segments[resolved.index + 1] : nil
-        resolvedCurrentTitle = current.title
-        resolvedCurrentSubtitle = current.subtitle
-        resolvedNextTitle = next?.title ?? ""
-        resolvedNextSubtitle = next?.subtitle ?? ""
-        resolvedHasNext = next != nil
-        resolvedAccentHex = current.accentColor
-        resolvedIsMeal = current.isMeal
-
-        var remainingCount = 0
-        for i in resolved.index..<segments.count {
-          if segments[i].isMeal { continue }
-          if i == resolved.index && !resolved.isPreStart { continue }
-          remainingCount += 1
-        }
-        resolvedRemainingLessons = remainingCount
+      if let i = segments.firstIndex(where: { nowMs < $0.endMs }) {
+        let current = segments[i]
+        let following = i + 1 < segments.count ? segments[i + 1] : nil
+        index = i
+        preStart = nowMs < current.startMs
+        startMs = preStart ? (i > 0 ? segments[i - 1].endMs : activityStartMs) : current.startMs
+        endMs = preStart ? current.startMs : current.endMs
+        title = current.title
+        subtitle = current.subtitle ?? ""
+        next = following?.title ?? ""
+        nextSub = following?.subtitle ?? ""
+        hasNextValue = following != nil
+        accentHex = current.accentColor ?? accentHex
       }
     }
 
-    currentTitle = resolvedCurrentTitle
-    currentSubtitle = resolvedCurrentSubtitle
-    nextTitle = resolvedNextTitle
-    nextSubtitle = resolvedNextSubtitle
-    hasNext = resolvedHasNext
-    accentColor = parseHexColor(resolvedAccentHex)
-    isMeal = resolvedIsMeal
-    remainingLessons = resolvedRemainingLessons
-    isPreStart = resolvedIsPreStart
-    segmentStart = Date(timeIntervalSince1970: startMs / 1000)
-    segmentEnd = Date(timeIntervalSince1970: endMs / 1000)
-    imageUrl = source.string("imageUrl", stateValue: source.state.imageUrl)
-    mealImagePath = sharedDefault.string(forKey: source.prefixedKey("mealImage"))
+    currentIndex = index
+    currentTitle = title
+    currentSubtitle = subtitle
+    nextTitle = next
+    nextSubtitle = nextSub
+    hasNext = hasNextValue
+    accentColor = parseHexColor(accentHex)
+    isPreStart = preStart
+    segmentStart = date(fromMs: startMs)
+    segmentEnd = date(fromMs: endMs)
   }
 
-  var compactLeadingLabel: String {
-    let trimmed = currentTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard trimmed.count > 3 else { return trimmed.isEmpty ? "—" : trimmed }
-    return String(trimmed.prefix(3))
+  private static func decodeSegments(_ json: String) -> [TimetableSegment] {
+    guard let data = json.data(using: .utf8),
+      let segments = try? JSONDecoder().decode([TimetableSegment].self, from: data)
+    else { return [] }
+    return segments.sorted { $0.startMs < $1.startMs }
   }
+
+  var hasSegment: Bool { segmentEnd > segmentStart }
+
+  /// Kuerzel fuer kompakte Darstellungen (erste drei Zeichen).
+  var shortTitle: String {
+    let trimmed = currentTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+    return trimmed.isEmpty ? "-" : String(trimmed.prefix(3))
+  }
+
+  /// "Danach: Fach · Raum" bzw. Unterrichtsende.
+  var followingLine: String {
+    guard hasNext else { return "Danach Unterrichtsende" }
+    let room = nextSubtitle.isEmpty ? "" : " \u{00B7} " + nextSubtitle
+    return "Danach: " + nextTitle + room
+  }
+
+  /// Pause zwischen zwei Stunden (nicht der Vorlauf vor der ersten Stunde).
+  var isBreak: Bool { isPreStart && currentIndex > 0 }
+}
+
+// MARK: - Hilfsfunktionen
+
+private let timeFormatter: DateFormatter = {
+  let formatter = DateFormatter()
+  formatter.locale = Locale(identifier: "de_DE")
+  formatter.dateFormat = "HH:mm"
+  return formatter
+}()
+
+private func formatTime(_ date: Date) -> String {
+  timeFormatter.string(from: date)
+}
+
+private func compactTitle(_ title: String) -> String {
+  let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+  guard trimmed.count > 10 else { return trimmed }
+  return String(trimmed.prefix(9)) + "\u{2026}"
 }
 
 private func parseHexColor(_ hex: String) -> Color {
   var cleaned = hex.trimmingCharacters(in: .whitespacesAndNewlines)
-  if cleaned.hasPrefix("#") {
-    cleaned.removeFirst()
-  }
+  if cleaned.hasPrefix("#") { cleaned.removeFirst() }
   guard cleaned.count == 6, let value = Int(cleaned, radix: 16) else {
     return Color(red: 0.07, green: 0.31, blue: 0.19)
   }
-  let r = Double((value >> 16) & 0xFF) / 255.0
-  let g = Double((value >> 8) & 0xFF) / 255.0
-  let b = Double(value & 0xFF) / 255.0
-  return Color(red: r, green: g, blue: b)
+  return Color(
+    red: Double((value >> 16) & 0xFF) / 255.0,
+    green: Double((value >> 8) & 0xFF) / 255.0,
+    blue: Double(value & 0xFF) / 255.0
+  )
 }
 
-private func remainingLessonsLabel(_ count: Int) -> String {
-  if count == 1 { return "Noch 1 Stunde" }
-  return "Noch \(count) Stunden"
+private func deepLink(host: String, name: String, value: String) -> URL? {
+  guard !value.isEmpty else { return nil }
+  var components = URLComponents()
+  components.scheme = "chronoapp"
+  components.host = host
+  components.queryItems = [URLQueryItem(name: name, value: value)]
+  return components.url
 }
 
+private let secondaryGray = Color(red: 0.67, green: 0.67, blue: 0.67)
+
+// MARK: - Gemeinsame Bausteine
+
+/// Vom System animierter Countdown bis [end]; laeuft ohne Updates weiter.
 @available(iOSApplicationExtension 16.1, *)
-private struct ScheduleColumn: View {
-  let title: String
-  let subtitle: String
-  let alignment: HorizontalAlignment
-  var titleSize: CGFloat = 16
-  var subtitleSize: CGFloat = 14
+private struct CountdownText: View {
+  let start: Date
+  let end: Date
 
   var body: some View {
-    VStack(alignment: alignment, spacing: 5) {
-      Text(title)
-        .font(.system(size: titleSize, weight: .bold))
-        .foregroundColor(.white)
-        .lineLimit(2)
-        .minimumScaleFactor(0.85)
-        .multilineTextAlignment(alignment == .leading ? .leading : .trailing)
-      if !subtitle.isEmpty {
-        Text(subtitle)
-          .font(.system(size: subtitleSize, weight: .regular))
-          .foregroundColor(Color(red: 0.67, green: 0.67, blue: 0.67))
-          .lineLimit(2)
-          .minimumScaleFactor(0.85)
-          .multilineTextAlignment(alignment == .leading ? .leading : .trailing)
-      }
-    }
-    .frame(maxWidth: .infinity, alignment: alignment == .leading ? .leading : .trailing)
-  }
-}
-
-@available(iOSApplicationExtension 16.1, *)
-private struct ScheduleNextColumn: View {
-  let data: ScheduleLiveData
-  let alignment: HorizontalAlignment
-  var titleSize: CGFloat = 16
-  var subtitleSize: CGFloat = 14
-
-  var body: some View {
-    Group {
-      if data.hasNext {
-        ScheduleColumn(
-          title: data.nextTitle,
-          subtitle: data.nextSubtitle,
-          alignment: alignment,
-          titleSize: titleSize,
-          subtitleSize: subtitleSize
-        )
-      }
+    if end > start {
+      Text(timerInterval: start...end, countsDown: true, showsHours: false)
+        .monospacedDigit()
     }
   }
 }
 
-/// Proportionen wie [CalendarDayMarkerPill]: Außenhöhe mit Inset, Innenhöhe für
-/// den schlanken Fortschrittsbalken darin.
-@available(iOSApplicationExtension 16.1, *)
-private struct PillProgressMetrics {
-  let outerHeight: CGFloat
-
-  var contentInset: CGFloat { outerHeight * (1.5 / 9.0) }
-  var innerHeight: CGFloat { outerHeight - contentInset * 2 }
-}
-
-/// Systemanimierter Fortschrittsbalken, direkt an den nativen Zeit-Timer
-/// von `ProgressView(timerInterval:)` gekoppelt.
-///
-/// Visuell wie [CalendarDayMarkerPill] / früheres `PillTimerProgressStyle`:
-/// größere transparente Außen-Pille, darin ein schmalerer Innen-Balken mit
-/// Inset. Der Standard-`ProgressView`-Stil bleibt erhalten (eigener
-/// `ProgressViewStyle` würde den Timer einfrieren).
-@available(iOSApplicationExtension 16.1, *)
-private struct SegmentTimerProgressBar: View {
-  let segmentStart: Date
-  let segmentEnd: Date
-  var fillColor: Color
-  var outerHeight: CGFloat = 18
-
-  /// Native Balkendicke der Standard-`ProgressView` (linear), auf die wir
-  /// per `scaleEffect` auf [PillProgressMetrics.innerHeight] hochskalieren.
-  private var baseBarHeight: CGFloat { 4 }
-
-  var body: some View {
-    let metrics = PillProgressMetrics(outerHeight: outerHeight)
-    let inset = metrics.contentInset
-    let verticalScale = metrics.innerHeight / baseBarHeight
-
-    ZStack {
-      Capsule()
-        .stroke(Color.white.opacity(0.14), lineWidth: 0.5)
-
-      progressView
-        .tint(fillColor)
-        .scaleEffect(x: 1, y: verticalScale, anchor: .center)
-        .clipShape(Capsule())
-        .padding(.horizontal, inset)
-    }
-    .frame(height: outerHeight)
-  }
-
-  @ViewBuilder
-  private var progressView: some View {
-    if segmentEnd > segmentStart {
-      ProgressView(
-        timerInterval: segmentStart...segmentEnd,
-        countsDown: false,
-        label: { EmptyView() },
-        currentValueLabel: { EmptyView() }
-      )
-      .labelsHidden()
-    } else {
-      ProgressView(value: 1)
-        .labelsHidden()
-    }
-  }
-}
+// MARK: - Stundenplan-Ansichten
 
 @available(iOSApplicationExtension 16.1, *)
-private struct TimetableMealImageView: View {
-  let appGroupPath: String?
-  let remoteUrl: String?
-  var width: CGFloat = 34
-  var height: CGFloat = 34
-  var cornerRadius: CGFloat? = nil
-  var fillsAvailableWidth: Bool = false
-
-  private var resolvedCornerRadius: CGFloat {
-    cornerRadius ?? height * 0.18
-  }
-
-  var body: some View {
-    Group {
-      if let appGroupPath,
-         !appGroupPath.isEmpty,
-         let uiImage = UIImage(contentsOfFile: appGroupPath) {
-        Image(uiImage: uiImage)
-          .resizable()
-          .scaledToFill()
-      } else if let remoteUrl,
-                let url = URL(string: remoteUrl),
-                !remoteUrl.isEmpty {
-        AsyncImage(url: url) { phase in
-          switch phase {
-          case .success(let image):
-            image
-              .resizable()
-              .scaledToFill()
-          default:
-            mealPlaceholder
-          }
-        }
-      } else {
-        mealPlaceholder
-      }
-    }
-    .frame(
-      minWidth: fillsAvailableWidth ? 0 : width,
-      maxWidth: fillsAvailableWidth ? .infinity : width,
-      minHeight: height,
-      maxHeight: height
-    )
-    .clipShape(RoundedRectangle(cornerRadius: resolvedCornerRadius, style: .continuous))
-  }
-
-  private var mealPlaceholder: some View {
-    Rectangle()
-      .fill(Color(red: 0.20, green: 0.20, blue: 0.20))
-  }
-}
-
-@available(iOSApplicationExtension 16.1, *)
-private struct SegmentTimeCountdownRow: View {
-  let segmentStart: Date
-  let segmentEnd: Date
-  var timeFontSize: CGFloat = 13
-
-  var body: some View {
-    HStack(spacing: 4) {
-      Text(formatTime(segmentStart))
-        .font(.system(size: timeFontSize, weight: .regular))
-        .foregroundColor(.white)
-        .frame(maxWidth: .infinity, alignment: .leading)
-      TimetableCountdownText(
-        segmentStart: segmentStart,
-        segmentEnd: segmentEnd,
-        fontSize: timeFontSize
-      )
-      .frame(maxWidth: .infinity, alignment: .center)
-      Text(formatTime(segmentEnd))
-        .font(.system(size: timeFontSize, weight: .regular))
-        .foregroundColor(.white)
-        .frame(maxWidth: .infinity, alignment: .trailing)
-    }
-  }
-}
-
-@available(iOSApplicationExtension 16.1, *)
-private struct TimetableCountdownText: View {
-  let segmentStart: Date
-  let segmentEnd: Date
-  var fontSize: CGFloat = 13
-  var fontWeight: Font.Weight = .regular
-
-  var body: some View {
-    Group {
-      if segmentEnd > segmentStart {
-        (Text("Noch ")
-          + Text(
-            timerInterval: segmentStart...segmentEnd,
-            countsDown: true,
-            showsHours: false
-          ))
-      } else {
-        Text("Noch 0:00")
-      }
-    }
-    .font(.system(size: fontSize, weight: fontWeight).monospacedDigit())
-    .foregroundColor(.white)
-  }
-}
-
-@available(iOSApplicationExtension 16.1, *)
-private struct LiveActivityProgressSection: View {
-  let segmentStart: Date
-  let segmentEnd: Date
-  let fillColor: Color
-  var timeFontSize: CGFloat = 13
-  var barOuterHeight: CGFloat = 15
-  var horizontalPadding: CGFloat = 0
-  var rowSpacing: CGFloat = 10
-
-  var body: some View {
-    VStack(spacing: rowSpacing) {
-      SegmentTimeCountdownRow(
-        segmentStart: segmentStart,
-        segmentEnd: segmentEnd,
-        timeFontSize: timeFontSize
-      )
-      SegmentTimerProgressBar(
-        segmentStart: segmentStart,
-        segmentEnd: segmentEnd,
-        fillColor: fillColor,
-        outerHeight: barOuterHeight
-      )
-    }
-    .padding(.horizontal, horizontalPadding)
-  }
-}
-
-@available(iOSApplicationExtension 16.1, *)
-private struct TimetableLiveActivityView: View {
+private struct LessonProgressView: View {
   let data: TimetableLiveData
-  let layout: ScheduleLiveActivityLayout
+
+  var body: some View {
+    VStack(spacing: 5) {
+      if data.hasSegment {
+        ProgressView(timerInterval: data.segmentStart...data.segmentEnd, countsDown: false) {
+          EmptyView()
+        } currentValueLabel: {
+          EmptyView()
+        }
+        .labelsHidden()
+        .tint(data.accentColor)
+        .accessibilityLabel(
+          data.isPreStart ? "Zeit bis Unterrichtsbeginn" : "Fortschritt der Unterrichtsstunde")
+      }
+      HStack {
+        Text(data.isBreak ? "Pause" : formatTime(data.segmentStart))
+        Spacer()
+        Text(formatTime(data.segmentEnd))
+      }
+      .font(.caption2.monospacedDigit())
+      .foregroundStyle(.secondary)
+    }
+  }
+}
+
+@available(iOSApplicationExtension 16.1, *)
+private struct TimetableLockScreenView: View {
+  let data: TimetableLiveData
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
@@ -613,17 +341,7 @@ private struct TimetableLiveActivityView: View {
           }
         }
         Spacer(minLength: 0)
-        VStack(alignment: .trailing, spacing: 3) {
-          Text(data.isPreStart ? "Beginnt in" : "Noch")
-            .font(.caption2)
-            .foregroundStyle(.secondary)
-          if data.segmentEnd > data.segmentStart {
-            Text(timerInterval: data.segmentStart...data.segmentEnd, countsDown: true, showsHours: false)
-              .font(.subheadline.weight(.semibold).monospacedDigit())
-              .multilineTextAlignment(.trailing)
-              .frame(width: 60)
-          }
-        }
+        TimetableRemainingView(data: data, width: 60)
       }
       LessonProgressView(data: data)
       HStack(spacing: 6) {
@@ -644,68 +362,47 @@ private struct TimetableLiveActivityView: View {
   }
 }
 
+/// "Noch" bzw. "Beginnt in" mit Countdown, rechts ausgerichtet.
 @available(iOSApplicationExtension 16.1, *)
-private struct LessonProgressView: View {
+private struct TimetableRemainingView: View {
   let data: TimetableLiveData
+  let width: CGFloat
 
   var body: some View {
-    VStack(spacing: 5) {
-      if data.segmentEnd > data.segmentStart {
-        ProgressView(timerInterval: data.segmentStart...data.segmentEnd, countsDown: false) {
-          EmptyView()
-        } currentValueLabel: {
-          EmptyView()
-        }
-        .labelsHidden()
-        .tint(data.accentColor)
-        .accessibilityLabel(data.isPreStart ? "Zeit bis Unterrichtsbeginn" : "Fortschritt der Unterrichtsstunde")
-      }
-      HStack {
-        Text(data.isPreStart ? "Pause" : formatTime(data.segmentStart))
-        Spacer()
-        Text(formatTime(data.segmentEnd))
-      }
-      .font(.caption2.monospacedDigit())
-      .foregroundStyle(.secondary)
+    VStack(alignment: .trailing, spacing: 3) {
+      Text(data.isPreStart ? "Beginnt in" : "Noch")
+        .font(.caption2)
+        .foregroundStyle(.secondary)
+      CountdownText(start: data.segmentStart, end: data.segmentEnd)
+        .font(.subheadline.weight(.semibold))
+        .multilineTextAlignment(.trailing)
+        .frame(width: width, alignment: .trailing)
     }
   }
 }
 
-/// Farbig hinterlegtes Kürzel-Badge für die linke Dynamic-Island-Region.
-/// Bleibt fernab der Sensor-Aussparung und ersetzt lange Fachnamen dort,
-/// wo ohnehin nur wenig Platz ist.
+/// Farbiges Kuerzel-Badge fuer die linke Dynamic-Island-Region.
 @available(iOSApplicationExtension 16.1, *)
-private struct TimetableDynamicIslandLeadingBadge: View {
+private struct TimetableIslandBadge: View {
   let data: TimetableLiveData
 
   var body: some View {
-    ZStack {
-      RoundedRectangle(cornerRadius: 12, style: .continuous)
-        .fill(data.accentColor.opacity(0.92))
-      if data.isMeal {
-        TimetableMealImageView(
-          appGroupPath: data.mealImagePath,
-          remoteUrl: data.imageUrl,
-          width: 40,
-          height: 40,
-          cornerRadius: 12
-        )
-      } else {
-        Text(data.compactLeadingLabel)
-          .font(.system(size: 15, weight: .bold))
-          .foregroundColor(.white)
-          .lineLimit(1)
-          .minimumScaleFactor(0.6)
-          .padding(.horizontal, 4)
-      }
-    }
-    .frame(width: 40, height: 40)
+    Text(data.shortTitle)
+      .font(.system(size: 15, weight: .bold))
+      .foregroundColor(.white)
+      .lineLimit(1)
+      .minimumScaleFactor(0.6)
+      .padding(.horizontal, 4)
+      .frame(width: 40, height: 40)
+      .background(
+        data.accentColor.opacity(0.92),
+        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
   }
 }
 
-/// Aktuelles Fach + Raum, mittig zwischen der Sensor-Aussparung.
+/// Aktuelles Fach und Raum, mittig neben der Sensor-Aussparung.
 @available(iOSApplicationExtension 16.1, *)
-private struct TimetableDynamicIslandCenterView: View {
+private struct TimetableIslandCenterView: View {
   let data: TimetableLiveData
 
   var body: some View {
@@ -717,8 +414,8 @@ private struct TimetableDynamicIslandCenterView: View {
         .minimumScaleFactor(0.7)
       if !data.currentSubtitle.isEmpty {
         Text(data.currentSubtitle)
-          .font(.system(size: 12, weight: .regular))
-          .foregroundColor(Color(red: 0.67, green: 0.67, blue: 0.67))
+          .font(.system(size: 12))
+          .foregroundColor(secondaryGray)
           .lineLimit(1)
           .minimumScaleFactor(0.8)
       }
@@ -728,80 +425,93 @@ private struct TimetableDynamicIslandCenterView: View {
   }
 }
 
-/// Restzeit bleibt rechts; der nächste Unterricht steht unter dem Fortschritt.
 @available(iOSApplicationExtension 16.1, *)
-private struct TimetableDynamicIslandTrailingView: View {
+private struct TimetableIslandBottomView: View {
   let data: TimetableLiveData
-
-  var body: some View {
-    VStack(alignment: .trailing, spacing: 3) {
-      Text(data.isPreStart ? "Beginnt in" : "Noch")
-        .font(.caption2)
-        .foregroundStyle(.secondary)
-      if data.segmentEnd > data.segmentStart {
-        Text(timerInterval: data.segmentStart...data.segmentEnd, countsDown: true, showsHours: false)
-          .font(.subheadline.weight(.semibold).monospacedDigit())
-          .multilineTextAlignment(.trailing)
-          .frame(width: 54)
-      }
-    }
-  }
-}
-
-@available(iOSApplicationExtension 16.1, *)
-private struct TimetableDynamicIslandBottomView: View {
-  let data: TimetableLiveData
-  let layout: ScheduleLiveActivityLayout
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       LessonProgressView(data: data)
-      if data.hasNext {
-        Text("Danach: \(data.nextTitle)" + (data.nextSubtitle.isEmpty ? "" : " · \(data.nextSubtitle)"))
-          .font(.caption)
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
-      } else {
-        Text("Danach Unterrichtsende").font(.caption).foregroundStyle(.secondary)
-      }
+      Text(data.followingLine)
+      .font(.caption)
+      .foregroundStyle(.secondary)
+      .lineLimit(1)
     }
     .padding(.bottom, 8)
   }
 }
 
+// MARK: - Ablaufplan-Ansichten
+
 @available(iOSApplicationExtension 16.1, *)
-private struct TimetableLiveActivityLockScreenView: View {
-  let data: TimetableLiveData
+private struct ScheduleColumn: View {
+  let title: String
+  let subtitle: String
+  let alignment: HorizontalAlignment
+  let titleSize: CGFloat
+  let subtitleSize: CGFloat
+
+  private var textAlignment: TextAlignment { alignment == .leading ? .leading : .trailing }
+  private var frameAlignment: Alignment { alignment == .leading ? .leading : .trailing }
+
   var body: some View {
-    TimetableLiveActivityView(data: data, layout: .timetableLockScreen)
+    VStack(alignment: alignment, spacing: 5) {
+      Text(title)
+        .font(.system(size: titleSize, weight: .bold))
+        .foregroundColor(.white)
+        .lineLimit(2)
+        .minimumScaleFactor(0.85)
+      if !subtitle.isEmpty {
+        Text(subtitle)
+          .font(.system(size: subtitleSize))
+          .foregroundColor(secondaryGray)
+          .lineLimit(2)
+          .minimumScaleFactor(0.85)
+      }
+    }
+    .multilineTextAlignment(textAlignment)
+    .frame(maxWidth: .infinity, alignment: frameAlignment)
+  }
+}
+
+/// Pillenfoermiger Fortschrittsbalken (wie CalendarDayMarkerPill). Bleibt beim
+/// Standard-Stil von `ProgressView(timerInterval:)`, weil ein eigener
+/// `ProgressViewStyle` den System-Timer einfrieren wuerde.
+@available(iOSApplicationExtension 16.1, *)
+private struct PillTimerProgressBar: View {
+  let start: Date
+  let end: Date
+  let fillColor: Color
+  let outerHeight: CGFloat
+
+  /// Native Hoehe des linearen Balkens, der per `scaleEffect` vergroessert wird.
+  private let baseBarHeight: CGFloat = 4
+
+  var body: some View {
+    let inset = outerHeight * (1.5 / 9.0)
+    let innerHeight = outerHeight - inset * 2
+
+    ZStack {
+      Capsule()
+        .stroke(Color.white.opacity(0.14), lineWidth: 0.5)
+      ProgressView(
+        timerInterval: start...end,
+        countsDown: false,
+        label: { EmptyView() },
+        currentValueLabel: { EmptyView() }
+      )
+      .labelsHidden()
+      .tint(fillColor)
+      .scaleEffect(x: 1, y: innerHeight / baseBarHeight, anchor: .center)
+      .clipShape(Capsule())
+      .padding(.horizontal, inset)
+    }
+    .frame(height: outerHeight)
   }
 }
 
 @available(iOSApplicationExtension 16.1, *)
-private struct ScheduleProgressSection: View {
-  let data: ScheduleLiveData
-  var timeFontSize: CGFloat = 13
-  var barOuterHeight: CGFloat = 15
-  var horizontalPadding: CGFloat = 0
-
-  private var scheduleFillColor: Color {
-    Color(red: 0.23, green: 0.30, blue: 0.42)
-  }
-
-  var body: some View {
-    LiveActivityProgressSection(
-      segmentStart: data.segmentStart,
-      segmentEnd: data.segmentEnd,
-      fillColor: scheduleFillColor,
-      timeFontSize: timeFontSize,
-      barOuterHeight: barOuterHeight,
-      horizontalPadding: horizontalPadding
-    )
-  }
-}
-
-@available(iOSApplicationExtension 16.1, *)
-private struct ScheduleLiveActivityLayout {
+private struct ScheduleLayout {
   let sectionSpacing: CGFloat
   let columnSpacing: CGFloat
   let titleSize: CGFloat
@@ -810,11 +520,8 @@ private struct ScheduleLiveActivityLayout {
   let barOuterHeight: CGFloat
   let horizontalPadding: CGFloat
   let verticalPadding: CGFloat
-  let topPadding: CGFloat
-  let bottomPadding: CGFloat
-  let showsBackground: Bool
 
-  static let lockScreen = ScheduleLiveActivityLayout(
+  static let lockScreen = ScheduleLayout(
     sectionSpacing: 22,
     columnSpacing: 18,
     titleSize: 21,
@@ -822,30 +529,11 @@ private struct ScheduleLiveActivityLayout {
     timeFontSize: 15,
     barOuterHeight: 18,
     horizontalPadding: 30,
-    verticalPadding: 32,
-    topPadding: 32,
-    bottomPadding: 32,
-    showsBackground: false
+    verticalPadding: 32
   )
 
-  static let timetableLockScreen = ScheduleLiveActivityLayout(
-    sectionSpacing: 16,
-    columnSpacing: 14,
-    titleSize: 21,
-    subtitleSize: 16,
-    timeFontSize: 15,
-    barOuterHeight: 18,
-    horizontalPadding: 28,
-    verticalPadding: 24,
-    topPadding: 28,
-    bottomPadding: 22,
-    showsBackground: false
-  )
-
-  // Die DynamicIslandExpandedRegion bringt bereits eigene System-Insets und
-  // den dunklen Island-Hintergrund mit. Deshalb hier kein eigener Background
-  // und nur minimales vertikales Padding, um doppelte Ränder zu vermeiden.
-  static let dynamicIsland = ScheduleLiveActivityLayout(
+  // Die Dynamic Island bringt eigene Insets und den dunklen Hintergrund mit.
+  static let dynamicIsland = ScheduleLayout(
     sectionSpacing: 20,
     columnSpacing: 16,
     titleSize: 17,
@@ -853,31 +541,16 @@ private struct ScheduleLiveActivityLayout {
     timeFontSize: 13,
     barOuterHeight: 12,
     horizontalPadding: 10,
-    verticalPadding: 6,
-    topPadding: 6,
-    bottomPadding: 6,
-    showsBackground: false
-  )
-
-  static let timetableDynamicIsland = ScheduleLiveActivityLayout(
-    sectionSpacing: 8,
-    columnSpacing: 10,
-    titleSize: 16,
-    subtitleSize: 12,
-    timeFontSize: 12,
-    barOuterHeight: 12,
-    horizontalPadding: 16,
-    verticalPadding: 2,
-    topPadding: 8,
-    bottomPadding: 12,
-    showsBackground: false
+    verticalPadding: 6
   )
 }
 
 @available(iOSApplicationExtension 16.1, *)
-private struct ScheduleLiveActivityView: View {
+private struct ScheduleContentView: View {
   let data: ScheduleLiveData
-  let layout: ScheduleLiveActivityLayout
+  let layout: ScheduleLayout
+
+  private let fillColor = Color(red: 0.23, green: 0.30, blue: 0.42)
 
   var body: some View {
     VStack(alignment: .leading, spacing: layout.sectionSpacing) {
@@ -894,46 +567,49 @@ private struct ScheduleLiveActivityView: View {
             .font(.system(size: 14, weight: .semibold))
             .foregroundColor(Color(red: 0.54, green: 0.54, blue: 0.54))
             .frame(width: 20)
-        }
-        if data.hasNext {
-          ScheduleNextColumn(
-            data: data,
+          ScheduleColumn(
+            title: data.nextTitle,
+            subtitle: data.nextSubtitle,
             alignment: .trailing,
             titleSize: layout.titleSize,
             subtitleSize: layout.subtitleSize
           )
         }
       }
-      ScheduleProgressSection(
-        data: data,
-        timeFontSize: layout.timeFontSize,
-        barOuterHeight: layout.barOuterHeight
-      )
+      if data.hasSegment {
+        VStack(spacing: 10) {
+          HStack(spacing: 4) {
+            Text(formatTime(data.segmentStart))
+              .frame(maxWidth: .infinity, alignment: .leading)
+            (Text("Noch ") + Text(
+              timerInterval: data.segmentStart...data.segmentEnd,
+              countsDown: true,
+              showsHours: false
+            ))
+            .frame(maxWidth: .infinity, alignment: .center)
+            Text(formatTime(data.segmentEnd))
+              .frame(maxWidth: .infinity, alignment: .trailing)
+          }
+          .font(.system(size: layout.timeFontSize).monospacedDigit())
+          .foregroundColor(.white)
+          PillTimerProgressBar(
+            start: data.segmentStart,
+            end: data.segmentEnd,
+            fillColor: fillColor,
+            outerHeight: layout.barOuterHeight
+          )
+        }
+      }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(.horizontal, layout.horizontalPadding)
     .padding(.vertical, layout.verticalPadding)
-    .background(layout.showsBackground ? Color.black : Color.clear)
   }
 }
 
+/// Schwarze Flaeche mit Liquid-Glass-Rand auf dem Sperrbildschirm.
 @available(iOSApplicationExtension 16.1, *)
-private struct ScheduleLiveActivityLockScreenGlassBackground: View {
-  var body: some View {
-    if #available(iOSApplicationExtension 26.0, *) {
-      Rectangle()
-        .fill(.clear)
-        .glassEffect(.regular, in: .rect(cornerRadius: 22))
-    } else {
-      Rectangle()
-        .fill(.ultraThinMaterial)
-    }
-  }
-}
-
-/// Event-Ablaufplan: schwarze Fläche mit Liquid-Glass-Rand (Lockscreen).
-@available(iOSApplicationExtension 16.1, *)
-private struct ScheduleEventLiveActivityLockScreenBackground: View {
+private struct ScheduleLockScreenBackground: View {
   private let cornerRadius: CGFloat = 22
 
   var body: some View {
@@ -958,136 +634,117 @@ private struct ScheduleEventLiveActivityLockScreenBackground: View {
 }
 
 @available(iOSApplicationExtension 16.1, *)
-private struct ScheduleLiveActivityLockScreenView: View {
+private struct ScheduleLockScreenView: View {
   let data: ScheduleLiveData
   @Environment(\.showsWidgetContainerBackground) private var showsWidgetContainerBackground
 
   var body: some View {
-    ScheduleLiveActivityView(data: data, layout: .lockScreen)
+    ScheduleContentView(data: data, layout: .lockScreen)
       .background {
         if showsWidgetContainerBackground {
-          ScheduleEventLiveActivityLockScreenBackground()
+          ScheduleLockScreenBackground()
             .ignoresSafeArea()
         }
       }
   }
 }
 
-@available(iOSApplicationExtension 16.1, *)
-private struct ScheduleLiveActivityDynamicIslandView: View {
-  let data: ScheduleLiveData
-
-  var body: some View {
-    ScheduleLiveActivityView(data: data, layout: .dynamicIsland)
-  }
-}
+// MARK: - Widget
 
 @available(iOSApplicationExtension 16.1, *)
 struct ChronoScheduleLiveActivity: Widget {
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: LiveActivitiesAppAttributes.self) { context in
-      let kind = readKind(context: context)
-      if kind == "timetable" {
+      if LiveActivityFields(context: context).kind == "timetable" {
         let data = TimetableLiveData(context: context)
-        TimetableLiveActivityLockScreenView(data: data)
-          .widgetURL(timetableDeepLink(for: data.dayDate))
+        TimetableLockScreenView(data: data)
+          .widgetURL(deepLink(host: "timetable", name: "date", value: data.dayDate))
           .activityBackgroundTint(nil)
           .activitySystemActionForegroundColor(.primary)
       } else {
         let data = ScheduleLiveData(context: context)
-        ScheduleLiveActivityLockScreenView(data: data)
-          .widgetURL(scheduleDeepLink(for: data.eventId))
+        ScheduleLockScreenView(data: data)
+          .widgetURL(deepLink(host: "schedule", name: "eventId", value: data.eventId))
           .activityBackgroundTint(.black)
           .activitySystemActionForegroundColor(.white)
       }
     } dynamicIsland: { context in
-      let kind = readKind(context: context)
-      if kind == "timetable" {
-        let data = TimetableLiveData(context: context)
-        return DynamicIsland {
-          DynamicIslandExpandedRegion(.leading) {
-            TimetableDynamicIslandLeadingBadge(data: data)
-          }
-          DynamicIslandExpandedRegion(.center) {
-            TimetableDynamicIslandCenterView(data: data)
-          }
-          DynamicIslandExpandedRegion(.trailing) {
-            TimetableDynamicIslandTrailingView(data: data)
-          }
-          DynamicIslandExpandedRegion(.bottom) {
-            TimetableDynamicIslandBottomView(data: data, layout: .timetableDynamicIsland)
-          }
-        } compactLeading: {
-          Text(data.compactLeadingLabel)
-            .font(.subheadline.weight(.semibold))
-            .foregroundColor(.white)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        } compactTrailing: {
-          if data.segmentEnd > data.segmentStart {
-            Text(
-              timerInterval: data.segmentStart...data.segmentEnd,
-              countsDown: true,
-              showsHours: false
-            )
-              .font(.subheadline.monospacedDigit().weight(.semibold))
-              .foregroundColor(.white)
-              .lineLimit(1)
-              .minimumScaleFactor(0.85)
-              .frame(width: 52, alignment: .trailing)
-          }
-        } minimal: {
-          Image(systemName: "book")
-            .font(.body.weight(.semibold))
-            .foregroundColor(.white)
-        }
-        .widgetURL(timetableDeepLink(for: data.dayDate))
+      if LiveActivityFields(context: context).kind == "timetable" {
+        return Self.timetableIsland(TimetableLiveData(context: context))
       }
-
-      let data = ScheduleLiveData(context: context)
-      return DynamicIsland {
-        DynamicIslandExpandedRegion(.bottom) {
-          ScheduleLiveActivityDynamicIslandView(data: data)
-        }
-      } compactLeading: {
-        if data.hasNext {
-          Text(formatTime(data.segmentEnd))
-            .font(.footnote.monospacedDigit().weight(.semibold))
-            .foregroundColor(.white)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-        } else {
-          Text(compactTitle(data.currentTitle))
-            .font(.footnote.weight(.semibold))
-            .foregroundColor(.white)
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
-        }
-      } compactTrailing: {
-        if data.segmentEnd > data.segmentStart {
-          Text(
-            timerInterval: data.segmentStart...data.segmentEnd,
-            countsDown: true,
-            showsHours: false
-          )
-            .font(.footnote.monospacedDigit().weight(.semibold))
-            .foregroundColor(.white)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-        }
-      } minimal: {
-        Image(systemName: data.hasNext ? "calendar" : "flag.checkered")
-          .font(.body.weight(.semibold))
-          .foregroundColor(.white)
-      }
-      .widgetURL(scheduleDeepLink(for: data.eventId))
+      return Self.scheduleIsland(ScheduleLiveData(context: context))
     }
   }
-}
 
-extension LiveActivitiesAppAttributes {
-  func prefixedKey(_ key: String) -> String {
-    return "\(id)_\(key)"
+  private static func timetableIsland(_ data: TimetableLiveData) -> DynamicIsland {
+    DynamicIsland {
+      DynamicIslandExpandedRegion(.leading) {
+        TimetableIslandBadge(data: data)
+      }
+      DynamicIslandExpandedRegion(.center) {
+        TimetableIslandCenterView(data: data)
+      }
+      DynamicIslandExpandedRegion(.trailing) {
+        TimetableRemainingView(data: data, width: 54)
+      }
+      DynamicIslandExpandedRegion(.bottom) {
+        TimetableIslandBottomView(data: data)
+      }
+    } compactLeading: {
+      // Vor Unterrichtsbeginn und in Pausen zeigt ein Pfeil, dass die Stunde
+      // erst nach dem Countdown beginnt.
+      HStack(spacing: 3) {
+        if data.isPreStart {
+          Image(systemName: "arrow.forward")
+            .font(.caption.weight(.bold))
+            .foregroundColor(.white.opacity(0.7))
+        }
+        Text(data.shortTitle)
+          .font(.subheadline.weight(.semibold))
+          .foregroundColor(.white)
+          .lineLimit(1)
+          .minimumScaleFactor(0.8)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .accessibilityElement(children: .combine)
+      .accessibilityLabel(data.isPreStart ? "Als Nächstes: \(data.currentTitle)" : data.currentTitle)
+    } compactTrailing: {
+      CountdownText(start: data.segmentStart, end: data.segmentEnd)
+        .font(.subheadline.weight(.semibold))
+        .foregroundColor(.white)
+        .lineLimit(1)
+        .minimumScaleFactor(0.85)
+        .frame(width: 52, alignment: .trailing)
+    } minimal: {
+      Image(systemName: "book")
+        .font(.body.weight(.semibold))
+        .foregroundColor(.white)
+    }
+    .widgetURL(deepLink(host: "timetable", name: "date", value: data.dayDate))
+  }
+
+  private static func scheduleIsland(_ data: ScheduleLiveData) -> DynamicIsland {
+    DynamicIsland {
+      DynamicIslandExpandedRegion(.bottom) {
+        ScheduleContentView(data: data, layout: .dynamicIsland)
+      }
+    } compactLeading: {
+      Text(data.hasNext && data.hasSegment ? formatTime(data.segmentEnd) : compactTitle(data.currentTitle))
+        .font(.footnote.monospacedDigit().weight(.semibold))
+        .foregroundColor(.white)
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
+    } compactTrailing: {
+      CountdownText(start: data.segmentStart, end: data.segmentEnd)
+        .font(.footnote.weight(.semibold))
+        .foregroundColor(.white)
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+    } minimal: {
+      Image(systemName: data.hasNext ? "calendar" : "flag.checkered")
+        .font(.body.weight(.semibold))
+        .foregroundColor(.white)
+    }
+    .widgetURL(deepLink(host: "schedule", name: "eventId", value: data.eventId))
   }
 }

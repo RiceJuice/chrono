@@ -189,7 +189,6 @@ Echte Echtzeit-Stellen werden hier mit Begründung eingetragen.
 | `lib/features/calendar/live_activity/data/schedule_segment_timer_scheduler.dart` | 1 | Vorübergehend: wird in Teil 3 umgestellt |
 | `lib/features/calendar/live_activity/domain/schedule_live_activity_resolver.dart` | 3 | Vorübergehend: wird in Teil 3 umgestellt |
 | `lib/features/calendar/live_activity/presentation/schedule_live_activity_coordinator.dart` | 3 | Vorübergehend: wird in Teil 3 umgestellt |
-| `lib/features/calendar/timetable_live_activity/data/timetable_live_activity_local_scheduler.dart` | 1 | Vorübergehend: wird in Teil 3 umgestellt |
 | `lib/features/calendar/timetable_live_activity/domain/timetable_live_activity_resolver.dart` | 1 | Vorübergehend: wird in Teil 3 umgestellt |
 | `lib/features/calendar/timetable_live_activity/presentation/timetable_live_activity_coordinator.dart` | 2 | Vorübergehend: wird in Teil 3 umgestellt |
 <!-- datetime-now-allowlist:end -->

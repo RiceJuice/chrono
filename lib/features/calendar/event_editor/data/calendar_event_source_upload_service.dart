@@ -55,14 +55,18 @@ class CalendarEventSourceUploadService {
         '${DateTime.now().microsecondsSinceEpoch}-$safeName$extension';
     final storagePath = objectName;
 
-    debugPrint(
-      '[EventSourceUpload] start bucket=$bucket path=$storagePath '
-      'bytes=$length local=${file.path}',
-    );
+    if (kDebugMode) {
+      debugPrint(
+        '[EventSourceUpload] start bucket=$bucket path=$storagePath '
+        'bytes=$length local=${file.path}',
+      );
+    }
 
     final result = await _uploadBytes(storagePath: storagePath, file: file);
 
-    debugPrint('[EventSourceUpload] ok path=$result');
+    if (kDebugMode) {
+      debugPrint('[EventSourceUpload] ok path=$result');
+    }
 
     return result;
   }
@@ -101,13 +105,17 @@ class CalendarEventSourceUploadService {
             ),
           );
     } on StorageException catch (e) {
-      debugPrint(
-        '[EventSourceUpload] StorageException '
-        'status=${e.statusCode} message=${e.message} error=${e.error}',
-      );
+      if (kDebugMode) {
+        debugPrint(
+          '[EventSourceUpload] StorageException '
+          'status=${e.statusCode} message=${e.message} error=${e.error}',
+        );
+      }
       throw CalendarEventSourceUploadException(_mapStorageError(e));
     } catch (e, stack) {
-      debugPrint('[EventSourceUpload] unexpected: $e\n$stack');
+      if (kDebugMode) {
+        debugPrint('[EventSourceUpload] unexpected: $e\n$stack');
+      }
       rethrow;
     }
 

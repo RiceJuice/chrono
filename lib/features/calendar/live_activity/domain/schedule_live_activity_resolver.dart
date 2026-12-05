@@ -43,7 +43,10 @@ abstract final class ScheduleLiveActivityResolver {
         : null;
 
     final segmentStart = AppDateTime.toLocal(current.startTime);
-    final segmentEnd = _effectiveEnd(current, next);
+    // Offenes Ende: Ende = Start, damit das Widget keinen Countdown zeigt.
+    final segmentEnd =
+        CalendarNowAnchor.scheduleEffectiveEnd(current, next: next) ??
+            segmentStart;
 
     return ScheduleLiveActivitySnapshot(
       eventId: eventId,
@@ -111,20 +114,11 @@ abstract final class ScheduleLiveActivityResolver {
       final schedule = visible[i];
       if (!AppDateTime.isTodayLocal(schedule.startTime, now: now)) continue;
       final next = i + 1 < visible.length ? visible[i + 1] : null;
-      final segmentEnd = _effectiveEnd(schedule, next);
-      if (AppDateTime.toLocal(segmentEnd).isAfter(now)) return i;
+      final activeUntil =
+          CalendarNowAnchor.scheduleActiveUntil(schedule, next: next);
+      if (activeUntil.isAfter(now)) return i;
     }
     return null;
-  }
-
-  static DateTime _effectiveEnd(EventSchedule current, EventSchedule? next) {
-    if (current.endTime != null) {
-      return AppDateTime.toLocal(current.endTime!);
-    }
-    if (next != null) {
-      return AppDateTime.toLocal(next.startTime);
-    }
-    return AppDateTime.toLocal(current.startTime).add(const Duration(minutes: 45));
   }
 
   static bool _isVisibleForListFilter({

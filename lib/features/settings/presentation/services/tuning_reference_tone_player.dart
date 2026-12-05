@@ -2,96 +2,378 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:chronoapp/features/settings/domain/tuning_fork_resonance.dart';
 import 'package:flutter/foundation.dart';
 
-class TuningReferenceTonePlayer {
-  TuningReferenceTonePlayer({AudioPlayer? player})
+/// Eine Wiedergabespur für den Ton der Stimmgabel.
+///
+/// Kapselt den Audio-Player, damit sich das Zusammenspiel mehrerer Spuren ohne
+/// Plattform testen lässt.
+abstract class TuningToneVoice {
+  /// Lädt den Ton und hält die Spur am Anfang bereit.
+  Future<void> load(Uint8List wave);
+
+  Future<void> setVolume(double volume);
+
+  /// Spielt den Ton von Anfang an.
+  Future<void> start();
+
+  /// Hält an und spult zurück an den Anfang.
+  Future<void> stop();
+
+  /// Meldet, wenn der Ton bis zum Ende gespielt wurde.
+  Stream<void> get onComplete;
+
+  Future<void> dispose();
+}
+
+class AudioPlayersToneVoice implements TuningToneVoice {
+  AudioPlayersToneVoice([AudioPlayer? player])
     : _player = player ?? AudioPlayer();
 
-  static const _duration = Duration(seconds: 5);
-
   final AudioPlayer _player;
-  StreamSubscription<void>? _completion;
-  Timer? _fallback;
-  Future<void>? _starting;
-  double? _loadedFrequency;
-  bool _disposed = false;
 
-  Future<void> play(double frequency, {required VoidCallback onComplete}) {
-    if (_disposed) return Future.value();
-
-    return _starting ??= _play(frequency, onComplete).whenComplete(() {
-      _starting = null;
-    });
+  @override
+  Future<void> load(Uint8List wave) async {
+    await _player.setAudioContext(
+      AudioContextConfig(
+        route: AudioContextConfigRoute.speaker,
+        respectSilence: false,
+      ).build(),
+    );
+    await _player.setReleaseMode(ReleaseMode.stop);
+    await _player.setSource(BytesSource(wave, mimeType: 'audio/wav'));
   }
 
-  Future<void> _play(double frequency, VoidCallback onComplete) async {
-    await _clearCompletion();
-    await _player.stop();
+  @override
+  Future<void> setVolume(double volume) => _player.setVolume(volume);
 
-    if (_loadedFrequency != frequency) {
-      _loadedFrequency = null;
-      final wave = await compute(_renderForkWave, frequency);
-      if (_disposed) return;
+  @override
+  Future<void> start() => _player.resume();
 
-      await _player.setAudioContext(
-        AudioContextConfig(
-          route: AudioContextConfigRoute.speaker,
-          respectSilence: false,
-        ).build(),
-      );
-      await _player.setReleaseMode(ReleaseMode.stop);
-      await _player.setSource(BytesSource(wave, mimeType: 'audio/wav'));
-      _loadedFrequency = frequency;
-    }
+  @override
+  Future<void> stop() => _player.stop();
+
+  @override
+  Stream<void> get onComplete => _player.onPlayerComplete;
+
+  @override
+  Future<void> dispose() => _player.dispose();
+}
+
+/// Spielt den Klang der angeschlagenen Stimmgabel.
+///
+/// Zwei Stimmen wechseln sich ab. Schlägt man die Gabel erneut an, setzt die
+/// zweite Stimme sofort ein, während die erste kurz ausblendet. So gibt es
+/// beim zweiten Anschlag weder eine Lücke noch einen harten Schnitt.
+class TuningReferenceTonePlayer {
+  TuningReferenceTonePlayer({
+    TuningToneVoice Function()? createVoice,
+    Future<Uint8List> Function(double frequency)? renderWave,
+  }) : _renderWave = renderWave ?? _renderInBackground,
+       _voices = [
+         for (var i = 0; i < _voiceCount; i++)
+           _Voice((createVoice ?? AudioPlayersToneVoice.new)()),
+       ];
+
+  /// Länge des vorberechneten Klangs.
+  static const waveDuration = Duration(seconds: 5);
+
+  static const _voiceCount = 2;
+  static const _fadeDuration = Duration(milliseconds: 120);
+  static const _fadeSteps = 6;
+  static const _handoverDuration = Duration(milliseconds: 24);
+  static const _handoverSteps = 3;
+
+  final Future<Uint8List> Function(double frequency) _renderWave;
+  final List<_Voice> _voices;
+
+  Timer? _fallback;
+  VoidCallback? _finishPlayback;
+  Future<void> _pending = Future.value();
+  Uint8List? _wave;
+  double? _waveFrequency;
+  int _activeIndex = -1;
+  int _generation = 0;
+  int _requests = 0;
+  bool _disposed = false;
+
+  /// Lädt den Ton für [frequency] vor, damit der nächste Anschlag ohne
+  /// Verzögerung klingt. Ein klingender Ton wird dabei nicht unterbrochen.
+  ///
+  /// Schlägt das Vorladen fehl, lädt der nächste Anschlag selbst und meldet
+  /// den Fehler dort.
+  Future<void> prepare(double frequency) {
+    if (_disposed) return Future.value();
+    return _serialized(() async {
+      if (_disposed || _voices.any((voice) => voice.sounding)) return;
+      await _load(frequency);
+    }).catchError((Object _) {});
+  }
+
+  /// Spielt den Ton für [frequency] mit der Lautstärke [volume] (0 bis 1).
+  ///
+  /// Klingt die Gabel noch, setzt der neue Klang nahtlos ein. [onComplete]
+  /// meldet, wenn der Klang des letzten Anschlags beendet ist.
+  Future<void> play(
+    double frequency, {
+    double volume = 1,
+    required VoidCallback onComplete,
+  }) {
+    if (_disposed) return Future.value();
+    _requests++;
+    final level = volume.clamp(0.0, 1.0).toDouble();
+    return _serialized(() => _play(frequency, level, onComplete));
+  }
+
+  /// Lässt einen klingenden Ton rasch ausklingen und meldet ihn als beendet.
+  /// Ein neuer Anschlag unterbricht das Ausklingen sofort.
+  Future<void> fadeOut() {
+    if (_disposed) return Future.value();
+    final request = _requests;
+    return _serialized(() => _fadeOut(request));
+  }
+
+  _Voice? get _active =>
+      _activeIndex < 0 ? null : _voices[_activeIndex % _voices.length];
+
+  Future<void> _play(
+    double frequency,
+    double volume,
+    VoidCallback onComplete,
+  ) async {
+    await _load(frequency);
     if (_disposed) return;
 
+    final previous = _active;
+    final index = (_activeIndex + 1) % _voices.length;
+    final next = _voices[index];
+    // Ein noch laufender Übergang oder ein zweiter laufender Klang weicht
+    // sofort, damit die Stimme frei ist.
+    await _silence(next);
+    if (_disposed) return;
+    if (!next.armed) {
+      await next.voice.stop();
+      next.armed = true;
+    }
+
+    _clearCompletion();
+    final generation = ++_generation;
     var completed = false;
     void finish() {
-      if (completed || _disposed) return;
+      if (completed || _disposed || generation != _generation) return;
       completed = true;
       _fallback?.cancel();
+      _fallback = null;
+      _finishPlayback = null;
+      if (next.sounding) {
+        next.sounding = false;
+        unawaited(_serialized(() => _rewind(next)).catchError((Object _) {}));
+      }
       onComplete();
     }
 
-    _completion = _player.onPlayerComplete.listen((_) => finish());
+    _finishPlayback = finish;
+    next
+      ..volume = volume
+      ..sounding = true
+      ..armed = false
+      ..completion = next.voice.onComplete.listen((_) => finish());
     try {
-      await _player.resume();
-      if (!completed && !_disposed) {
-        _fallback = Timer(
-          _duration + const Duration(milliseconds: 250),
-          finish,
-        );
-      }
+      await next.voice.setVolume(volume);
+      await next.voice.start();
     } catch (_) {
-      await _clearCompletion();
+      next.sounding = false;
+      _clearCompletion();
+      // Der Anschlag gilt als gescheitert; ein noch klingender Vorgänger
+      // würde sonst ohne Meldung und ohne Ende weiterlaufen.
+      if (previous != null && !identical(previous, next)) {
+        await _silence(previous).catchError((Object _) {});
+      }
       rethrow;
+    }
+
+    _activeIndex = index;
+    if (previous != null && !identical(previous, next) && previous.sounding) {
+      _handOver(previous);
+    }
+    if (!completed && !_disposed && generation == _generation) {
+      _fallback = Timer(
+        waveDuration + const Duration(milliseconds: 250),
+        finish,
+      );
     }
   }
 
-  Future<void> _clearCompletion() async {
+  Future<void> _fadeOut(int request) async {
+    final finish = _finishPlayback;
+    final voice = _active;
+    if (finish == null || voice == null || !voice.sounding) return;
+
+    for (var step = _fadeSteps - 1; step >= 0; step--) {
+      await Future<void>.delayed(_fadeDuration ~/ _fadeSteps);
+      // Ein neuer Anschlag übernimmt sofort.
+      if (_disposed || request != _requests || _finishPlayback != finish) {
+        return;
+      }
+      await voice.voice.setVolume(voice.volume * step / _fadeSteps);
+    }
+    await voice.voice.stop();
+    voice
+      ..sounding = false
+      ..armed = true;
+    _clearCompletion();
+    finish();
+  }
+
+  /// Blendet die bisherige Stimme kurz aus, nachdem die nächste eingesetzt hat.
+  void _handOver(_Voice voice) {
+    voice.fading = _fade(voice).whenComplete(() => voice.fading = null);
+  }
+
+  Future<void> _fade(_Voice voice) async {
+    try {
+      for (var step = _handoverSteps - 1; step >= 0; step--) {
+        await Future<void>.delayed(_handoverDuration ~/ _handoverSteps);
+        if (_disposed) return;
+        await voice.voice.setVolume(voice.volume * step / _handoverSteps);
+      }
+      await voice.voice.stop();
+      voice.armed = true;
+    } catch (_) {
+      // Das Ausblenden ist nur Feinschliff; die nächste Stimme klingt weiter.
+    } finally {
+      voice.sounding = false;
+    }
+  }
+
+  /// Hält die Stimme sofort an, falls sie noch klingt oder ausblendet.
+  Future<void> _silence(_Voice voice) async {
+    await voice.fading;
+    if (!voice.sounding) return;
+    _cancelCompletion(voice);
+    try {
+      await voice.voice.stop();
+      voice.armed = true;
+    } finally {
+      voice.sounding = false;
+    }
+  }
+
+  /// Spult eine ausgeklungene Stimme zurück, damit sie wieder bereit ist.
+  Future<void> _rewind(_Voice voice) async {
+    if (_disposed || voice.sounding) return;
+    await voice.voice.stop();
+    voice.armed = true;
+  }
+
+  Future<void> _load(double frequency) async {
+    if (_voices.every((voice) => voice.loadedFrequency == frequency)) return;
+
+    final wave = await _waveFor(frequency);
+    if (_disposed) return;
+    for (final voice in _voices) {
+      if (voice.loadedFrequency == frequency) continue;
+      voice.loadedFrequency = null;
+      await _silence(voice);
+      await voice.voice.load(_bytesFor(voice, wave));
+      voice.loadedFrequency = frequency;
+      voice.armed = true;
+    }
+  }
+
+  /// Gibt jeder Stimme eigene Bytes: Auf iOS legt audioplayers die Daten in
+  /// einer Datei ab, deren Name vom Inhalt abhängt. Gleiche Bytes würden
+  /// beide Stimmen auf dieselbe Datei zeigen lassen, und das Laden der einen
+  /// überschriebe die der anderen.
+  Uint8List _bytesFor(_Voice voice, Uint8List wave) {
+    if (identical(voice, _voices.first)) return wave;
+    final copy = Uint8List.fromList(wave);
+    // Das letzte Sample liegt in der Stille am Ende; ein Bit ist unhörbar.
+    copy[copy.length - 1] ^= 1;
+    return copy;
+  }
+
+  Future<Uint8List> _waveFor(double frequency) async {
+    final cached = _wave;
+    if (cached != null && _waveFrequency == frequency) return cached;
+    final wave = await _renderWave(frequency);
+    _wave = wave;
+    _waveFrequency = frequency;
+    return wave;
+  }
+
+  void _clearCompletion() {
     _fallback?.cancel();
     _fallback = null;
-    await _completion?.cancel();
-    _completion = null;
+    _finishPlayback = null;
+    _voices.forEach(_cancelCompletion);
+  }
+
+  /// Beendet das Warten auf das Ende der Wiedergabe. Das wirkt sofort; auf das
+  /// Ergebnis des Abbestellens muss niemand warten.
+  void _cancelCompletion(_Voice voice) {
+    voice.completion?.cancel().ignore();
+    voice.completion = null;
+  }
+
+  Future<T> _serialized<T>(Future<T> Function() operation) {
+    final result = _pending.then((_) => operation());
+    _pending = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
   }
 
   Future<void> dispose() async {
     _disposed = true;
-    try {
-      await _starting;
-    } catch (_) {
-      // The caller of play handles playback errors.
+    // Fehler laufender Vorgänge melden deren Aufrufer.
+    await _pending;
+    _clearCompletion();
+    for (final voice in _voices) {
+      await voice.fading;
+      await voice.voice.dispose();
     }
-    await _clearCompletion();
-    await _player.dispose();
   }
+
+  static Future<Uint8List> _renderInBackground(double frequency) =>
+      compute(renderTuningForkWave, frequency);
 }
 
-Uint8List _renderForkWave(double frequency) {
-  const sampleRate = 32000;
+class _Voice {
+  _Voice(this.voice);
+
+  final TuningToneVoice voice;
+  StreamSubscription<void>? completion;
+  Future<void>? fading;
+  double? loadedFrequency;
+
+  /// Die Stimme steht still am Anfang des Tons.
+  bool armed = false;
+
+  /// Die Stimme klingt oder blendet gerade aus.
+  bool sounding = false;
+  double volume = 1;
+}
+
+/// Abtastrate des Klangs in Hz.
+const tuningForkWaveSampleRate = 32000;
+
+/// Aussteuerung des lautesten Abtastwerts. Der Klang nutzt den Wertebereich
+/// fast vollständig, damit der kräftigste Anschlag die volle Lautstärke
+/// erreicht.
+const tuningForkWavePeak = 0.985;
+
+/// Rendert den Klang einer angeschlagenen Stimmgabel als WAV (16 Bit, mono).
+///
+/// Neben der Grundschwingung enthält der Klang, was man bei einem festen
+/// Anschlag hört: ein kurzes Klirren der Obertöne und ein Knacken beim
+/// Aufprall. Eine sanfte Sättigung macht den Klang auf kleinen Lautsprechern
+/// deutlich lauter; die Grundschwingung bestimmt weiter die Tonhöhe. Das Abklingen
+/// folgt [tuningForkDecaySeconds].
+Uint8List renderTuningForkWave(double frequency) {
+  const sampleRate = tuningForkWaveSampleRate;
+  const nyquist = sampleRate / 2;
   final sampleCount =
-      sampleRate * TuningReferenceTonePlayer._duration.inSeconds;
+      sampleRate * TuningReferenceTonePlayer.waveDuration.inSeconds;
   final dataSize = sampleCount * 2;
   final wave = ByteData(44 + dataSize)
     ..setUint32(0, 0x52494646) // RIFF
@@ -108,25 +390,68 @@ Uint8List _renderForkWave(double frequency) {
     ..setUint32(36, 0x64617461) // data
     ..setUint32(40, dataSize, Endian.little);
 
-  final cyclesPerSample = 2 * math.pi * frequency / sampleRate;
-  final decayTime = (1.15 * math.pow(440 / frequency, 0.16)).clamp(0.8, 1.5);
-  final bodyDecay = math.exp(-1 / (sampleRate * decayTime));
-  final strikeDecay = math.exp(-1 / (sampleRate * 0.035));
-  final strikeMode = frequency * 6.25 < sampleRate / 2 ? 0.075 : 0.0;
-  var body = 1.0;
-  var strike = strikeMode;
+  double decayPerSample(double seconds) =>
+      math.exp(-1 / (sampleRate * seconds));
 
+  final cyclesPerSample = 2 * math.pi * frequency / sampleRate;
+  final bodyDecay = decayPerSample(tuningForkDecaySeconds(frequency));
+  final thirdDecay = decayPerSample(tuningForkDecaySeconds(frequency) / 3.4);
+  final clangDecay = decayPerSample(0.040);
+  final overtoneDecay = decayPerSample(0.020);
+  final clickDecay = decayPerSample(0.003);
+  // Das erste Klirren einer Gabel liegt beim 6,27-Fachen der Grundfrequenz.
+  final hasClang = frequency * 6.27 < nyquist;
+  final hasOvertone = frequency * 17.5 < nyquist;
+  final hasThird = frequency * 3 < nyquist;
+
+  var body = 1.0;
+  var third = 0.10;
+  var clang = hasClang ? 0.075 : 0.0;
+  var overtone = hasOvertone ? 0.0375 : 0.0;
+  var click = 0.10;
+  var noise = 12345;
+
+  final raw = Float64List(sampleCount);
+  var peak = 0.0;
   for (var i = 0; i < sampleCount; i++) {
     final phase = i * cyclesPerSample;
-    final attack = math.min(1, i / (sampleRate * 0.002));
-    final tail = math.min(1, (sampleCount - 1 - i) / (sampleRate * 0.18));
-    final sample =
-        attack *
-        tail *
-        (0.62 * body * math.sin(phase) + strike * math.sin(6.25 * phase));
-    wave.setInt16(44 + 2 * i, (sample * 32767).round(), Endian.little);
+    final attack = math.min(1.0, i / (sampleRate * 0.002));
+    // Die dritte Harmonische flacht die Spitzen ab und bringt mehr Pegel.
+    var tone = body * math.sin(phase);
+    if (hasThird) tone += third * math.sin(3 * phase);
+    if (hasClang) tone += clang * math.sin(6.27 * phase);
+    if (hasOvertone) tone += overtone * math.sin(17.5 * phase);
+
+    noise = (noise * 1103515245 + 12345) & 0x7fffffff;
+    final knock = click * (noise / 0x3fffffff - 1);
+    final sample = attack * tone + knock;
+    raw[i] = sample;
+    peak = math.max(peak, sample.abs());
+
     body *= bodyDecay;
-    strike *= strikeDecay;
+    third *= thirdDecay;
+    clang *= clangDecay;
+    overtone *= overtoneDecay;
+    click *= clickDecay;
+  }
+
+  const drive = 2.0;
+  final driveNorm = _tanh(drive);
+  final scale = peak > 0 ? 1 / peak : 0.0;
+  const fullScale = 32767 * tuningForkWavePeak;
+  for (var i = 0; i < sampleCount; i++) {
+    final tail = math.min(1.0, (sampleCount - 1 - i) / (sampleRate * 0.18));
+    final shaped = _tanh(drive * raw[i] * scale) / driveNorm;
+    wave.setInt16(
+      44 + 2 * i,
+      (shaped * tail * fullScale).round(),
+      Endian.little,
+    );
   }
   return wave.buffer.asUint8List();
+}
+
+double _tanh(double x) {
+  final e = math.exp(2 * x);
+  return (e - 1) / (e + 1);
 }

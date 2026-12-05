@@ -31,6 +31,11 @@ class EventScheduleMapper {
       );
     }
 
+    // Endzeit nicht nach dem Start (z. B. 12:00 - 12:00) gilt als nicht angegeben.
+    if (endTime != null && !endTime.isAfter(startTime)) {
+      endTime = null;
+    }
+
     return EventSchedule(
       id: row['id']!.toString(),
       eventId: row['event_id']!.toString(),

@@ -739,9 +739,7 @@ class _ScheduleItemCard extends StatelessWidget {
     if (schedule.endTime != null) {
       return '$start – ${AppDateTime.formatLocalHourMinute(schedule.endTime!)}';
     }
-    if (nextSchedule != null) {
-      return '$start – ${AppDateTime.formatLocalHourMinute(nextSchedule!.startTime)}';
-    }
+    // Ohne eingetragene Endzeit nur die Startzeit zeigen.
     return start;
   }
 
