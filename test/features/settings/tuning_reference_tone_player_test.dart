@@ -58,11 +58,12 @@ class _FakeVoice implements TuningToneVoice {
 }
 
 class _Rig {
-  _Rig() {
+  _Rig({Future<void>? renderGate}) {
     player = TuningReferenceTonePlayer(
       createVoice: () => voices[_created++],
       renderWave: (frequency) async {
         renders.add(frequency);
+        await renderGate;
         return Uint8List(4);
       },
     );
@@ -221,6 +222,28 @@ void main() {
 
       expect(rig.voices[0].volumes.first, 1);
       expect(rig.voices[1].volumes.first, 0);
+      await rig.player.dispose();
+    });
+
+    test('Stopp verwirft Anschläge, deren Ton noch lädt', () async {
+      final renderGate = Completer<void>();
+      final rig = _Rig(renderGate: renderGate.future);
+      final first = rig.play(1);
+      final queued = rig.play(2);
+      await Future<void>.delayed(Duration.zero);
+      expect(rig.renders, [440]);
+
+      final stop = rig.player.stop();
+      renderGate.complete();
+      await Future.wait([first, queued, stop]);
+      expect(rig.voices.map((voice) => voice.starts), [0, 0]);
+      expect(rig.completions, isEmpty);
+
+      await rig.play(3, volume: 0.5);
+      expect(rig.voices[0].starts, 1);
+      await rig.player.stop();
+      expect(rig.voices[0].stops, 1);
+      expect(rig.completions, isEmpty);
       await rig.player.dispose();
     });
 

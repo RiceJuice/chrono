@@ -40,6 +40,7 @@ class FakeTuningTonePlayer implements TuningReferenceTonePlayer {
   final plays = <({double frequency, double volume})>[];
   final prepared = <double>[];
   int fadeOuts = 0;
+  int stops = 0;
   bool disposed = false;
   VoidCallback? _onComplete;
 
@@ -70,6 +71,12 @@ class FakeTuningTonePlayer implements TuningReferenceTonePlayer {
   Future<void> fadeOut() async {
     fadeOuts++;
     complete();
+  }
+
+  @override
+  Future<void> stop() async {
+    stops++;
+    _onComplete = null;
   }
 
   @override

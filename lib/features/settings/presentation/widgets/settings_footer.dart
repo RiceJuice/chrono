@@ -36,7 +36,8 @@ class SettingsFooter extends ConsumerWidget {
           const SizedBox(height: 4),
           Text(
             'Alexander Ottmann, '
-            'Frederick Seubert',
+            'Frederick Seubert\n'
+            'Florian Bandulik',
             style: textStyle,
             textAlign: TextAlign.center,
           ),

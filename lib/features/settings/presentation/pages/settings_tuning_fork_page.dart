@@ -54,6 +54,8 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
     with SingleTickerProviderStateMixin {
   static const _minOctave = 2;
   static const _maxOctave = 6;
+  static const _minFrequency = 60.0;
+  static const _maxFrequency = 2100.0;
   static final _frequencyFormat = NumberFormat('0.##', 'de');
 
   final _resonance = TuningForkResonance();
@@ -70,6 +72,8 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
   TuningNote _note = TuningNote.a;
   TuningAccidental _accidental = TuningAccidental.natural;
   int _octave = 4;
+  double? _customFrequency;
+  bool _showFrequencySlider = false;
   bool _choosingNote = true;
   bool _playing = false;
   int _strikeCount = 0;
@@ -78,12 +82,23 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
   Duration _visibleUntil = Duration.zero;
   bool _singing = false;
   bool _appVisible = true;
+  bool _routeVisible = false;
   int _activePointers = 0;
 
-  TuningPitchName get _pitchName =>
+  TuningPitchName get _presetPitch =>
       TuningPitchName(_note, _accidental, _octave);
 
-  double get _frequency => tuningTemperedFrequencyHzForMidi(_pitchName.midi);
+  TuningPitchName get _pitchName => _customFrequency == null
+      ? _presetPitch
+      : TuningPitchName.fromMidi(
+          tuningMidiFloatForFrequency(_frequency).round(),
+          preferred: _presetPitch,
+        );
+
+  double get _frequency =>
+      _customFrequency ?? tuningTemperedFrequencyHzForMidi(_presetPitch.midi);
+
+  bool get _isVisible => _appVisible && _routeVisible;
 
   bool get _motionStrikesEnabled =>
       ref.read(tuningForkMotionStrikeEnabledProvider).value ?? false;
@@ -109,12 +124,27 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
     }
 
     _lifecycle = AppLifecycleListener(onStateChange: _onLifecycleChanged);
+    final lifecycleState = SchedulerBinding.instance.lifecycleState;
+    if (lifecycleState != null) {
+      _appVisible = _isForeground(lifecycleState);
+    }
     ref.listenManual(
       tuningForkMotionStrikeEnabledProvider,
       (_, _) => _syncMotionStrikes(),
       fireImmediately: true,
     );
-    _schedulePrepare();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Beim Tabwechsel behält der Shell-Navigator die Seite im Speicher.
+    final tabVisible = TickerMode.valuesOf(context).enabled;
+    final routeCurrent = ModalRoute.isCurrentOf(context) ?? true;
+    final visible = tabVisible && routeCurrent;
+    if (visible == _routeVisible) return;
+    _routeVisible = visible;
+    _syncVisibility();
   }
 
   void _selectNote(TuningNote note) {
@@ -122,6 +152,7 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
     setState(() {
       _note = note;
       _choosingNote = false;
+      _customFrequency = null;
     });
     _schedulePrepare();
   }
@@ -133,20 +164,32 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
 
   void _changeOctave(int step) {
     unawaited(HapticFeedback.selectionClick());
-    setState(() => _octave += step);
+    setState(() {
+      _octave += step;
+      _customFrequency = null;
+    });
     _schedulePrepare();
   }
 
   void _changeAccidental(TuningAccidental accidental) {
-    if (_accidental == accidental) return;
+    if (_accidental == accidental && _customFrequency == null) return;
     unawaited(HapticFeedback.selectionClick());
-    setState(() => _accidental = accidental);
+    setState(() {
+      _accidental = accidental;
+      _customFrequency = null;
+    });
+    _schedulePrepare();
+  }
+
+  void _changeFrequency(double frequency) {
+    setState(() => _customFrequency = frequency);
     _schedulePrepare();
   }
 
   /// Lädt den Ton vor, damit auch der erste Anschlag sofort klingt.
   void _schedulePrepare() {
     _prepareTimer?.cancel();
+    if (!_isVisible) return;
     _prepareTimer = Timer(_prepareDelay, () {
       unawaited(_tonePlayer.prepare(_frequency));
     });
@@ -168,6 +211,7 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
   /// Beliebig viele Anschläge dürfen kurz hintereinander folgen: Jeder bringt
   /// neue Schwingungsenergie ein, und der Klang setzt ohne Pause neu ein.
   Future<void> _strikeFork({double level = 1, bool byTouch = true}) async {
+    if (!_isVisible) return;
     final frequency = _frequency;
     final now = _now();
     final volume = _resonance.strike(
@@ -307,22 +351,46 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
     }
   }
 
-  void _onLifecycleChanged(AppLifecycleState state) {
+  bool _isForeground(AppLifecycleState state) {
     // Auch kurz verdeckt (Kontrollzentrum, Systemdialog) bleibt die Seite
     // sichtbar; Sensor und Mikrofon ruhen erst im Hintergrund.
-    final visible =
-        state == AppLifecycleState.resumed ||
+    return state == AppLifecycleState.resumed ||
         state == AppLifecycleState.inactive;
+  }
+
+  void _onLifecycleChanged(AppLifecycleState state) {
+    final visible = _isForeground(state);
     if (visible == _appVisible) return;
-    _appVisible = visible;
+    setState(() {
+      _appVisible = visible;
+      _syncVisibility();
+    });
+  }
+
+  void _syncVisibility() {
     _syncMotionStrikes();
-    unawaited(_pitchMonitor?.setVisible(visible));
+    unawaited(_pitchMonitor?.setVisible(_isVisible));
+    if (_isVisible) {
+      _schedulePrepare();
+      return;
+    }
+
+    _activePointers = 0;
+    _prepareTimer?.cancel();
+    _tailFadeTimer?.cancel();
+    if (!_playing) return;
+    _playing = false;
+    _strikeCount++;
+    _resonance.silence();
+    _stopFrames();
+    _pitchMonitor?.endDrownOut();
+    _tonePlayer.stop().ignore();
   }
 
   void _syncMotionStrikes() {
     final motionStrikes = _motionStrikes;
     if (motionStrikes == null) return;
-    if (_motionStrikesEnabled && _appVisible) {
+    if (_motionStrikesEnabled && _isVisible) {
       motionStrikes.start();
     } else {
       unawaited(motionStrikes.stop());
@@ -497,12 +565,57 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
               ),
             ),
           ),
-          Text(
-            '${_frequencyFormat.format(_frequency)} Hz',
-            style: theme.textTheme.headlineSmall?.copyWith(
-              fontFeatures: const [FontFeature.tabularFigures()],
+          Tooltip(
+            message: _showFrequencySlider
+                ? 'Frequenzregler ausblenden'
+                : 'Frequenz einstellen',
+            child: TextButton(
+              onPressed: () =>
+                  setState(() => _showFrequencySlider = !_showFrequencySlider),
+              child: Text(
+                '${_frequencyFormat.format(_frequency)} Hz',
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  color: scheme.primary,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
             ),
           ),
+          if (_showFrequencySlider)
+            Row(
+              children: [
+                IconButton(
+                  tooltip: 'Ein Hertz tiefer',
+                  onPressed: _frequency > _minFrequency
+                      ? () => _changeFrequency(
+                          math.max(_minFrequency, _frequency - 1),
+                        )
+                      : null,
+                  icon: const Icon(Icons.remove_rounded),
+                ),
+                Expanded(
+                  child: Slider(
+                    min: _minFrequency,
+                    max: _maxFrequency,
+                    divisions: (_maxFrequency - _minFrequency).toInt(),
+                    value: _frequency,
+                    label: '${_frequencyFormat.format(_frequency)} Hz',
+                    semanticFormatterCallback: (value) =>
+                        '${_frequencyFormat.format(value)} Hertz',
+                    onChanged: _changeFrequency,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Ein Hertz höher',
+                  onPressed: _frequency < _maxFrequency
+                      ? () => _changeFrequency(
+                          math.min(_maxFrequency, _frequency + 1),
+                        )
+                      : null,
+                  icon: const Icon(Icons.add_rounded),
+                ),
+              ],
+            ),
           const SizedBox(height: 3),
           _withSensorState((sensorState) {
             // Aufs Klopfen hinweisen, sobald der Sensor nachweislich liefert.

@@ -96,6 +96,7 @@ class TuningReferenceTonePlayer {
   int _activeIndex = -1;
   int _generation = 0;
   int _requests = 0;
+  int _stopGeneration = 0;
   bool _disposed = false;
 
   /// Lädt den Ton für [frequency] vor, damit der nächste Anschlag ohne
@@ -123,7 +124,22 @@ class TuningReferenceTonePlayer {
     if (_disposed) return Future.value();
     _requests++;
     final level = volume.clamp(0.0, 1.0).toDouble();
-    return _serialized(() => _play(frequency, level, onComplete));
+    final stopGeneration = _stopGeneration;
+    return _serialized(
+      () => _play(frequency, level, onComplete, stopGeneration),
+    );
+  }
+
+  /// Hält alle Spuren an und verwirft Anschläge, die noch vorbereitet werden.
+  Future<void> stop() {
+    if (_disposed) return Future.value();
+    _stopGeneration++;
+    _generation++;
+    _requests++;
+    _clearCompletion();
+    return _serialized(() async {
+      await Future.wait(_voices.map(_silence));
+    });
   }
 
   /// Lässt einen klingenden Ton rasch ausklingen und meldet ihn als beendet.
@@ -141,9 +157,11 @@ class TuningReferenceTonePlayer {
     double frequency,
     double volume,
     VoidCallback onComplete,
+    int stopGeneration,
   ) async {
+    if (_disposed || stopGeneration != _stopGeneration) return;
     await _load(frequency);
-    if (_disposed) return;
+    if (_disposed || stopGeneration != _stopGeneration) return;
 
     final previous = _active;
     final index = (_activeIndex + 1) % _voices.length;
@@ -151,11 +169,11 @@ class TuningReferenceTonePlayer {
     // Ein noch laufender Übergang oder ein zweiter laufender Klang weicht
     // sofort, damit die Stimme frei ist.
     await _silence(next);
-    if (_disposed) return;
     if (!next.armed) {
       await next.voice.stop();
       next.armed = true;
     }
+    if (_disposed || stopGeneration != _stopGeneration) return;
 
     _clearCompletion();
     final generation = ++_generation;
@@ -181,6 +199,7 @@ class TuningReferenceTonePlayer {
       ..completion = next.voice.onComplete.listen((_) => finish());
     try {
       await next.voice.setVolume(volume);
+      if (_disposed || stopGeneration != _stopGeneration) return;
       await next.voice.start();
     } catch (_) {
       next.sounding = false;
@@ -193,6 +212,7 @@ class TuningReferenceTonePlayer {
       rethrow;
     }
 
+    if (_disposed || stopGeneration != _stopGeneration) return;
     _activeIndex = index;
     if (previous != null && !identical(previous, next) && previous.sounding) {
       _handOver(previous);

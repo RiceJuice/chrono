@@ -5,9 +5,11 @@ import 'package:chronoapp/features/settings/domain/tuning_fork_strike_detector.d
 import 'package:chronoapp/features/settings/presentation/pages/settings_tuning_fork_page.dart';
 import 'package:chronoapp/features/settings/presentation/providers/tuning_fork_providers.dart';
 import 'package:chronoapp/features/settings/presentation/services/tuning_pitch_detector.dart';
+import 'package:chronoapp/features/settings/presentation/widgets/settings_tuning_fork_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'tuning_test_fakes.dart';
@@ -27,7 +29,10 @@ class _Harness {
   /// Die Uhr der Gabel läuft mit der simulierten Zeit des Tests.
   late final _origin = tester.binding.clock.now();
 
-  Future<void> pump({Map<String, Object> preferences = const {}}) async {
+  Future<void> pump({
+    Map<String, Object> preferences = const {},
+    Widget app = const MaterialApp(home: SettingsTuningForkPage()),
+  }) async {
     SharedPreferences.setMockInitialValues(preferences);
     await tester.pumpWidget(
       ProviderScope(
@@ -43,7 +48,7 @@ class _Harness {
           ),
           tuningPitchDetectorFactoryProvider.overrideWithValue(() => detector),
         ],
-        child: const MaterialApp(home: SettingsTuningForkPage()),
+        child: app,
       ),
     );
     await tester.pumpAndSettle();
@@ -102,6 +107,101 @@ bool _isSelected(WidgetTester tester, String label) =>
     tester.widget<FilterChip>(_chip(label)).selected;
 
 void main() {
+  testWidgets('Antippen der Hertz-Anzeige öffnet den Frequenzregler', (
+    tester,
+  ) async {
+    final page = await _pumpPage(tester);
+    final slider = find.byType(Slider);
+    final fork = find.bySemanticsLabel('Stimmgabel anschlagen');
+    expect(slider, findsNothing);
+
+    await tester.tap(find.text('440 Hz'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Slider>(slider).value, 440);
+    await tester.tap(find.byTooltip('Ein Hertz höher'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Slider>(slider).value, 441);
+    await tester.tap(slider);
+    await tester.pumpAndSettle();
+    final customFrequency = tester.widget<Slider>(slider).value;
+    expect(customFrequency, isNot(441));
+
+    await tester.tap(fork);
+    await tester.pump();
+    expect(page.player.plays.single.frequency, customFrequency);
+
+    await tester.ensureVisible(find.text('C'));
+    await tester.tap(find.text('C'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Slider>(slider).value, closeTo(261.63, 0.01));
+  });
+
+  testWidgets('beim Tabwechsel verstummt die Gabel und der Sensor ruht', (
+    tester,
+  ) async {
+    final page = _Harness(tester);
+    addTearDown(page.dispose);
+    final router = GoRouter(
+      initialLocation: '/settings',
+      routes: [
+        StatefulShellRoute.indexedStack(
+          builder: (_, _, shell) => Scaffold(
+            body: shell,
+            bottomNavigationBar: Row(
+              children: [
+                for (final (index, label) in [
+                  'Kalender',
+                  'Aufgaben',
+                  'Einstellungen',
+                ].indexed)
+                  TextButton(
+                    onPressed: () => shell.goBranch(index),
+                    child: Text(label),
+                  ),
+              ],
+            ),
+          ),
+          branches: [
+            for (final path in ['/calendar', '/homework', '/settings'])
+              StatefulShellBranch(
+                routes: [
+                  GoRoute(
+                    path: path,
+                    builder: (_, _) => path == '/settings'
+                        ? const Scaffold(body: SettingsTuningForkButton())
+                        : const Scaffold(),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await page.pump(app: MaterialApp.router(routerConfig: router));
+    await tester.tap(find.bySemanticsLabel('Stimmgabel öffnen'));
+    await tester.pumpAndSettle();
+    expect(page.sensor.hasListener, isTrue);
+    await page.holdPhone(knock: true);
+    expect(page.player.plays, hasLength(1));
+
+    for (final tab in ['Kalender', 'Aufgaben']) {
+      await tester.tap(find.text(tab));
+      await tester.pumpAndSettle();
+      expect(page.sensor.hasListener, isFalse);
+      await page.holdPhone(knock: true);
+      expect(page.player.plays, hasLength(1));
+    }
+    expect(page.player.stops, 1);
+    expect(page.player.disposed, isFalse);
+
+    await tester.tap(find.text('Einstellungen'));
+    await tester.pumpAndSettle();
+    expect(page.sensor.hasListener, isTrue);
+    await page.holdPhone(knock: true);
+    expect(page.player.plays, hasLength(2));
+  });
+
   testWidgets('Anschlagen des Handys lässt die Stimmgabel erklingen', (
     tester,
   ) async {
