@@ -74,8 +74,8 @@ class _StudyLiveActivitySectionState
 
   Future<String> _endAll() async {
     await ref.read(studyLiveActivityControlsProvider).endAll();
-    return 'Alle Live Activities beendet. Neue starten erst mit „Live '
-        'Activity jetzt starten“ oder einer neuen Studienzeit.';
+    return 'Alle Live Activities beendet. Neue starten erst mit „Jetzt '
+        'starten“ oder einer neuen Studienzeit.';
   }
 
   @override
@@ -94,14 +94,28 @@ class _StudyLiveActivitySectionState
           style: theme.textTheme.bodySmall?.copyWith(color: muted),
         ),
         const SizedBox(height: 12),
-        FilledButton.tonal(
-          onPressed: _busy ? null : () => _run(_startNow),
-          child: const Text('Live Activity jetzt starten'),
-        ),
-        const SizedBox(height: 8),
-        OutlinedButton(
-          onPressed: _busy ? null : () => _run(_endAll),
-          child: const Text('Alle Live Activities beenden'),
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton.tonal(
+                onPressed: _busy ? null : () => _run(_startNow),
+                child: const Text(
+                  'Jetzt starten',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton(
+                onPressed: _busy ? null : () => _run(_endAll),
+                child: const Text(
+                  'Alle beenden',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+          ],
         ),
         if (_status != null) ...[
           const SizedBox(height: 8),

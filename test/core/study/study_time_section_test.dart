@@ -36,7 +36,14 @@ Future<ProviderContainer> _pumpSection(WidgetTester tester) async {
   return container;
 }
 
-void _pick(WidgetTester tester, Key wheelKey, DateTime value) {
+Future<void> _pick(WidgetTester tester, Key wheelKey, DateTime value) async {
+  final fieldKey = wheelKey == StudyTimeSection.dateWheelKey
+      ? StudyTimeSection.dateFieldKey
+      : StudyTimeSection.timeFieldKey;
+  if (find.byKey(wheelKey).evaluate().isEmpty) {
+    await tester.tap(find.byKey(fieldKey));
+    await tester.pumpAndSettle();
+  }
   final picker = tester.widget<CupertinoDatePicker>(
     find.descendant(
       of: find.byKey(wheelKey),
@@ -44,6 +51,7 @@ void _pick(WidgetTester tester, Key wheelKey, DateTime value) {
     ),
   );
   picker.onDateTimeChanged(value);
+  await tester.pump();
 }
 
 /// Liest „heute“ beim Aufbau, ohne einen Provider zu beobachten.
@@ -93,8 +101,12 @@ void main() {
   ) async {
     await _pumpSection(tester);
 
-    _pick(tester, StudyTimeSection.dateWheelKey, DateTime(2026, 7, 11));
-    _pick(tester, StudyTimeSection.timeWheelKey, DateTime(2026, 12, 5, 12, 30));
+    await _pick(tester, StudyTimeSection.dateWheelKey, DateTime(2026, 7, 11));
+    await _pick(
+      tester,
+      StudyTimeSection.timeWheelKey,
+      DateTime(2026, 12, 5, 12, 30),
+    );
     await tester.tap(find.text('Studienzeit setzen'));
     await tester.pump();
 
@@ -107,7 +119,7 @@ void main() {
 
   testWidgets('„Echte Zeit“ stellt alles zurück', (tester) async {
     await _pumpSection(tester);
-    _pick(tester, StudyTimeSection.dateWheelKey, DateTime(2026, 7, 11));
+    await _pick(tester, StudyTimeSection.dateWheelKey, DateTime(2026, 7, 11));
     await tester.tap(find.text('Studienzeit setzen'));
     await tester.pump();
     expect(AppClock.isSimulated, isTrue);
@@ -144,6 +156,35 @@ void main() {
     await container.read(appClockProvider.notifier).useRealTime();
     await tester.pump();
     expect(find.text('5.12.'), findsOneWidget);
+  });
+
+  testWidgets('Räder sind zu und klappen einzeln auf', (tester) async {
+    await _pumpSection(tester);
+    expect(find.byKey(StudyTimeSection.dateWheelKey), findsNothing);
+    expect(find.byKey(StudyTimeSection.timeWheelKey), findsNothing);
+    expect(find.text('Sa 05.12.2026'), findsOneWidget);
+    expect(find.text('10:00'), findsOneWidget);
+
+    await tester.tap(find.byKey(StudyTimeSection.dateFieldKey));
+    await tester.pumpAndSettle();
+    expect(find.byKey(StudyTimeSection.dateWheelKey), findsOneWidget);
+
+    await tester.tap(find.byKey(StudyTimeSection.timeFieldKey));
+    await tester.pumpAndSettle();
+    expect(find.byKey(StudyTimeSection.dateWheelKey), findsNothing);
+    expect(find.byKey(StudyTimeSection.timeWheelKey), findsOneWidget);
+
+    await tester.tap(find.byKey(StudyTimeSection.timeFieldKey));
+    await tester.pumpAndSettle();
+    expect(find.byKey(StudyTimeSection.timeWheelKey), findsNothing);
+  });
+
+  testWidgets('gewählter Wert steht sofort in der Zeile', (tester) async {
+    await _pumpSection(tester);
+    await _pick(tester, StudyTimeSection.dateWheelKey, DateTime(2026, 7, 11));
+    expect(find.text('Sa 11.07.2026'), findsOneWidget);
+    // Noch nicht gesetzt.
+    expect(AppClock.isSimulated, isFalse);
   });
 
   test('Format der Zeit', () {

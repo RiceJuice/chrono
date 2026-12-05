@@ -37,15 +37,15 @@ void main() {
   testWidgets('das Menü zeigt beide Knöpfe', (tester) async {
     await pumpSheet(tester);
     expect(find.text('Live Activities'), findsOneWidget);
-    expect(find.text('Live Activity jetzt starten'), findsOneWidget);
-    expect(find.text('Alle Live Activities beenden'), findsOneWidget);
+    expect(find.text('Jetzt starten'), findsOneWidget);
+    expect(find.text('Alle beenden'), findsOneWidget);
   });
 
   testWidgets('„jetzt starten“ startet und meldet das Ergebnis', (
     tester,
   ) async {
     final controls = await pumpSheet(tester);
-    await tapButton(tester, 'Live Activity jetzt starten');
+    await tapButton(tester, 'Jetzt starten');
 
     expect(controls.calls, ['start']);
     expect(find.text('Live Activity läuft'), findsOneWidget);
@@ -56,7 +56,7 @@ void main() {
       tester,
       result: StudyLiveActivityStartResult.nothingDue,
     );
-    await tapButton(tester, 'Live Activity jetzt starten');
+    await tapButton(tester, 'Jetzt starten');
 
     expect(
       find.text('Zur geltenden Zeit gibt es keine Stunde und keinen Termin'),
@@ -66,7 +66,7 @@ void main() {
 
   testWidgets('„Alle beenden“ beendet alles', (tester) async {
     final controls = await pumpSheet(tester);
-    await tapButton(tester, 'Alle Live Activities beenden');
+    await tapButton(tester, 'Alle beenden');
 
     expect(controls.calls, ['endAll']);
     expect(find.textContaining('Alle Live Activities beendet'), findsOneWidget);

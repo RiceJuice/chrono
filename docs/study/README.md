@@ -24,10 +24,12 @@ Weitere Unterlagen:
 ## Studienzeit setzen (für die Testleitung)
 
 In den Einstellungen dreimal auf die Versionsnummer unten tippen; es öffnet
-sich „Studienmodus“. Unter „Studienzeit“ Datum und Uhrzeit an den Rädern
-wählen und „Studienzeit setzen“ tippen; die App springt sofort auf diesen Tag,
-die Uhr läuft weiter und die Einstellung bleibt nach einem Neustart erhalten.
-„Echte Zeit“ stellt alles zurück.
+sich „Studienmodus“. Unter „Studienzeit“ auf „Datum“ oder „Uhrzeit“ tippen,
+am aufgeklappten Rad wählen und „Studienzeit setzen“ tippen. Das Menü
+schließt sich, danach springt die App auf diesen Tag; die Uhr läuft weiter
+und die Einstellung bleibt nach einem Neustart erhalten. „Echte Zeit“ stellt
+alles zurück und schließt das Menü ebenfalls. Ohne Änderung schließt
+„Fertig“, Wischen nach unten oder ein Tap neben das Menü.
 
 Studienzeiten mehr als 500 Tage vor dem echten Datum vermeiden: Die
 Tagesliste rechnet ihre Seiten ab „heute minus 500 Tage“.
@@ -36,13 +38,13 @@ Tagesliste rechnet ihre Seiten ab „heute minus 500 Tage“.
 
 Unter „Live Activities“ im Menü „Studienmodus“:
 
-- **Live Activity jetzt starten**: startet die passende Activity zur
+- **Jetzt starten**: startet die passende Activity zur
   geltenden Zeit (Stundenplan und, unter einer Studienzeit, Ablaufplan). Eine
   weggewischte Activity erscheint dabei wieder. Unter dem Knopf steht das
   Ergebnis, zum Beispiel „Zur geltenden Zeit gibt es keine Stunde und keinen
   Termin“.
-- **Alle Live Activities beenden**: beendet alle Activities. Danach startet
-  die App keine neue, bis „Live Activity jetzt starten“ getippt, eine neue
+- **Alle beenden**: beendet alle Activities. Danach startet
+  die App keine neue, bis „Jetzt starten“ getippt, eine neue
   Studienzeit gesetzt oder die App neu gestartet wird.
 
 Verhalten:
@@ -68,7 +70,7 @@ Verhalten:
   Update-Token der Activity in `study_live_activity_tokens`. Die Edge
   Function `study-live-activity` sendet sie über den Cron-Job
   `study-live-activity-dispatch` zur richtigen Zeit an genau diese Activity.
-  Eine neue Studienzeit, „Echte Zeit“ und „Alle Live Activities beenden“
+  Eine neue Studienzeit, „Echte Zeit“ und „Alle beenden“
   löschen die geplanten Updates des Geräts. Produktionstabellen und
   -funktionen bleiben unberührt.
 - Einschränkung: Der Start einer Activity (15 Minuten vor der ersten Stunde)
