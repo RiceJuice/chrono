@@ -1,5 +1,6 @@
 import 'package:chronoapp/core/study/study_time_section.dart';
 import 'package:chronoapp/core/widgets/app_modal_sheet.dart';
+import 'package:chronoapp/features/calendar/live_activity/presentation/study_live_activity_section.dart';
 import 'package:flutter/material.dart';
 
 /// Öffnet das Menü „Studienmodus“ (drei Taps auf die Version im
@@ -39,6 +40,8 @@ class StudyModeSheet extends StatelessWidget {
             ),
             const SizedBox(height: 24),
             const StudyTimeSection(),
+            const SizedBox(height: 24),
+            const StudyLiveActivitySection(),
           ],
         ),
       ),
