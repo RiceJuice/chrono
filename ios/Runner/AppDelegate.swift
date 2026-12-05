@@ -8,6 +8,7 @@ import SwiftUI
   private var homeworkCreateChannel: HomeworkCreateChannel?
   private var musicLessonEditorChannel: AnyObject?
   private var dismissHomeworkUndo: (() -> Void)?
+  private lazy var colorPicker = ChronoColorPicker()
 
   override func application(
     _ application: UIApplication,
@@ -38,6 +39,18 @@ import SwiftUI
       musicLessonEditorChannel = MusicLessonEditorChannel(messenger: musicRegistrar.messenger()) { [weak self] in
         self?.keyWindow
       }
+    }
+    if let colorRegistrar = engineBridge.pluginRegistry.registrar(forPlugin: "ChronoColorPicker") {
+      FlutterMethodChannel(name: "chrono/color_picker", binaryMessenger: colorRegistrar.messenger())
+        .setMethodCallHandler { [weak self] call, result in
+          guard call.method == "pick" else { result(FlutterMethodNotImplemented); return }
+          guard let self, let options = call.arguments as? [String: Any],
+                let root = self.keyWindow?.rootViewController else {
+            result(FlutterError(code: "unavailable", message: nil, details: nil))
+            return
+          }
+          self.colorPicker.present(from: root, options: options, result: result)
+        }
     }
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "HomeworkDatePicker") else { return }
     registrar.register(HomeworkContextMenuFactory(messenger: registrar.messenger()),
@@ -131,6 +144,76 @@ import SwiftUI
     DispatchQueue.main.asyncAfter(deadline: .now() + (UIAccessibility.isVoiceOverRunning ? 10 : 4)) {
       finish(false)
     }
+  }
+}
+
+private final class ChronoColorPicker: NSObject, UIColorPickerViewControllerDelegate,
+  UIAdaptivePresentationControllerDelegate {
+  private weak var picker: UIColorPickerViewController?
+  private var result: FlutterResult?
+
+  func present(from root: UIViewController, options: [String: Any], result: @escaping FlutterResult) {
+    var presenter = root
+    while let presented = presenter.presentedViewController { presenter = presented }
+    guard self.result == nil, presenter.viewIfLoaded?.window != nil, !presenter.isBeingDismissed,
+          let selected = options["color"] as? Int, let tint = options["tint"] as? Int else {
+      result(FlutterError(code: "unavailable", message: nil, details: nil))
+      return
+    }
+
+    let picker = UIColorPickerViewController()
+    picker.modalPresentationStyle = .formSheet
+    picker.overrideUserInterfaceStyle = (options["isDark"] as? Bool == true) ? .dark : .light
+    picker.view.tintColor = Self.color(from: tint)
+    picker.supportsAlpha = false
+    picker.selectedColor = Self.color(from: selected)
+    picker.delegate = self
+    self.picker = picker
+    self.result = result
+    presenter.present(picker, animated: true)
+    picker.presentationController?.delegate = self
+  }
+
+  func colorPickerViewControllerDidFinish(_ viewController: UIColorPickerViewController) {
+    finish(viewController)
+  }
+
+  func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+    guard let picker = presentationController.presentedViewController as? UIColorPickerViewController else { return }
+    finish(picker)
+  }
+
+  private func finish(_ picker: UIColorPickerViewController) {
+    guard self.picker === picker, let result else { return }
+    self.picker = nil
+    self.result = nil
+
+    let color = picker.selectedColor
+    let srgb = CGColorSpace(name: CGColorSpace.sRGB)
+    let converted = srgb.flatMap { color.cgColor.converted(to: $0, intent: .defaultIntent, options: nil) }
+    let displayColor = converted.map { UIColor(cgColor: $0) } ?? color
+    var red: CGFloat = 0
+    var green: CGFloat = 0
+    var blue: CGFloat = 0
+    guard displayColor.getRed(&red, green: &green, blue: &blue, alpha: nil) else {
+      result(FlutterError(code: "invalid_color", message: nil, details: nil))
+      return
+    }
+    let value = 0xFF000000 | (Self.byte(red) << 16) | (Self.byte(green) << 8) | Self.byte(blue)
+    result(value)
+  }
+
+  private static func byte(_ component: CGFloat) -> Int {
+    Int((min(max(component, 0), 1) * 255).rounded())
+  }
+
+  private static func color(from value: Int) -> UIColor {
+    UIColor(
+      red: CGFloat((value >> 16) & 0xFF) / 255,
+      green: CGFloat((value >> 8) & 0xFF) / 255,
+      blue: CGFloat(value & 0xFF) / 255,
+      alpha: 1
+    )
   }
 }
 

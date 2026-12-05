@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:chronoapp/core/widgets/app_modal_sheet.dart';
 import 'package:chronoapp/features/settings/data/models/profile_avatar.dart';
 import 'package:chronoapp/features/settings/data/models/profile_snapshot.dart';
@@ -8,6 +6,7 @@ import 'package:chronoapp/features/settings/presentation/providers/profile_avata
 import 'package:chronoapp/features/settings/presentation/widgets/profile_avatar.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/profile_avatar_editor.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
@@ -90,6 +89,48 @@ Future<void> openEditor(
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets(
+    'iOS opens the system color picker and adds its returned color',
+    (tester) async {
+      const channel = MethodChannel('chrono/color_picker');
+      final calls = <MethodCall>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        calls.add(call);
+        return 0xff123456;
+      });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel,
+          null,
+        ),
+      );
+      await openEditor(
+        tester,
+        RecordingAvatarRepository(),
+        brightness: Brightness.dark,
+      );
+
+      final addColor = find.byTooltip('Eigene Farbe hinzufügen');
+      await tester.ensureVisible(addColor);
+      await tester.tap(addColor);
+      await tester.pumpAndSettle();
+      expect(calls.single.method, 'pick');
+      expect(calls.single.arguments['isDark'], isTrue);
+      expect(find.text('Farbe auswählen'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Hinzufügen'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Eigene Farbe #123456'), findsOneWidget);
+      final preview = tester.widget<ProfileAvatarView>(
+        find.byType(ProfileAvatarView).first,
+      );
+      expect(preview.color, 0xff123456);
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.iOS}),
+  );
 
   testWidgets(
     'long pressing the selected palette color resets the profile preview',

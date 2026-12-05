@@ -156,9 +156,19 @@ void main() {
       expect(selectedColor.toARGB32(), expectedColor.toARGB32());
       expect(first, findsOneWidget);
 
-      await tester.longPress(first);
+      await tester.tap(first);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Löschen'));
+      final remove = find.byTooltip(
+        'Farbe ${colorLabel(expectedColor)} löschen',
+      );
+      expect(
+        find.descendant(
+          of: remove,
+          matching: find.byIcon(Icons.delete_outline_rounded),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(remove);
       await tester.pumpAndSettle();
       expect(selectedColor, preset);
       expect(first, findsNothing);

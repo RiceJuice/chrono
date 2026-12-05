@@ -1,9 +1,10 @@
 import 'package:chronoapp/core/preferences/custom_colors.dart';
 import 'package:chronoapp/core/widgets/app_apply_button.dart';
-import 'package:chronoapp/core/widgets/app_dialog.dart';
 import 'package:chronoapp/core/widgets/app_modal_sheet.dart';
 import 'package:chronoapp/core/widgets/app_toast.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -34,7 +35,19 @@ class AppColorPalette extends ConsumerStatefulWidget {
 }
 
 class _AppColorPaletteState extends ConsumerState<AppColorPalette> {
+  int? _armedColor;
+  bool _removing = false;
+
+  @override
+  void didUpdateWidget(covariant AppColorPalette oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_armedColor != widget.selectedCustomColor?.toARGB32()) {
+      _armedColor = null;
+    }
+  }
+
   Future<void> _addColor() async {
+    if (_armedColor != null) setState(() => _armedColor = null);
     final onChanged = widget.onColorChanged;
     final color = await AppModalSheet.show<Color>(
       context: context,
@@ -56,19 +69,43 @@ class _AppColorPaletteState extends ConsumerState<AppColorPalette> {
     }
   }
 
-  Future<void> _removeColor(int color) async {
-    final isSelected = widget.selectedCustomColor?.toARGB32() == color;
-    final confirmed = await showAppConfirmDialog(
+  Future<void> _confirmRemoval(int color) async {
+    final confirmed = await AppModalSheet.show<bool>(
       context: context,
-      title: 'Eigene Farbe löschen?',
-      message: isSelected
-          ? 'Für diese Auswahl wird die Standardfarbe verwendet.'
-          : null,
-      confirmLabel: 'Löschen',
-      confirmRole: AppDialogActionRole.destructive,
+      builder: (_) => _RemoveColorSheet(
+        color: Color(color),
+        isSelected: widget.selectedCustomColor?.toARGB32() == color,
+      ),
     );
-    if (!mounted || !confirmed) return;
+    if (mounted && confirmed == true) await _removeColor(color);
+  }
 
+  void _tapColor(int color, ValueChanged<Color> onChanged) {
+    if (_armedColor == color) {
+      _removeColor(color);
+    } else if (widget.selectedCustomColor?.toARGB32() == color) {
+      setState(() => _armedColor = color);
+    } else {
+      if (_armedColor != null) setState(() => _armedColor = null);
+      onChanged(Color(color));
+    }
+  }
+
+  Future<void> _removeColor(int color) async {
+    if (_removing) return;
+    setState(() {
+      _armedColor = null;
+      _removing = true;
+    });
+    HapticFeedback.mediumImpact();
+    try {
+      await _removeSavedColor(color);
+    } finally {
+      if (mounted) setState(() => _removing = false);
+    }
+  }
+
+  Future<void> _removeSavedColor(int color) async {
     try {
       await ref.read(customColorsProvider.notifier).remove(color);
     } catch (_) {
@@ -99,20 +136,33 @@ class _AppColorPaletteState extends ConsumerState<AppColorPalette> {
   Widget build(BuildContext context) {
     final colors = ref.watch(customColorsProvider).value ?? const <int>[];
     final scheme = Theme.of(context).colorScheme;
-    final onChanged = widget.onColorChanged;
+    final onChanged = _removing ? null : widget.onColorChanged;
     final selected = widget.selectedCustomColor?.toARGB32();
     final customTiles = [
       for (final color in colors)
         _PaletteTile(
           key: ValueKey(color),
-          label: 'Eigene Farbe ${_hex(color)}',
+          label: _armedColor == color
+              ? 'Farbe ${_hex(color)} löschen'
+              : 'Eigene Farbe ${_hex(color)}',
           dimension: widget.dimension,
           shape: widget.shape,
           background: Color(color),
-          icon: selected == color ? Icons.check_rounded : null,
+          icon: _armedColor == color
+              ? Icons.delete_outline_rounded
+              : selected == color
+              ? Icons.check_rounded
+              : null,
           selected: selected == color,
-          onPressed: onChanged == null ? null : () => onChanged(Color(color)),
-          onRemove: onChanged == null ? null : () => _removeColor(color),
+          hint: _armedColor == color
+              ? null
+              : selected == color
+              ? 'Erneut tippen zeigt die Löschoption'
+              : 'Zum Löschen gedrückt halten',
+          onPressed: onChanged == null
+              ? null
+              : () => _tapColor(color, onChanged),
+          onRemove: onChanged == null ? null : () => _confirmRemoval(color),
         ),
       _PaletteTile(
         label: 'Eigene Farbe hinzufügen',
@@ -154,6 +204,7 @@ class _PaletteTile extends StatelessWidget {
     required this.icon,
     required this.onPressed,
     this.onRemove,
+    this.hint,
     this.selected = false,
   });
 
@@ -164,6 +215,7 @@ class _PaletteTile extends StatelessWidget {
   final IconData? icon;
   final VoidCallback? onPressed;
   final VoidCallback? onRemove;
+  final String? hint;
   final bool selected;
 
   @override
@@ -178,7 +230,7 @@ class _PaletteTile extends StatelessWidget {
       button: true,
       selected: selected,
       enabled: onPressed != null,
-      hint: onRemove == null ? null : 'Zum Löschen gedrückt halten',
+      hint: onRemove == null ? null : hint,
       child: Tooltip(
         message: label,
         triggerMode: onRemove == null ? null : TooltipTriggerMode.manual,
@@ -204,6 +256,92 @@ class _PaletteTile extends StatelessWidget {
   }
 }
 
+class _RemoveColorSheet extends StatelessWidget {
+  const _RemoveColorSheet({required this.color, required this.isSelected});
+
+  final Color color;
+  final bool isSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return AppModalSheetChrome(
+      constraints: BoxConstraints(
+        maxHeight: appSheetHeightBelowSystemUi(context),
+      ),
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            24,
+            20,
+            24,
+            20 + appSheetViewMediaQuery(context).viewPadding.bottom,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _ColorPreview(color),
+              const SizedBox(height: 12),
+              Text(
+                'Eigene Farbe löschen?',
+                style: theme.textTheme.titleLarge,
+                textAlign: TextAlign.center,
+              ),
+              if (isSelected) ...[
+                const SizedBox(height: 8),
+                const Text(
+                  'Für diese Auswahl wird die Standardfarbe verwendet.',
+                  textAlign: TextAlign.center,
+                ),
+              ],
+              const SizedBox(height: 16),
+              OverflowBar(
+                alignment: MainAxisAlignment.center,
+                spacing: 8,
+                overflowSpacing: 8,
+                children: [
+                  AppApplyButton.cancel(
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                  FilledButton.icon(
+                    onPressed: () => Navigator.pop(context, true),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: scheme.errorContainer,
+                      foregroundColor: scheme.onErrorContainer,
+                    ),
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    label: const Text('Löschen'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ColorPreview extends StatelessWidget {
+  const _ColorPreview(this.color);
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: color,
+        border: Border.all(color: Theme.of(context).colorScheme.outline),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: const SizedBox.square(dimension: 32),
+    );
+  }
+}
+
 class _CustomColorSheet extends StatefulWidget {
   const _CustomColorSheet(this.initialColor);
 
@@ -214,7 +352,43 @@ class _CustomColorSheet extends StatefulWidget {
 }
 
 class _CustomColorSheetState extends State<_CustomColorSheet> {
+  static const _nativePicker = MethodChannel('chrono/color_picker');
   late HSVColor _color = HSVColor.fromColor(widget.initialColor.withAlpha(255));
+  bool _useNativePicker =
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+  bool _openingPicker = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_useNativePicker) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _pickNativeColor();
+      });
+    }
+  }
+
+  Future<void> _pickNativeColor() async {
+    if (_openingPicker) return;
+    setState(() => _openingPicker = true);
+    final theme = Theme.of(context);
+    try {
+      final argb = await _nativePicker.invokeMethod<int>('pick', {
+        'color': _color.toColor().toARGB32(),
+        'tint': theme.colorScheme.primary.toARGB32(),
+        'isDark': theme.brightness == Brightness.dark,
+      });
+      if (mounted && argb != null) {
+        _updateColor(HSVColor.fromColor(Color(argb)));
+      }
+    } on PlatformException {
+      _useNativePicker = false;
+    } on MissingPluginException {
+      _useNativePicker = false;
+    } finally {
+      if (mounted) setState(() => _openingPicker = false);
+    }
+  }
 
   void _updateColor(HSVColor color) => setState(() => _color = color);
 
@@ -247,58 +421,59 @@ class _CustomColorSheetState extends State<_CustomColorSheet> {
                     style: theme.textTheme.titleLarge,
                   ),
                   const SizedBox(height: 16),
-                  // The wheel's selection handle extends beyond its edge.
-                  Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 200),
-                      child: AspectRatio(
-                        aspectRatio: 1,
-                        child: Semantics(
-                          label: 'Farbkreis für Farbton und Sättigung',
-                          child: ColorPickerArea(
-                            _color.withValue(1),
-                            (color) =>
-                                _updateColor(color.withValue(_color.value)),
-                            PaletteType.hueWheel,
+                  if (_useNativePicker)
+                    OutlinedButton.icon(
+                      onPressed: _openingPicker ? null : _pickNativeColor,
+                      icon: _ColorPreview(color),
+                      label: const Text('Farbe auswählen'),
+                    )
+                  else ...[
+                    // The wheel's selection handle extends beyond its edge.
+                    Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 200),
+                        child: AspectRatio(
+                          aspectRatio: 1,
+                          child: Semantics(
+                            label: 'Farbkreis für Farbton und Sättigung',
+                            child: ColorPickerArea(
+                              _color.withValue(1),
+                              (color) =>
+                                  _updateColor(color.withValue(_color.value)),
+                              PaletteType.hueWheel,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: color,
-                          border: Border.all(color: theme.colorScheme.outline),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: const SizedBox.square(dimension: 32),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Helligkeit',
-                              style: theme.textTheme.labelLarge,
-                            ),
-                            Semantics(
-                              label: 'Helligkeit',
-                              child: Slider(
-                                value: _color.value,
-                                onChanged: (value) =>
-                                    _updateColor(_color.withValue(value)),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        _ColorPreview(color),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Helligkeit',
+                                style: theme.textTheme.labelLarge,
                               ),
-                            ),
-                          ],
+                              Semantics(
+                                label: 'Helligkeit',
+                                child: Slider(
+                                  value: _color.value,
+                                  onChanged: (value) =>
+                                      _updateColor(_color.withValue(value)),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   OverflowBar(
                     alignment: MainAxisAlignment.end,
@@ -311,7 +486,9 @@ class _CustomColorSheetState extends State<_CustomColorSheet> {
                       ),
                       AppApplyButton(
                         label: 'Hinzufügen',
-                        onPressed: () => Navigator.pop(context, color),
+                        onPressed: _openingPicker
+                            ? null
+                            : () => Navigator.pop(context, color),
                       ),
                     ],
                   ),
