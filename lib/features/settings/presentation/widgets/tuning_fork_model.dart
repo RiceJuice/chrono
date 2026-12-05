@@ -1,24 +1,42 @@
 import 'dart:math' as math;
 
+import 'package:chronoapp/features/settings/domain/tuning_fork_resonance.dart';
+import 'package:chronoapp/features/settings/presentation/widgets/tuning_fork_effects.dart';
+import 'package:chronoapp/features/settings/presentation/widgets/tuning_fork_shape.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+/// Die Stimmgabel mit ihrer Schwingung.
+///
+/// Die Zinken schwingen so weit und so lange, wie [resonance] es für die
+/// Zeit [time] vorgibt. Je lauter der Klang, desto weiter schlagen sie aus.
+/// Dazu kommen Lichtblitz und Rückstoß beim Anschlag sowie Schallwellen, die
+/// bei jeder Schwingung nach außen laufen.
+///
+/// Die Zeichnung darf über die Fläche des Widgets hinausragen.
 class TuningForkModel extends StatelessWidget {
-  const TuningForkModel({super.key, required this.strike, this.amplitude = 1});
+  const TuningForkModel({
+    super.key,
+    required this.resonance,
+    required this.time,
+  });
 
-  final Animation<double> strike;
+  final TuningForkResonance resonance;
 
-  /// Stärke des Anschlags von 0 bis 1; bestimmt, wie weit die Zinken
-  /// ausschwingen.
-  final double amplitude;
+  /// Aktuelle Zeit auf der Uhr der Resonanz. Ändert sie sich, zeichnet die
+  /// Gabel neu.
+  final ValueListenable<Duration> time;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return RepaintBoundary(
       child: CustomPaint(
-        painter: _ForkPainter(
-          strike: strike,
-          amplitude: amplitude,
-          isDark: Theme.of(context).brightness == Brightness.dark,
+        painter: TuningForkPainter(
+          resonance: resonance,
+          time: time,
+          accent: theme.colorScheme.primary,
+          isDark: theme.brightness == Brightness.dark,
         ),
         child: const SizedBox.expand(),
       ),
@@ -26,34 +44,139 @@ class TuningForkModel extends StatelessWidget {
   }
 }
 
-class _ForkPainter extends CustomPainter {
-  _ForkPainter({
-    required this.strike,
-    required this.amplitude,
+class TuningForkPainter extends CustomPainter {
+  TuningForkPainter({
+    required this.resonance,
+    required this.time,
+    required this.accent,
     required this.isDark,
-  }) : super(repaint: strike);
+  }) : super(repaint: time);
 
-  final Animation<double> strike;
-  final double amplitude;
+  final TuningForkResonance resonance;
+  final ValueListenable<Duration> time;
+  final Color accent;
   final bool isDark;
+
+  /// Anteil der kürzeren Seite, den die Gabel in der Höhe einnimmt.
+  static const _forkFill = 0.9;
+  static const _tilt = 0.12;
+
+  /// Belichtungszeit für die Bewegungsunschärfe der Zinken.
+  static const _exposure = Duration(milliseconds: 30);
+  static const _maxGhosts = 6;
+
+  /// Ab dieser Bewegung zwischen zwei Geisterbildern wird ein weiteres nötig.
+  static const _ghostSpacing = 2.4;
+  static const _depthLayers = 8;
+  static const _wavesCenter = Offset(0, -68);
+  static const _waveSpan = 0.4 * math.pi;
+
+  /// Schallwellen leuchten im Dunkeln heller als die Akzentfarbe.
+  Color get _waveColor => Color.lerp(accent, Colors.white, isDark ? 0.5 : 0)!;
+
+  static const _steelLight = Color(0xFFEAF1F7);
+  static const _steelMid = Color(0xFFB5C1CD);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final scale = math.min(size.width / 220, size.height / 250);
-    final t = strike.value;
-    final bend =
-        3.4 *
-        amplitude *
-        math.sin(t * math.pi * 26) *
-        math.exp(-5 * t) *
-        (1 - t);
-    final silhouette = _silhouette(bend);
+    final now = time.value;
+    final level = resonance.levelAt(now);
+    final impacts = resonance.impactsSince(now - tuningForkImpactLifetime);
+    final recoil = tuningForkRecoil(impacts, now);
+    final flash = impacts.fold<double>(
+      0,
+      (best, impact) => math.max(best, tuningForkFlash(impact, now)),
+    );
+    final scale =
+        math.min(size.width, size.height) * _forkFill / TuningForkShape.height;
 
-    canvas.save();
-    canvas.translate(size.width / 2, size.height / 2);
-    canvas.scale(scale);
-    canvas.rotate(0.14);
-    canvas.translate(-110, -125);
+    canvas
+      ..save()
+      ..translate(size.width / 2, size.height / 2)
+      ..scale(scale);
+    _paintAura(canvas, level, flash);
+    canvas
+      ..translate(recoil.dx, recoil.dy)
+      ..rotate(_tilt + recoil.angle);
+    _paintWaves(canvas, now);
+    for (final impact in impacts) {
+      _paintShock(canvas, impact, now);
+    }
+    _paintFork(canvas, now);
+    for (final impact in impacts) {
+      _paintFlash(canvas, impact, now);
+    }
+    canvas.restore();
+  }
+
+  /// Ein Leuchten hinter der Gabel, das mit dem Klang stärker wird.
+  void _paintAura(Canvas canvas, double level, double flash) {
+    final strength = 0.2 * math.pow(level, 0.8) + 0.18 * flash;
+    if (strength < 0.01) return;
+    const center = Offset(0, -30);
+    const radius = 230.0;
+    final alpha = strength.clamp(0.0, 0.5);
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            accent.withValues(alpha: alpha),
+            accent.withValues(alpha: alpha * 0.35),
+            accent.withValues(alpha: 0),
+          ],
+          stops: const [0, 0.45, 1],
+        ).createShader(Rect.fromCircle(center: center, radius: radius)),
+    );
+  }
+
+  /// Schallwellen links und rechts der Zinken.
+  void _paintWaves(Canvas canvas, Duration now) {
+    final waves = resonance.wavefronts(
+      from: now - tuningForkWaveLifetime,
+      to: now,
+    );
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+    final color = _waveColor;
+    for (final wave in waves) {
+      final ring = tuningForkWave(wave, now);
+      if (ring == null || ring.opacity < 0.01) continue;
+      final bounds = Rect.fromCircle(center: _wavesCenter, radius: ring.radius);
+      // Erst ein weiches Leuchten, darauf die feine Linie.
+      for (final (width, alpha) in [
+        (ring.width * 2.8, ring.opacity * 0.22),
+        (ring.width, ring.opacity),
+      ]) {
+        paint
+          ..strokeWidth = width
+          ..color = color.withValues(alpha: alpha.clamp(0, 1));
+        canvas
+          ..drawArc(bounds, -_waveSpan / 2, _waveSpan, false, paint)
+          ..drawArc(bounds, math.pi - _waveSpan / 2, _waveSpan, false, paint);
+      }
+    }
+  }
+
+  void _paintShock(Canvas canvas, TuningForkImpact impact, Duration now) {
+    final shock = tuningForkShock(impact, now);
+    if (shock == null || shock.opacity < 0.01) return;
+    canvas.drawCircle(
+      tuningForkStrikePoint(0),
+      shock.radius,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = shock.width
+        ..color = _waveColor.withValues(alpha: shock.opacity.clamp(0, 1)),
+    );
+  }
+
+  void _paintFork(Canvas canvas, Duration now) {
+    const amplitude = TuningForkShape.maxTipDisplacement;
+    final displacement = resonance.displacementAt(now) * amplitude;
+    final silhouette = tuningForkSilhouette(displacement);
 
     canvas.drawPath(
       silhouette.shift(const Offset(8, 12)),
@@ -62,96 +185,125 @@ class _ForkPainter extends CustomPainter {
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12),
     );
 
+    _paintMotionBlur(canvas, now, displacement);
+
     final depth = Paint()
       ..shader = const LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: [Color(0xFF838F9F), Color(0xFF394654), Color(0xFF667381)],
-      ).createShader(const Rect.fromLTWH(70, 17, 80, 216));
-    // Layer the same profile to give the polished face a continuous sidewall.
-    for (var step = 9; step > 0; step--) {
-      canvas.drawPath(
-        silhouette.shift(Offset(step * 0.63, step * 0.32)),
-        depth,
-      );
+      ).createShader(TuningForkShape.bounds);
+    // Das gleiche Profil mehrfach versetzt ergibt eine geschlossene Kante.
+    for (var step = _depthLayers; step > 0; step--) {
+      canvas
+        ..save()
+        ..translate(step * 0.7, step * 0.36)
+        ..drawPath(silhouette, depth)
+        ..restore();
     }
 
-    canvas.drawPath(
-      silhouette,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment(-0.92, -0.35),
-          end: Alignment(0.92, 0.35),
-          colors: [
-            Color(0xFF82909F),
-            Color(0xFFEAF1F7),
-            Color(0xFFB5C1CD),
-            Color(0xFFF8FBFC),
-            Color(0xFF93A1AF),
-            Color(0xFFC9D3DB),
-          ],
-          stops: [0, 0.19, 0.43, 0.57, 0.83, 1],
-        ).createShader(const Rect.fromLTWH(67, 17, 86, 215)),
-    );
-    canvas.drawPath(
-      silhouette,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.85
-        ..color = const Color(0xFFEDF4FA).withValues(alpha: 0.9),
-    );
-
-    final highlight = Path()
-      ..moveTo(71 - bend, 25)
-      ..quadraticBezierTo(71 - bend * 0.45, 76, 71, 111)
-      ..quadraticBezierTo(71, 137, 91, 149)
-      ..moveTo(131 + bend, 25)
-      ..quadraticBezierTo(131 + bend * 0.45, 78, 131, 111)
-      ..moveTo(104, 160)
-      ..lineTo(104, 214);
-    canvas.drawPath(
-      highlight,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.3
-        ..strokeCap = StrokeCap.round
-        ..color = const Color(0xFFF7FAFE).withValues(alpha: 0.68),
-    );
-    canvas.restore();
+    // Das Licht gleitet mit der Bewegung über das Metall.
+    final shimmer = 0.3 * displacement / amplitude;
+    canvas
+      ..drawPath(
+        silhouette,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment(-0.92 + shimmer, -0.35),
+            end: Alignment(0.92 + shimmer, 0.35),
+            colors: const [
+              Color(0xFF82909F),
+              _steelLight,
+              _steelMid,
+              Color(0xFFF8FBFC),
+              Color(0xFF93A1AF),
+              Color(0xFFC9D3DB),
+            ],
+            stops: const [0, 0.19, 0.43, 0.57, 0.83, 1],
+          ).createShader(TuningForkShape.bounds),
+      )
+      ..drawPath(
+        silhouette,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.85
+          ..color = const Color(0xFFEDF4FA).withValues(alpha: 0.9),
+      )
+      ..drawPath(
+        tuningForkHighlights(displacement),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5
+          ..strokeCap = StrokeCap.round
+          ..color = const Color(0xFFF7FAFE).withValues(alpha: 0.7),
+      );
   }
 
-  Path _silhouette(double bend) {
-    return Path()
-      ..moveTo(74 - bend, 17)
-      ..lineTo(88 - bend, 17)
-      ..quadraticBezierTo(93 - bend, 17, 93 - bend, 23)
-      ..cubicTo(93 - bend, 58, 93, 91, 93, 109)
-      ..cubicTo(93, 123, 99, 133, 110, 133)
-      ..cubicTo(121, 133, 127, 123, 127, 109)
-      ..cubicTo(127, 91, 127 + bend, 58, 127 + bend, 23)
-      ..quadraticBezierTo(127 + bend, 17, 132 + bend, 17)
-      ..lineTo(146 + bend, 17)
-      ..quadraticBezierTo(152 + bend, 17, 152 + bend, 23)
-      ..cubicTo(152 + bend, 59, 152, 89, 152, 110)
-      ..cubicTo(152, 134, 139, 151, 120, 156)
-      ..lineTo(120, 216)
-      ..quadraticBezierTo(120, 220, 125, 223)
-      ..quadraticBezierTo(127, 224, 127, 228)
-      ..quadraticBezierTo(127, 233, 122, 233)
-      ..lineTo(98, 233)
-      ..quadraticBezierTo(93, 233, 93, 228)
-      ..quadraticBezierTo(93, 224, 95, 223)
-      ..quadraticBezierTo(100, 220, 100, 216)
-      ..lineTo(100, 156)
-      ..cubicTo(81, 151, 68, 134, 68, 110)
-      ..cubicTo(68, 89, 68 - bend, 59, 68 - bend, 23)
-      ..quadraticBezierTo(68 - bend, 17, 74 - bend, 17)
-      ..close();
+  /// Schnelle Zinken verwischen: Frühere Stellungen schimmern durch.
+  void _paintMotionBlur(Canvas canvas, Duration now, double displacement) {
+    const amplitude = TuningForkShape.maxTipDisplacement;
+    final trailing = resonance.displacementAt(now - _exposure) * amplitude;
+    final count = math.min(
+      _maxGhosts,
+      ((displacement - trailing).abs() / _ghostSpacing).ceil(),
+    );
+    // Die ältesten Bilder zuerst, damit die jüngsten oben liegen.
+    for (var index = count; index >= 1; index--) {
+      final fraction = index / (count + 1);
+      final earlier =
+          resonance.displacementAt(now - _exposure * fraction) * amplitude;
+      canvas.drawPath(
+        tuningForkSilhouette(earlier),
+        Paint()..color = _steelMid.withValues(alpha: 0.22 * (1 - fraction)),
+      );
+    }
+  }
+
+  void _paintFlash(Canvas canvas, TuningForkImpact impact, Duration now) {
+    final strength = tuningForkFlash(impact, now);
+    if (strength < 0.02) return;
+    final center = tuningForkStrikePoint(0);
+    final radius = 20 + 48 * strength;
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            Colors.white.withValues(alpha: (0.95 * strength).clamp(0, 1)),
+            accent.withValues(alpha: (0.6 * strength).clamp(0, 1)),
+            accent.withValues(alpha: 0),
+          ],
+          stops: const [0, 0.35, 1],
+        ).createShader(Rect.fromCircle(center: center, radius: radius)),
+    );
+
+    // Funken, die vom Aufprall wegstieben.
+    final age =
+        (now - impact.at).inMicroseconds / Duration.microsecondsPerSecond;
+    final reach = 1 - math.exp(-age / 0.04);
+    final sparks = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 1.6
+      ..color = Colors.white.withValues(alpha: (strength * 1.2).clamp(0, 1));
+    for (var i = 0; i < 9; i++) {
+      final angle = i * 2 * math.pi / 9 + 0.35;
+      final direction = Offset(math.cos(angle), math.sin(angle));
+      final inner = 8 + 22 * reach;
+      final outer = inner + (8 + 46 * impact.level) * strength;
+      canvas.drawLine(
+        center + direction * inner,
+        center + direction * outer,
+        sparks,
+      );
+    }
   }
 
   @override
-  bool shouldRepaint(covariant _ForkPainter oldDelegate) =>
-      oldDelegate.strike != strike ||
-      oldDelegate.amplitude != amplitude ||
+  bool shouldRepaint(covariant TuningForkPainter oldDelegate) =>
+      oldDelegate.resonance != resonance ||
+      oldDelegate.time != time ||
+      oldDelegate.accent != accent ||
       oldDelegate.isDark != isDark;
 }

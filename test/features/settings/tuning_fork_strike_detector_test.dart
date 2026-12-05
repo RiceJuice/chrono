@@ -160,6 +160,58 @@ void main() {
       expect(strikes, hasLength(2));
     });
 
+    test('zwei Klopfer kurz hintereinander ergeben zwei Anschläge', () {
+      // Wie bei einer echten Stimmgabel: gleich noch einmal anschlagen.
+      for (final gapMs in [200, 260, 350]) {
+        final strikes = _strikes(
+          _record(
+            1200,
+            (ms) => _plus(
+              _still,
+              _plus(
+                _pulse(ms, startMs: 303, peak: 3),
+                _pulse(ms, startMs: 303.0 + gapMs, peak: 2.4),
+              ),
+            ),
+          ),
+        );
+
+        expect(strikes, hasLength(2), reason: 'Abstand $gapMs ms');
+        final gap = strikes.last.timestamp - strikes.first.timestamp;
+        expect(gap.inMilliseconds, closeTo(gapMs, 10));
+        expect(strikes.last.strength, closeTo(2.4, 0.2));
+      }
+    });
+
+    test('ein Abprallen nach 120 ms zählt noch nicht als zweiter Anschlag', () {
+      final strikes = _strikes(
+        _record(
+          1200,
+          (ms) => _plus(
+            _still,
+            _plus(
+              _pulse(ms, startMs: 303, peak: 3),
+              _pulse(ms, startMs: 423, peak: -2.5),
+            ),
+          ),
+        ),
+      );
+
+      expect(strikes, hasLength(1));
+    });
+
+    test('ein fester Klopfer erreicht die volle Intensität', () {
+      double intensityFor(double peak) => _strikes(
+        _record(
+          800,
+          (ms) => _plus(_still, _pulse(ms, startMs: 403, peak: peak)),
+        ),
+      ).single.intensity;
+
+      expect(intensityFor(3.5), inExclusiveRange(0.7, 0.95));
+      expect(intensityFor(5.5), 1);
+    });
+
     test('kräftigere Anschläge ergeben eine höhere Intensität', () {
       double intensityFor(double peak) => _strikes(
         _record(

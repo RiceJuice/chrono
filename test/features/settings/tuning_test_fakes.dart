@@ -43,6 +43,9 @@ class FakeTuningTonePlayer implements TuningReferenceTonePlayer {
   bool disposed = false;
   VoidCallback? _onComplete;
 
+  /// Hält `play` an, bis das Tor geöffnet ist, wie ein Ton, der noch lädt.
+  Completer<void>? startGate;
+
   void complete() {
     final onComplete = _onComplete;
     _onComplete = null;
@@ -60,6 +63,7 @@ class FakeTuningTonePlayer implements TuningReferenceTonePlayer {
   }) async {
     plays.add((frequency: frequency, volume: volume));
     _onComplete = onComplete;
+    await startGate?.future;
   }
 
   @override

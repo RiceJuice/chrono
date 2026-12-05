@@ -24,6 +24,9 @@ class _Harness {
   final detector = FakeTuningPitchDetector();
   var _sensorTime = Duration.zero;
 
+  /// Die Uhr der Gabel läuft mit der simulierten Zeit des Tests.
+  late final _origin = tester.binding.clock.now();
+
   Future<void> pump({Map<String, Object> preferences = const {}}) async {
     SharedPreferences.setMockInitialValues(preferences);
     await tester.pumpWidget(
@@ -35,6 +38,9 @@ class _Harness {
           tuningReferenceTonePlayerFactoryProvider.overrideWithValue(
             () => player,
           ),
+          tuningForkClockProvider.overrideWithValue(
+            () => tester.binding.clock.now().difference(_origin),
+          ),
           tuningPitchDetectorFactoryProvider.overrideWithValue(() => detector),
         ],
         child: const MaterialApp(home: SettingsTuningForkPage()),
@@ -43,12 +49,17 @@ class _Harness {
     await tester.pumpAndSettle();
   }
 
-  /// Ein ruhig gehaltenes Handy, auf Wunsch mit einem kräftigen Klopfer.
-  Future<void> holdPhone({bool knock = false, int samples = 40}) async {
+  /// Ein ruhig gehaltenes Handy, auf Wunsch mit einem Klopfer der Stärke
+  /// [strength] (Spitzenwert in g).
+  Future<void> holdPhone({
+    bool knock = false,
+    int samples = 40,
+    double strength = 3,
+  }) async {
     for (var i = 0; i < samples; i++) {
       final knockMs = 10.0 * i - 203;
       final pulse = knock && knockMs >= 0 && knockMs <= 15
-          ? 3 * math.sin(math.pi * knockMs / 15)
+          ? strength * math.sin(math.pi * knockMs / 15)
           : 0.0;
       sensor.add(
         AccelerationSample(
@@ -74,6 +85,15 @@ Future<_Harness> _pumpPage(
   addTearDown(harness.dispose);
   await harness.pump(preferences: preferences);
   return harness;
+}
+
+/// Lässt die Zeit in kleinen Schritten vergehen, damit auch Animationen
+/// ablaufen, die mehrere Bilder brauchen.
+Future<void> _elapse(WidgetTester tester, Duration total) async {
+  const step = Duration(milliseconds: 100);
+  for (var passed = Duration.zero; passed < total; passed += step) {
+    await tester.pump(step);
+  }
 }
 
 Finder _chip(String label) => find.widgetWithText(FilterChip, label);
@@ -292,10 +312,160 @@ void main() {
     await tester.tap(_chip('Singen'));
     await tester.pumpAndSettle();
     page.detector.frequencies.add(466.16);
+    await tester.ensureVisible(find.text('A'));
     await tester.tap(find.text('A'));
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
     expect(find.text('466 Hz'), findsOneWidget);
+  });
+
+  testWidgets('ein Antippen schlägt die Gabel mit voller Lautstärke an', (
+    tester,
+  ) async {
+    final page = await _pumpPage(tester);
+
+    await tester.tap(find.bySemanticsLabel('Stimmgabel anschlagen'));
+    await tester.pump();
+
+    expect(page.player.plays.single.volume, 1);
+  });
+
+  testWidgets('je fester man klopft, desto lauter klingt die Gabel', (
+    tester,
+  ) async {
+    Future<double> volumeOf(double strength) async {
+      final page = await _pumpPage(tester);
+      await page.holdPhone();
+      await page.holdPhone(knock: true, strength: strength);
+      final volume = page.player.plays.single.volume;
+      // Die Seite verschwindet, damit die nächste frisch beginnt.
+      await tester.pumpWidget(const SizedBox());
+      return volume;
+    }
+
+    final volumes = [
+      for (final strength in [1.5, 1.8, 2.4, 3.2, 4.2, 5.5])
+        await volumeOf(strength),
+    ];
+
+    for (var i = 1; i < volumes.length; i++) {
+      expect(volumes[i], greaterThan(volumes[i - 1]), reason: '$volumes');
+    }
+    // Auch der leichteste erkannte Klopfer klingt noch deutlich hörbar.
+    expect(volumes.first, inExclusiveRange(0.2, 0.4));
+    expect(volumes.last, 1);
+    expect(volumes.last / volumes.first, greaterThan(1.6));
+  });
+
+  testWidgets('zwei Klopfer hintereinander schlagen die Gabel zweimal an', (
+    tester,
+  ) async {
+    final page = await _pumpPage(tester);
+    await page.holdPhone();
+
+    await page.holdPhone(knock: true, strength: 2.4);
+    await tester.pump(const Duration(milliseconds: 250));
+    await page.holdPhone(knock: true, strength: 2.4);
+
+    expect(page.player.plays, hasLength(2));
+    final first = page.player.plays[0];
+    final second = page.player.plays[1];
+    expect(second.frequency, first.frequency);
+    // Der zweite Anschlag bringt Energie dazu: Die Gabel klingt lauter.
+    expect(second.volume, greaterThan(first.volume));
+    expect(second.volume, lessThanOrEqualTo(1));
+  });
+
+  testWidgets('ein zweiter Anschlag wartet nicht auf den ersten Ton', (
+    tester,
+  ) async {
+    final page = await _pumpPage(tester);
+    page.player.startGate = Completer<void>();
+    final fork = find.bySemanticsLabel('Stimmgabel anschlagen');
+
+    await tester.tap(fork);
+    await tester.pump(const Duration(milliseconds: 120));
+    await tester.tap(fork);
+    await tester.pump();
+
+    expect(page.player.plays, hasLength(2));
+    page.player.startGate!.complete();
+    await tester.pump();
+    expect(find.text('Klingt aus'), findsOneWidget);
+  });
+
+  testWidgets('ein leichter Klopfer geht im lauten Nachklang unter', (
+    tester,
+  ) async {
+    final page = await _pumpPage(tester);
+    await page.holdPhone();
+    await page.holdPhone(knock: true, strength: 5.5);
+    expect(page.player.plays.single.volume, 1);
+
+    await page.holdPhone(knock: true, strength: 1.5);
+
+    expect(page.player.plays, hasLength(1));
+  });
+
+  testWidgets('die Animation läuft, solange die Gabel schwingt', (
+    tester,
+  ) async {
+    await _pumpPage(tester);
+    final resting = tester.binding.transientCallbackCount;
+
+    await tester.tap(find.bySemanticsLabel('Stimmgabel anschlagen'));
+    await _elapse(tester, const Duration(seconds: 2));
+    expect(tester.binding.transientCallbackCount, greaterThan(resting));
+
+    // Nach dem Ausklingen steht auch die Animation still.
+    await _elapse(tester, const Duration(seconds: 10));
+    expect(tester.binding.transientCallbackCount, resting);
+  });
+
+  testWidgets('ein neuer Anschlag setzt die Animation fort', (tester) async {
+    await _pumpPage(tester);
+    final resting = tester.binding.transientCallbackCount;
+    final fork = find.bySemanticsLabel('Stimmgabel anschlagen');
+
+    await tester.tap(fork);
+    await _elapse(tester, const Duration(seconds: 12));
+    expect(tester.binding.transientCallbackCount, resting);
+
+    await tester.tap(fork);
+    await _elapse(tester, const Duration(seconds: 2));
+    expect(tester.binding.transientCallbackCount, greaterThan(resting));
+  });
+
+  testWidgets('mit reduzierter Bewegung klingt die Gabel ohne Animation', (
+    tester,
+  ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final page = await _pumpPage(tester);
+    final resting = tester.binding.transientCallbackCount;
+
+    await tester.tap(find.bySemanticsLabel('Stimmgabel anschlagen'));
+    await _elapse(tester, const Duration(seconds: 2));
+
+    expect(page.player.plays, hasLength(1));
+    expect(tester.binding.transientCallbackCount, resting);
+  });
+
+  testWidgets('die Gabel zeigt sich in Ruhe, wenn der Ton zu Ende ist', (
+    tester,
+  ) async {
+    final page = await _pumpPage(tester);
+    final resting = tester.binding.transientCallbackCount;
+    await tester.tap(find.bySemanticsLabel('Stimmgabel anschlagen'));
+    await _elapse(tester, const Duration(seconds: 2));
+    expect(tester.binding.transientCallbackCount, greaterThan(resting));
+
+    page.player.complete();
+    await _elapse(tester, const Duration(seconds: 1));
+
+    expect(tester.binding.transientCallbackCount, resting);
+    expect(find.text('Zum Anschlagen antippen'), findsOneWidget);
   });
 }

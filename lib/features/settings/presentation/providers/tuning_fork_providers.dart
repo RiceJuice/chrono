@@ -58,3 +58,10 @@ final tuningReferenceTonePlayerFactoryProvider =
     Provider<TuningReferenceTonePlayer Function()>(
       (ref) => TuningReferenceTonePlayer.new,
     );
+
+/// Uhr der Stimmgabel: Nach ihr richten sich Anschläge und Schwingung. Sie
+/// läuft stetig vorwärts, ohne Sprünge der Systemzeit.
+final tuningForkClockProvider = Provider<Duration Function()>((ref) {
+  final stopwatch = Stopwatch()..start();
+  return () => stopwatch.elapsed;
+});

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:chronoapp/core/haptics/app_haptics.dart';
 import 'package:chronoapp/core/widgets/app_glass_back_button.dart';
@@ -14,9 +15,11 @@ import 'package:chronoapp/features/settings/presentation/services/tuning_pitch_m
 import 'package:chronoapp/features/settings/presentation/services/tuning_reference_tone_player.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/tuning_accent.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/tuning_accidental_mark.dart';
+import 'package:chronoapp/features/settings/presentation/widgets/tuning_fork_effects.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/tuning_fork_model.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/tuning_pitch_readout.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -53,9 +56,10 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
   static const _maxOctave = 6;
   static final _frequencyFormat = NumberFormat('0.##', 'de');
 
-  final _clock = Stopwatch()..start();
   final _resonance = TuningForkResonance();
-  late final AnimationController _strike;
+  final _frameTime = ValueNotifier<Duration>(Duration.zero);
+  late final Duration Function() _now;
+  late final Ticker _frames;
   late final AppLifecycleListener _lifecycle;
   late final TuningReferenceTonePlayer _tonePlayer;
   TuningForkMotionStrikes? _motionStrikes;
@@ -67,10 +71,11 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
   TuningAccidental _accidental = TuningAccidental.natural;
   int _octave = 4;
   bool _choosingNote = true;
-  bool _starting = false;
   bool _playing = false;
-  double _strikeLevel = 1;
   int _strikeCount = 0;
+
+  /// Bis dahin ist an der Gabel noch Bewegung zu sehen.
+  Duration _visibleUntil = Duration.zero;
   bool _singing = false;
   bool _appVisible = true;
   int _activePointers = 0;
@@ -86,11 +91,8 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
   @override
   void initState() {
     super.initState();
-    _strike = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1500),
-      value: 1,
-    );
+    _now = ref.read(tuningForkClockProvider);
+    _frames = createTicker(_onFrame);
     _tonePlayer = ref.read(tuningReferenceTonePlayerFactoryProvider)();
 
     final samples = ref.read(tuningForkAccelerationSourceProvider);
@@ -161,11 +163,13 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
     );
   }
 
+  /// Schlägt die Gabel an, mit voller Stärke oder mit [level] von 0 bis 1.
+  ///
+  /// Beliebig viele Anschläge dürfen kurz hintereinander folgen: Jeder bringt
+  /// neue Schwingungsenergie ein, und der Klang setzt ohne Pause neu ein.
   Future<void> _strikeFork({double level = 1, bool byTouch = true}) async {
-    if (_starting) return;
-
     final frequency = _frequency;
-    final now = _clock.elapsed;
+    final now = _now();
     final volume = _resonance.strike(
       frequency: frequency,
       level: level,
@@ -182,46 +186,64 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
       _resonance.audibleAbove(_voiceAudibleForkLevel, now),
       _fadeOutTailWhileListening,
     );
-    if (!MediaQuery.disableAnimationsOf(context)) {
-      unawaited(_strike.forward(from: 0));
-    }
+    _startFrames(now);
     final strikeId = ++_strikeCount;
-    setState(() {
-      _strikeLevel = volume;
-      _starting = true;
-      _playing = false;
-    });
+    setState(() => _playing = true);
 
-    var finished = false;
     try {
       await _tonePlayer.play(
         frequency,
         volume: volume,
         onComplete: () {
-          finished = true;
           // Ein inzwischen neuer Anschlag klingt weiter.
           if (strikeId != _strikeCount) return;
           _resonance.silence();
+          _stopFrames();
           _pitchMonitor?.endDrownOut(delay: _listenAfterForkDelay);
           if (!mounted) return;
           setState(() => _playing = false);
           _schedulePrepare();
         },
       );
-      if (mounted && !finished) setState(() => _playing = true);
     } catch (_) {
+      // Ein neuerer Anschlag hat die Gabel längst wieder übernommen.
+      if (strikeId != _strikeCount) return;
       _resonance.silence();
+      _stopFrames();
       _tailFadeTimer?.cancel();
       _pitchMonitor?.endDrownOut();
       if (!mounted) return;
+      setState(() => _playing = false);
       showAppToast(
         context,
         'Der Ton konnte nicht abgespielt werden.',
         kind: AppToastKind.error,
       );
-    } finally {
-      if (mounted) setState(() => _starting = false);
     }
+  }
+
+  /// Hält die Animation in Gang, solange an der Gabel etwas zu sehen ist.
+  void _startFrames(Duration now) {
+    // Wer Bewegung reduziert, sieht die Gabel nur hören, nicht schwingen.
+    if (MediaQuery.disableAnimationsOf(context)) return;
+    _visibleUntil =
+        now +
+        _resonance.audibleAbove(tuningForkVisibleLevel, now) +
+        tuningForkAfterglow;
+    _frameTime.value = now;
+    if (!_frames.isActive) unawaited(_frames.start());
+  }
+
+  void _onFrame(Duration _) {
+    final now = _now();
+    _frameTime.value = now;
+    if (now >= _visibleUntil) _frames.stop();
+  }
+
+  /// Die Gabel ruht: Die Animation endet und zeigt sie in Ruhe.
+  void _stopFrames() {
+    if (_frames.isActive) _frames.stop();
+    _frameTime.value = _now();
   }
 
   Future<void> _setMotionStrikes(bool enabled) async {
@@ -320,7 +342,8 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
     _prepareTimer?.cancel();
     _tailFadeTimer?.cancel();
     _lifecycle.dispose();
-    _strike.dispose();
+    _frames.dispose();
+    _frameTime.dispose();
     _pitchMonitor
       ?..removeListener(_onPitchMonitorChanged)
       ..dispose();
@@ -364,11 +387,13 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
           child: LayoutBuilder(
             builder: (context, constraints) {
               // Beim Singen braucht die Anzeige der Stimme Platz.
-              final stageSize =
-                  (constraints.maxHeight * (_singing ? 0.33 : 0.42)).clamp(
-                    140.0,
-                    320.0,
-                  );
+              final stageSize = math.min(
+                (constraints.maxHeight * (_singing ? 0.35 : 0.48)).clamp(
+                  150.0,
+                  400.0,
+                ),
+                math.min(constraints.maxWidth, 480.0) - 32,
+              );
               // Das Instrument steht mittig über der Notenwahl; reicht der
               // Platz nicht, scrollt die Seite.
               return SingleChildScrollView(
@@ -445,6 +470,8 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
                       ),
                     ),
                     child: Stack(
+                      // Schallwellen reichen über die Bühne hinaus.
+                      clipBehavior: Clip.none,
                       fit: StackFit.expand,
                       children: [
                         Padding(
@@ -461,8 +488,8 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
                           ),
                         ),
                         TuningForkModel(
-                          strike: _strike,
-                          amplitude: _strikeLevel,
+                          resonance: _resonance,
+                          time: _frameTime,
                         ),
                       ],
                     ),

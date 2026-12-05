@@ -58,7 +58,9 @@ class TuningForkStrike {
 ///    künstlich groß wirkt.
 /// 3. Erreicht die größte Abweichung im kurzen Bestätigungsfenster die
 ///    Anschlagstärke, wird ein Anschlag gemeldet. Danach ruht die Erkennung
-///    kurz, damit Abprallen und Nachschwingen nicht erneut auslösen.
+///    kurz, damit Abprallen und Nachschwingen nicht erneut auslösen. Die Ruhe
+///    ist kürzer als der Abstand zweier bewusster Klopfer: Wie eine echte
+///    Stimmgabel lässt sich das Handy zweimal hintereinander anschlagen.
 ///
 /// Eine gleitende Grundunruhe hebt die Auslöseschwelle an, solange das Handy
 /// ohnehin stark bewegt wird.
@@ -66,9 +68,9 @@ class TuningForkStrikeDetector {
   TuningForkStrikeDetector({
     this.onsetThreshold = 0.8,
     this.strikeThreshold = 1.4,
-    this.fullStrength = 6,
+    this.fullStrength = 4.5,
     this.confirmationWindow = const Duration(milliseconds: 20),
-    this.refractoryPeriod = const Duration(milliseconds: 400),
+    this.refractoryPeriod = const Duration(milliseconds: 150),
     this.predictionStep = const Duration(milliseconds: 7),
     this.maxSampleGap = const Duration(milliseconds: 100),
     this.restlessnessTimeConstant = const Duration(milliseconds: 500),
@@ -83,13 +85,16 @@ class TuningForkStrikeDetector {
   /// Mindeststärke in g, ab der ein Anschlag als solcher gilt.
   final double strikeThreshold;
 
-  /// Stärke in g, die der vollen Intensität entspricht.
+  /// Stärke in g, die der vollen Intensität entspricht. Ein fester Klopfer ans
+  /// Knie soll die volle Lautstärke erreichen.
   final double fullStrength;
 
   /// Zeitspanne nach Beginn des Aufpralls, in der dessen Stärke gemessen wird.
   final Duration confirmationWindow;
 
-  /// Ruhezeit nach einem Anschlag, gemessen ab Beginn des Aufpralls.
+  /// Ruhezeit nach einem Anschlag, gemessen ab Beginn des Aufpralls. Das
+  /// Abprallen des Handys ist nach etwa 100 ms vorbei; ein bewusster zweiter
+  /// Klopfer folgt frühestens nach rund 170 ms.
   final Duration refractoryPeriod;
 
   /// Mindestabstand der Messwerte, aus denen der Verlauf fortgeschrieben wird.
