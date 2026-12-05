@@ -104,7 +104,12 @@ Siehe `docs/study/README.md`, Abschnitt „Rückbau nach der Hauptstudie“.
 4. War auf dem Testhandy früher die Produktions-App installiert? Falls ja:
    einmal die Studienzeit setzen, dann sind die alten Tokens der Gerätezeile
    geleert.
-5. `main` bleibt draußen; Xcode Cloud baut aus `study/chrono-neu`.
+5. `main` bleibt draußen. Für den Test am 09.12. wurde die Studienversion
+   am 05.12.2026 einmalig über `main` gebaut: Commit `425517a` (Stand von
+   `study/chrono-neu` bei `0021de4`, Xcode Cloud erfolgreich), danach `main`
+   mit `d57b191` auf den vorherigen Code (`44a4626`) zurückgesetzt, ohne
+   Force-Push. In TestFlight ist der Studien-Build der aus `425517a`; der
+   Build danach enthält wieder den normalen Stand von `main`.
 
 ## Offene Punkte und Risiken für den 09.12.
 
