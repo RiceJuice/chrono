@@ -1,54 +1,27 @@
 import 'package:flutter/material.dart';
 
-class CalendarHandle extends StatelessWidget {
-  const CalendarHandle({
-    super.key,
-    required this.isPressed,
-    this.onTapDown,
-    this.onTapUp,
-    this.onTapCancel,
-    this.onVerticalDragStart,
-    this.onVerticalDragUpdate,
-    this.onVerticalDragEnd,
-  });
+/// Der Strich des Kalendergriffs inkl. Press-Animation.
+///
+/// Steht in der Griffzeile zwischen den Nachbarmonaten
+/// (`CalendarHandleLabels`); vertikales Ziehen am Kalenderkopf wechselt
+/// zwischen Monat, zwei Wochen und Woche.
+class CalendarHandleGrip extends StatelessWidget {
+  const CalendarHandleGrip({super.key, required this.isPressed});
 
   final bool isPressed;
-  final GestureTapDownCallback? onTapDown;
-  final GestureTapUpCallback? onTapUp;
-  final GestureTapCancelCallback? onTapCancel;
-  final GestureDragStartCallback? onVerticalDragStart;
-  final GestureDragUpdateCallback? onVerticalDragUpdate;
-  final GestureDragEndCallback? onVerticalDragEnd;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      child: Center(
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: onTapDown,
-          onTapUp: onTapUp,
-          onTapCancel: onTapCancel,
-          onVerticalDragStart: onVerticalDragStart,
-          onVerticalDragUpdate: onVerticalDragUpdate,
-          onVerticalDragEnd: onVerticalDragEnd,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 10),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              curve: Curves.easeOutCubic,
-              width: isPressed ? 42 : 36,
-              height: 5,
-              decoration: BoxDecoration(
-                color: Theme.of(
-                  context,
-                ).colorScheme.onSurface.withValues(alpha: isPressed ? 1 : 0.6),
-                borderRadius: BorderRadius.circular(999),
-              ),
-            ),
-          ),
-        ),
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+      width: isPressed ? 42 : 36,
+      height: 5,
+      decoration: BoxDecoration(
+        color: Theme.of(
+          context,
+        ).colorScheme.onSurface.withValues(alpha: isPressed ? 1 : 0.6),
+        borderRadius: BorderRadius.circular(999),
       ),
     );
   }

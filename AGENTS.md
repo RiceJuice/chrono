@@ -1,9 +1,5 @@
 # Chrono – dauerhafte Arbeitsregeln für Codex
 
-## Code-Stil
-
-- Verwende keine Emojis in Quellcode, Kommentaren oder String-Literalen. Wenn ein Symbol nötig ist, nutze ein vorhandenes Icon oder eine passende Textbeschriftung.
-
 ## Hot Reload im iOS-Simulator
 
 - Wenn du Dart-Code der App geändert hast und Chrono in einem iOS-Simulator über eine laufende Flutter-Debug-Sitzung geöffnet ist, führe nach der zusammenhängenden Änderung einen Hot Reload in dieser Sitzung aus.
@@ -13,10 +9,8 @@
 
 ## Commits und GitHub
 
-- Wenn du an einem Kalendertag die erste Nachricht erhältst, rufe vor jeder Codeänderung den neuesten Stand von `main` vom konfigurierten Upstream ab und integriere ihn in den aktuellen Arbeitsbranch. Beginne erst danach mit Codeänderungen. Falls Abruf oder Integration nicht möglich ist, melde das und kläre den Zustand, bevor du Code änderst.
 - Erstelle regelmäßig einen Commit, sobald eine zusammenhängende, sinnvolle Änderung abgeschlossen und – sofern für die Aufgabe verlangt – überprüft ist. Warte nicht bis zum Ende eines großen Vorhabens, aber erstelle auch keine Commits für einzelne Kleinstschritte.
 - Verwende eine kurze, aussagekräftige Commit-Message im Conventional-Commits-Stil, zum Beispiel `feat(calendar): add event filters` oder `fix(login): handle expired sessions`.
 - Committe ausschließlich Änderungen, die du in der aktuellen Aufgabe selbst vorgenommen hast. Übernimm keine bereits vorhandenen oder fremden Änderungen aus dem Arbeitsverzeichnis; verwende insbesondere nicht pauschal `git add -A`.
 - Push den Commit zum konfigurierten GitHub-Upstream, wenn der aktuelle Branch und sein Upstream eindeutig sind und der Push ohne Force-Push möglich ist.
-- Wenn eine Aufgabe vollständig umgesetzt und überprüft ist, pushe sie zusätzlich nach `main`, denn Xcode Cloud baut die App von dort. Hole dafür zuerst den aktuellen Stand von `main`, integriere ihn per Merge in den Arbeitsbranch und pushe dann ohne Force-Push nach `main`. Zwischenstände gehen nicht nach `main`.
 - Führe niemals einen Force-Push aus und ändere oder überschreibe keine vorhandenen Commits. Wenn der Branch detached ist, kein klarer Upstream besteht oder der Push nicht sicher zugeordnet werden kann, erstelle keinen Push und melde kurz, was dafür fehlt.

@@ -1,9 +1,12 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../../../domain/models/guardian_child_link.dart';
 
-enum GuardianPendingLinkStatus { waiting, confirmed, rejected }
+enum GuardianPendingLinkStatus {
+  waiting,
+  confirmed,
+  rejected,
+}
 
 GuardianPendingLinkStatus pendingLinkStatus(GuardianChildLink link) {
   if (link.isConfirmed) return GuardianPendingLinkStatus.confirmed;
@@ -38,102 +41,68 @@ class GuardianPendingStatusList extends StatelessWidget {
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: links
-          .map((link) {
-            final status = pendingLinkStatus(link);
-            final chipColors = _chipColors(scheme, status);
+      children: links.map((link) {
+        final status = pendingLinkStatus(link);
+        final chipColors = _chipColors(scheme, status);
 
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Material(
-                color: scheme.surfaceContainerHighest.withValues(alpha: 0.45),
-                borderRadius: BorderRadius.circular(14),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Material(
+            color: scheme.surfaceContainerHighest.withValues(alpha: 0.45),
+            borderRadius: BorderRadius.circular(14),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
                           link.childDisplayName,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleSmall,
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 9,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: chipColors.background,
-                          borderRadius: BorderRadius.circular(20),
-                          border: status == GuardianPendingLinkStatus.waiting
-                              ? Border.all(
-                                  color: scheme.onSurface.withValues(
-                                    alpha: 0.08,
-                                  ),
-                                )
-                              : null,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (status ==
-                                GuardianPendingLinkStatus.waiting) ...[
-                              Icon(
-                                CupertinoIcons.clock,
-                                size: 13,
-                                color: chipColors.foreground,
-                              ),
-                              const SizedBox(width: 5),
-                            ],
-                            Flexible(
-                              child: Text(
-                                pendingLinkStatusLabel(status),
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  color: chipColors.foreground,
-                                  fontWeight:
-                                      status ==
-                                          GuardianPendingLinkStatus.waiting
-                                      ? FontWeight.w500
-                                      : FontWeight.w600,
-                                  letterSpacing: 0.1,
-                                ),
-                              ),
+                        const SizedBox(height: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: chipColors.background,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            pendingLinkStatusLabel(status),
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: chipColors.foreground,
+                              fontWeight: FontWeight.w600,
                             ),
-                          ],
-                        ),
-                      ),
-                      if (status == GuardianPendingLinkStatus.waiting &&
-                          onSendReminder != null) ...[
-                        const SizedBox(width: 8),
-                        TextButton(
-                          onPressed: reminderBusyLinkId == link.id
-                              ? null
-                              : () => onSendReminder!(link),
-                          child: reminderBusyLinkId == link.id
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Text('Erinnern'),
+                          ),
                         ),
                       ],
-                    ],
+                    ),
                   ),
-                ),
+                  if (status == GuardianPendingLinkStatus.waiting &&
+                      onSendReminder != null)
+                    TextButton(
+                      onPressed: reminderBusyLinkId == link.id
+                          ? null
+                          : () => onSendReminder!(link),
+                      child: reminderBusyLinkId == link.id
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('Erinnern'),
+                    ),
+                ],
               ),
-            );
-          })
-          .toList(growable: false),
+            ),
+          ),
+        );
+      }).toList(growable: false),
     );
   }
 
@@ -143,17 +112,17 @@ class GuardianPendingStatusList extends StatelessWidget {
   ) {
     return switch (status) {
       GuardianPendingLinkStatus.waiting => (
-        background: scheme.onSurface.withValues(alpha: 0.045),
-        foreground: scheme.onSurface.withValues(alpha: 0.65),
-      ),
+          background: scheme.primaryContainer.withValues(alpha: 0.7),
+          foreground: scheme.onPrimaryContainer,
+        ),
       GuardianPendingLinkStatus.confirmed => (
-        background: scheme.tertiaryContainer.withValues(alpha: 0.8),
-        foreground: scheme.onTertiaryContainer,
-      ),
+          background: scheme.tertiaryContainer.withValues(alpha: 0.8),
+          foreground: scheme.onTertiaryContainer,
+        ),
       GuardianPendingLinkStatus.rejected => (
-        background: scheme.errorContainer.withValues(alpha: 0.7),
-        foreground: scheme.onErrorContainer,
-      ),
+          background: scheme.errorContainer.withValues(alpha: 0.7),
+          foreground: scheme.onErrorContainer,
+        ),
     };
   }
 }

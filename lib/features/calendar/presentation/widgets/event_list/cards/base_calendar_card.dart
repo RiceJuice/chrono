@@ -1,7 +1,6 @@
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
 import 'package:chronoapp/features/school_assessments/domain/models/school_assessment_kind.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/leading_indicator/calendar_card_leading_indicator.dart';
-import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/calendar_short_entry_line.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/text_content.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/time_column.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/base_bottom_modal.dart';
@@ -18,7 +17,6 @@ class BaseCalendarCard extends StatelessWidget {
   final bool applyPastStyling;
   final Color? backgroundColor;
   final EdgeInsetsGeometry contentPadding;
-
   /// Akzentfarbe für den farbigen Streifen links; `null` = kein Streifen.
   final Color? leadingIndicatorColor;
   final bool showChoirAboveTitle;
@@ -100,18 +98,60 @@ class BaseCalendarCard extends StatelessWidget {
     final cardShape = _cardShape(accentBorderColor);
 
     if (weekGridCompact) {
-      return LayoutBuilder(
-        builder: (context, constraints) => _buildWeekGridCard(
-          context: context,
-          style: style,
-          cardShape: cardShape,
-          inlineTime: inlineTime,
-          shortLine: calendarUsesShortEntryLine(constraints),
+      return Material(
+        color: Colors.transparent,
+        child: InkWell(
+          customBorder: cardShape,
+          onTap: () {
+            HapticFeedback.heavyImpact();
+            BaseBottomModal.show(context, entry: entry);
+          },
+          child: ClipSmoothRect(
+            radius: AppSquircle.borderRadius(AppRadius.s),
+            child: Ink(
+              height: double.infinity,
+              decoration: ShapeDecoration(
+                color: style.cardBackgroundColor,
+                shape: cardShape,
+              ),
+              child: Padding(
+                padding: contentPadding,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (leadingIndicatorColor != null) ...[
+                      CalendarCardLeadingIndicator(
+                        color: leadingIndicatorColor!,
+                        emphasized: assessmentKind != null,
+                      ),
+                      const SizedBox(width: CalendarCardLeadingIndicator.gapAfterBar),
+                    ],
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.topLeft,
+                        child: CalendarCompactCardText(
+                          entry: entry,
+                          primaryTextColor: style.primaryTextColor,
+                          secondaryTextColor: style.secondaryTextColor,
+                          wantInlineTimeRange: inlineTime,
+                          showChoirAboveTitle: showChoirAboveTitle,
+                          titleFontSize: titleFontSize,
+                          titleFontWeight: titleFontWeight,
+                          titleOverride: titleOverride,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ),
       );
     }
 
-    final rowHorizontalPadding = listTileHorizontalPadding ?? AppSpacing.l;
+    final rowHorizontalPadding =
+        listTileHorizontalPadding ?? AppSpacing.l;
     final contentInsets = contentPadding.resolve(Directionality.of(context));
 
     void onCardTap() {
@@ -177,75 +217,6 @@ class BaseCalendarCard extends StatelessWidget {
           onTap: onCardTap,
           customBorder: cardShape,
           child: timeColumnMorphing ? row : IntrinsicHeight(child: row),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildWeekGridCard({
-    required BuildContext context,
-    required CalendarCardStyle style,
-    required ShapeBorder cardShape,
-    required bool inlineTime,
-    required bool shortLine,
-  }) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        customBorder: cardShape,
-        onTap: () {
-          HapticFeedback.heavyImpact();
-          BaseBottomModal.show(context, entry: entry);
-        },
-        child: ClipSmoothRect(
-          radius: AppSquircle.borderRadius(AppRadius.s),
-          child: Ink(
-            height: double.infinity,
-            decoration: ShapeDecoration(
-              color: style.cardBackgroundColor,
-              shape: cardShape,
-            ),
-            child: shortLine
-                ? CalendarShortEntryLine(
-                    entry: entry,
-                    primaryTextColor: style.primaryTextColor,
-                    secondaryTextColor: style.secondaryTextColor,
-                    indicatorColor: leadingIndicatorColor,
-                    titleOverride: titleOverride,
-                  )
-                : Padding(
-                    padding: contentPadding,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (leadingIndicatorColor != null) ...[
-                          CalendarCardLeadingIndicator(
-                            color: leadingIndicatorColor!,
-                            emphasized: assessmentKind != null,
-                          ),
-                          const SizedBox(
-                            width: CalendarCardLeadingIndicator.gapAfterBar,
-                          ),
-                        ],
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.topLeft,
-                            child: CalendarCompactCardText(
-                              entry: entry,
-                              primaryTextColor: style.primaryTextColor,
-                              secondaryTextColor: style.secondaryTextColor,
-                              wantInlineTimeRange: inlineTime,
-                              showChoirAboveTitle: showChoirAboveTitle,
-                              titleFontSize: titleFontSize,
-                              titleFontWeight: titleFontWeight,
-                              titleOverride: titleOverride,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-          ),
         ),
       ),
     );

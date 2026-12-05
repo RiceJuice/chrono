@@ -10,9 +10,9 @@ import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/filter/calendar/calendar_filter_options_providers.dart';
 import 'package:chronoapp/core/widgets/app_modal_sheet.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:chronoapp/core/time/app_clock.dart';
 import '../../data/calendar_event_write_repository.dart';
 import '../../domain/calendar_event_form_factory.dart';
 import '../../domain/calendar_event_change_summary.dart';
@@ -144,7 +144,7 @@ class _CalendarEventFormPageState extends ConsumerState<CalendarEventFormPage> {
     _formState = _isCreateMode
         ? (widget.initialFormState ??
             CalendarEventFormFactory.forCreate(
-              day: widget.initialDay ?? DateTime.now(),
+              day: widget.initialDay ?? AppClock.now(),
             ))
         : CalendarEventFormFactory.fromEntry(widget.sourceEntry!);
     _initialFormState = _formState;
@@ -220,9 +220,7 @@ class _CalendarEventFormPageState extends ConsumerState<CalendarEventFormPage> {
   }
 
   void _logUpload(String message) {
-    if (kDebugMode) {
-      debugPrint('[EventSourceUpload] $message');
-    }
+    debugPrint('[EventSourceUpload] $message');
   }
 
   Future<void> _onHeaderSave() async {
@@ -420,7 +418,7 @@ class _CalendarEventFormPageState extends ConsumerState<CalendarEventFormPage> {
   /// iOS: Modal-Sheet schließen, damit der UIDocumentPicker Touch-Events erhält.
   Future<void> _pickDocumentWithIosSheetDismissed() async {
     final hostContext = Navigator.of(context, rootNavigator: true).context;
-    final initialDay = widget.initialDay ?? DateTime.now();
+    final initialDay = widget.initialDay ?? AppClock.now();
     final formSnapshot = _snapshotFromControllers();
     final pendingSnapshot =
         List<CalendarEventPendingAttachment>.from(_pendingAttachments);
@@ -494,9 +492,7 @@ class _CalendarEventFormPageState extends ConsumerState<CalendarEventFormPage> {
           return EventAttachmentPicker.pickDocuments();
       }
     } catch (e, stack) {
-      if (kDebugMode) {
-        debugPrint('[EventAttach] picker failed: $e\n$stack');
-      }
+      debugPrint('[EventAttach] picker failed: $e\n$stack');
       if (mounted) {
         showAppToast(
           context,
@@ -647,9 +643,7 @@ class _CalendarEventFormPageState extends ConsumerState<CalendarEventFormPage> {
               );
             }
           } catch (e, stack) {
-            if (kDebugMode) {
-              debugPrint('[EventForm] broadcast failed: $e\n$stack');
-            }
+            debugPrint('[EventForm] broadcast failed: $e\n$stack');
             if (mounted) {
               showAppToast(
                 context,
@@ -672,9 +666,7 @@ class _CalendarEventFormPageState extends ConsumerState<CalendarEventFormPage> {
     } catch (e, stack) {
       await AppHaptics.error();
       if (!mounted) return;
-      if (kDebugMode) {
-        debugPrint('[EventForm] save failed: $e\n$stack');
-      }
+      debugPrint('[EventForm] save failed: $e\n$stack');
       showAppToast(
         context,
         'Speichern fehlgeschlagen. Bitte erneut versuchen.',

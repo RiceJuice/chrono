@@ -1,4 +1,3 @@
-import ActivityKit
 import Flutter
 import UIKit
 import SwiftUI
@@ -13,9 +12,6 @@ import SwiftUI
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
-    if #available(iOS 16.1, *) {
-      LiveActivityTokenReporter.start()
-    }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -131,67 +127,6 @@ import SwiftUI
     DispatchQueue.main.asyncAfter(deadline: .now() + (UIAccessibility.isVoiceOverRunning ? 10 : 4)) {
       finish(false)
     }
-  }
-}
-
-/// Gleicher Typname wie in der Widget Extension: ActivityKit ordnet Activities
-/// darueber zu. Hier werden nur die Push-Tokens gelesen.
-@available(iOS 16.1, *)
-struct LiveActivitiesAppAttributes: ActivityAttributes {
-  struct ContentState: Codable, Hashable {}
-  var id = UUID()
-}
-
-/// Meldet den Update-Token jeder Live Activity (Stundenplan, Ablaufplan) an den Server, auch
-/// wenn iOS die Activity per Push gestartet und die App nur im Hintergrund
-/// geweckt hat. Das live_activities-Plugin beobachtet nur selbst gestartete
-/// Activities, ohne diesen Token kommen Stundenwechsel nie an.
-@available(iOS 16.1, *)
-@MainActor
-private enum LiveActivityTokenReporter {
-  private static let endpoint =
-    URL(string: "https://chrbvfaknykaycwumuba.supabase.co/functions/v1/live-activity")!
-  private static var observedActivityIds = Set<String>()
-
-  static func start() {
-    for activity in Activity<LiveActivitiesAppAttributes>.activities {
-      observe(activity)
-    }
-    Task {
-      for await activity in Activity<LiveActivitiesAppAttributes>.activityUpdates {
-        observe(activity)
-      }
-    }
-  }
-
-  private static func observe(_ activity: Activity<LiveActivitiesAppAttributes>) {
-    guard observedActivityIds.insert(activity.id).inserted else { return }
-    Task {
-      for await tokenData in activity.pushTokenUpdates {
-        await report(
-          token: tokenData.map { String(format: "%02x", $0) }.joined(),
-          activityUuid: activity.attributes.id.uuidString
-        )
-      }
-    }
-  }
-
-  /// [activityUuid] ordnet den Token der Activity zu: Stundenplan und
-  /// Ablaufplan koennen gleichzeitig laufen.
-  private static func report(token: String, activityUuid: String) async {
-    // Installations-ID aus SharedPreferences (PushDeviceRepository).
-    guard let deviceId = UserDefaults.standard.string(forKey: "flutter.push_device_install_id")
-    else { return }
-    var request = URLRequest(url: endpoint)
-    request.httpMethod = "POST"
-    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    request.httpBody = try? JSONSerialization.data(withJSONObject: [
-      "mode": "token",
-      "device_id": deviceId,
-      "token": token,
-      "activity_uuid": activityUuid,
-    ])
-    _ = try? await URLSession.shared.data(for: request)
   }
 }
 

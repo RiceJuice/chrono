@@ -71,6 +71,9 @@ export async function sendFcmToToken(
   body: string,
   data?: Record<string, string>,
 ): Promise<FcmSendResult> {
+  const accessToken = await fetchAccessToken(serviceAccount);
+  const url = FCM_SEND_URL.replace("{projectId}", serviceAccount.project_id);
+
   const message: Record<string, unknown> = {
     token,
     notification: { title, body },
@@ -90,16 +93,6 @@ export async function sendFcmToToken(
   if (data && Object.keys(data).length > 0) {
     message.data = data;
   }
-  return await sendFcmMessage(serviceAccount, message);
-}
-
-/** Sendet eine fertige FCM-v1-Nachricht (Feld `message` der API). */
-export async function sendFcmMessage(
-  serviceAccount: FirebaseServiceAccount,
-  message: Record<string, unknown>,
-): Promise<FcmSendResult> {
-  const accessToken = await fetchAccessToken(serviceAccount);
-  const url = FCM_SEND_URL.replace("{projectId}", serviceAccount.project_id);
 
   const res = await fetch(url, {
     method: "POST",
@@ -111,30 +104,135 @@ export async function sendFcmMessage(
   });
 
   if (res.ok) {
-    await res.body?.cancel();
     return { ok: true };
   }
 
-  const text = await res.text();
-  let errBody: {
-    error?: {
-      message?: string;
-      status?: string;
-      details?: Array<{ errorCode?: string }>;
-    };
-  } = {};
-  try {
-    errBody = JSON.parse(text);
-  } catch {
-    // Kein JSON: Rohtext unten als Fehlermeldung verwenden.
-  }
+  const errBody = (await res.json().catch(() => ({}))) as {
+    error?: { message?: string; status?: string; details?: Array<{ errorCode?: string }> };
+  };
   const details = errBody.error?.details ?? [];
   const errorCode = details.find((d) => d.errorCode)?.errorCode ??
     errBody.error?.status;
   return {
     ok: false,
     errorCode,
-    errorMessage: errBody.error?.message ?? text,
+    errorMessage: errBody.error?.message ?? await res.text(),
+  };
+}
+
+export type LiveActivityFcmEvent = "start" | "update" | "end";
+
+export type LiveActivityFcmPayload = {
+  token: string;
+  platform: string;
+  event: LiveActivityFcmEvent;
+  activityId: string;
+  contentState: Record<string, string | number | boolean>;
+  liveActivityPushToken?: string | null;
+  pushToStartToken?: string | null;
+  eventId: string;
+  activityType?: string;
+  dayDate?: string;
+};
+
+export async function sendLiveActivityFcm(
+  serviceAccount: FirebaseServiceAccount,
+  payload: LiveActivityFcmPayload,
+): Promise<FcmSendResult> {
+  const accessToken = await fetchAccessToken(serviceAccount);
+  const url = FCM_SEND_URL.replace("{projectId}", serviceAccount.project_id);
+  const nowMs = Date.now();
+  const nowSec = Math.floor(nowMs / 1000);
+
+  const activityType = payload.activityType ?? "schedule_live_activity";
+  const data: Record<string, string> = {
+    timestamp: String(nowMs),
+    event: payload.event,
+    "activity-id": payload.activityId,
+    activity_id: payload.activityId,
+    type: activityType,
+    event_id: payload.eventId,
+  };
+  if (payload.dayDate) {
+    data.day_date = payload.dayDate;
+  }
+  // Auf iOS steckt der komplette Content-State bereits (unkomprimiert) in
+  // aps["content-state"] - das ist der einzige Ort, den ActivityKit fuer die
+  // Live-Activity-Aktualisierung tatsaechlich liest. Ihn zusaetzlich als
+  // JSON-String in `data` zu duplizieren hat bei einem vollen Stundenplan
+  // (mehrere Segmente inkl. Titel/Farben) die harte FCM-Groessengrenze von
+  // 4096 Bytes gerissen ("Message is too large") - der Push wurde dann fuer
+  // JEDEN Update/End-Versuch abgelehnt. Auf Android hingegen wird genau
+  // dieses `data["content-state"]`-Feld vom nativen Handler ausgewertet, dort
+  // bleibt es also zwingend erforderlich.
+  if (payload.platform !== "ios") {
+    data["content-state"] = JSON.stringify(payload.contentState);
+  }
+
+  const message: Record<string, unknown> = {
+    token: payload.token,
+    data,
+    android: { priority: "high" },
+  };
+
+  if (payload.platform === "ios") {
+    const aps: Record<string, unknown> = {
+      timestamp: nowSec,
+      event: payload.event,
+      "content-state": payload.contentState,
+      "attributes-type": "LiveActivitiesAppAttributes",
+      attributes: {},
+    };
+    if (payload.event === "end") {
+      aps["dismissal-date"] = nowSec;
+    }
+
+    const apns: Record<string, unknown> = {
+      headers: { "apns-priority": "10" },
+      payload: { aps },
+    };
+
+    const liveToken = payload.event === "start"
+      ? payload.pushToStartToken
+      : payload.liveActivityPushToken;
+    if (liveToken && liveToken.trim().length > 0) {
+      apns.live_activity_token = liveToken.trim();
+    }
+
+    message.apns = apns;
+  } else {
+    message.notification = {
+      title: String(
+        payload.contentState.currentTitle ??
+          (activityType === "timetable_live_activity" ? "Stundenplan" : "Ablaufplan"),
+      ),
+      body: String(payload.contentState.currentSubtitle ?? ""),
+    };
+  }
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ message }),
+  });
+
+  if (res.ok) {
+    return { ok: true };
+  }
+
+  const errBody = (await res.json().catch(() => ({}))) as {
+    error?: { message?: string; status?: string; details?: Array<{ errorCode?: string }> };
+  };
+  const details = errBody.error?.details ?? [];
+  const errorCode = details.find((d) => d.errorCode)?.errorCode ??
+    errBody.error?.status;
+  return {
+    ok: false,
+    errorCode,
+    errorMessage: errBody.error?.message ?? await res.text(),
   };
 }
 
@@ -152,6 +250,8 @@ export function isUnregisteredTokenError(errorCode?: string): boolean {
   // apns.live_activity_token bei einer Live-Activity-Push), NICHT nur bei
   // einem toten fcm_token. Ihn hier zu behandeln hat wiederholt gesunde,
   // frisch registrierte Geraete geloescht, bevor die App
-  // push_to_start_token/live_activity_push_token nachliefern konnte.
+  // push_to_start_token/live_activity_push_token nachliefern konnte - siehe
+  // sendLiveActivityToDevice(), das genau deshalb jetzt vorher prueft, ob der
+  // fuer den jeweiligen Event-Typ benoetigte Token ueberhaupt vorhanden ist.
   return errorCode === "UNREGISTERED" || errorCode === "NOT_FOUND";
 }

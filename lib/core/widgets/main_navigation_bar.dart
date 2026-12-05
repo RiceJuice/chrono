@@ -2,6 +2,7 @@ import 'package:cupertino_native_better/cupertino_native_better.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:chronoapp/core/time/app_date_time.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:go_router/go_router.dart';
 
@@ -82,8 +83,8 @@ class _MainNavigationBarState extends ConsumerState<MainNavigationBar> {
     }
 
     if (target == _calendarPath && location == _calendarPath) {
-      final now = DateTime.now().toLocal();
-      final today = DateTime(now.year, now.month, now.day);
+      // Studienversion R00b: heute nach der zentralen Uhr.
+      final today = AppDateTime.todayLocal();
       ref.read(selectedDayProvider.notifier).update(today);
       ref.read(focusedDayProvider.notifier).update(today);
       return;

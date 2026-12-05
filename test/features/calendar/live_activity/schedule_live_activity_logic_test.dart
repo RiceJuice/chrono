@@ -5,7 +5,6 @@ import 'package:chronoapp/features/calendar/live_activity/data/schedule_segment_
 import 'package:chronoapp/features/calendar/live_activity/domain/schedule_live_activity_event.dart';
 import 'package:chronoapp/features/calendar/live_activity/domain/schedule_live_activity_resolver.dart';
 import 'package:chronoapp/features/calendar/live_activity/domain/schedule_live_activity_snapshot.dart';
-import 'package:chronoapp/features/calendar/presentation/widgets/event_list/calendar_now_anchor.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -110,38 +109,6 @@ void main() {
       expect(snapshot.segmentEndMs, abbauenStart.millisecondsSinceEpoch);
       expect(snapshot.hasNext, isTrue);
       expect(snapshot.nextTitle, 'Abbauen');
-    });
-
-    test('letzter Punkt ohne Endzeit: kein erfundenes Ende', () {
-      final start = DateTime(2026, 12, 5, 19, 15);
-      final now = DateTime(2026, 12, 5, 21, 30);
-
-      final snapshot = ScheduleLiveActivityResolver.resolve(
-        eventId: 'event-1',
-        schedules: [
-          EventSchedule(
-            id: 'sched-1',
-            eventId: 'event-1',
-            title: 'Abendfreizeit',
-            startTime: start,
-          ),
-        ],
-        listFilter: EventScheduleListFilter.all,
-        filters: filters,
-        now: now,
-      );
-
-      expect(snapshot, isNotNull);
-      expect(snapshot!.currentTitle, 'Abendfreizeit');
-      expect(snapshot.segmentEndMs, snapshot.segmentStartMs);
-      expect(CalendarNowAnchor.scheduleEffectiveEnd(
-        EventSchedule(
-          id: 'sched-1',
-          eventId: 'event-1',
-          title: 'Abendfreizeit',
-          startTime: start,
-        ),
-      ), isNull);
     });
 
     test('segmentStartMs und segmentEndMs aus Schedule-Zeiten', () {

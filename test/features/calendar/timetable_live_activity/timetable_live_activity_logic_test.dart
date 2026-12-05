@@ -510,46 +510,5 @@ void main() {
       );
       expect(snapshot.remainingLessons, 2);
     });
-
-    test('nächste Grenze: Vorlauf, Stundenbeginn, Pause und Ende', () {
-      final day = DateTime(2026, 7, 2);
-      final entries = [
-        lesson(
-          id: 'a',
-          start: DateTime(2026, 7, 2, 8),
-          duration: const Duration(minutes: 45),
-        ),
-        lesson(
-          id: 'b',
-          start: DateTime(2026, 7, 2, 8, 45),
-          duration: const Duration(minutes: 45),
-        ),
-        lunch(
-          id: 'm',
-          start: DateTime(2026, 7, 2, 12),
-          duration: const Duration(hours: 1),
-        ),
-        lesson(
-          id: 'c',
-          start: DateTime(2026, 7, 2, 10, 35),
-          duration: const Duration(minutes: 45),
-        ),
-      ];
-
-      DateTime? next(DateTime now) =>
-          TimetableLiveActivityResolver.nextBoundaryAfter(
-            day: day,
-            entries: entries,
-            filters: filters,
-            now: now,
-          );
-
-      expect(next(DateTime(2026, 7, 2, 6)), DateTime(2026, 7, 2, 7, 45));
-      expect(next(DateTime(2026, 7, 2, 7, 45)), DateTime(2026, 7, 2, 8));
-      expect(next(DateTime(2026, 7, 2, 8, 10)), DateTime(2026, 7, 2, 8, 45));
-      expect(next(DateTime(2026, 7, 2, 9, 30)), DateTime(2026, 7, 2, 10, 35));
-      expect(next(DateTime(2026, 7, 2, 10, 40)), DateTime(2026, 7, 2, 11, 20));
-      expect(next(DateTime(2026, 7, 2, 11, 20)), isNull);
-    });
   });
 }

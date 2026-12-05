@@ -1,116 +1,151 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:chronoapp/features/settings/presentation/services/tuning_audio_session.dart';
-import 'package:chronoapp/features/settings/presentation/services/tuning_pitch_tracker.dart';
 import 'package:pitch_detector_dart/pitch_detector.dart';
 import 'package:record/record.dart';
 
-/// Ergebnis beim Einschalten des Mikrofons.
-enum TuningMicrophoneStart { started, permissionDenied, failed }
-
-/// Hört über das Mikrofon zu und meldet die Frequenz der Singstimme.
 class TuningPitchDetector {
-  TuningPitchDetector({AudioRecorder? recorder, TuningPitchTracker? tracker})
-    : _recorder = recorder ?? AudioRecorder(),
-      _tracker = tracker ?? TuningPitchTracker();
+  TuningPitchDetector({
+    AudioRecorder? recorder,
+    PitchDetector? pitchDetector,
+  })  : _recorder = recorder ?? AudioRecorder(),
+        _pitchDetector = pitchDetector ??
+            PitchDetector(
+              audioSampleRate: PitchDetector.DEFAULT_SAMPLE_RATE.toDouble(),
+              bufferSize: PitchDetector.DEFAULT_BUFFER_SIZE,
+            );
+
+  static const _smoothingWindow = 16;
 
   final AudioRecorder _recorder;
-  final TuningPitchTracker _tracker;
-  final _frequencies = StreamController<double?>.broadcast();
+  final PitchDetector _pitchDetector;
+  final StreamController<double?> _frequencyController =
+      StreamController<double?>.broadcast();
 
-  StreamSubscription<double?>? _subscription;
-  Future<void> _pending = Future.value();
-  bool _disposed = false;
+  StreamSubscription<Uint8List>? _recordSubscription;
+  final List<double> _recentFrequencies = [];
+  bool _isRunning = false;
+  bool _isProcessingSample = false;
 
-  /// Geglättete Frequenz der Stimme in Hz; `null`, sobald sie verstummt.
-  Stream<double?> get frequencyStream => _frequencies.stream;
+  Stream<double?> get frequencyStream => _frequencyController.stream;
 
-  /// Startet das Mikrofon. Beim ersten Mal fragt das System nach der
-  /// Erlaubnis.
-  Future<TuningMicrophoneStart> start() => _serialized(_start);
+  Future<bool> start() async {
+    if (_isRunning) return true;
 
-  /// Beendet die Aufnahme.
-  Future<void> stop() => _serialized(_stop);
-
-  /// Verwirft die bisherigen Messungen, etwa nachdem die Stimmgabel geklungen
-  /// hat.
-  void resetSmoothing() => _tracker.reset();
-
-  Future<TuningMicrophoneStart> _start() async {
-    if (_disposed) return TuningMicrophoneStart.failed;
-    if (_subscription != null) return TuningMicrophoneStart.started;
+    if (!await _recorder.hasPermission()) {
+      return false;
+    }
 
     try {
-      if (!await _recorder.hasPermission()) {
-        return TuningMicrophoneStart.permissionDenied;
-      }
       await TuningAudioSession.ensureConfigured();
       await _recorder.ios?.manageAudioSession(false);
 
-      final pcm16 = await _recorder.startStream(
-        const RecordConfig(
+      final stream = await _recorder.startStream(
+        RecordConfig(
           encoder: AudioEncoder.pcm16bits,
           sampleRate: PitchDetector.DEFAULT_SAMPLE_RATE,
           numChannels: 1,
           autoGain: false,
-          // Die Echounterdrückung von iOS würde auch den Ton der Stimmgabel
-          // spürbar leiser machen.
           echoCancel: false,
           noiseSuppress: false,
-          // Der Ton der Stimmgabel holt sich den Audiofokus. Die Aufnahme
-          // läuft dabei weiter, statt dauerhaft zu pausieren.
-          audioInterruption: AudioInterruptionMode.none,
-          androidConfig: AndroidRecordConfig(
+          androidConfig: const AndroidRecordConfig(
             audioSource: AndroidAudioSource.mic,
             speakerphone: true,
           ),
-          // Sonst schaltet iOS während der Aufnahme jede Haptik der Seite ab.
-          iosConfig: IosRecordConfig(
-            allowHapticsAndSystemSoundsDuringRecording: true,
-          ),
         ),
       );
-      _tracker.reset();
-      _subscription = _tracker
-          .track(pcm16)
-          .listen(
-            _frequencies.add,
-            onError: (Object _) => _frequencies.add(null),
-          );
-      return TuningMicrophoneStart.started;
-    } on Object {
-      await _stop();
-      return TuningMicrophoneStart.failed;
+
+      _isRunning = true;
+      _recentFrequencies.clear();
+
+      final bufferSize = PitchDetector.DEFAULT_BUFFER_SIZE * 2;
+      final buffer = <int>[];
+
+      _recordSubscription = stream.listen(
+        (chunk) {
+          buffer.addAll(chunk);
+          while (buffer.length >= bufferSize) {
+            final sample = Uint8List.fromList(buffer.sublist(0, bufferSize));
+            buffer.removeRange(0, bufferSize);
+            unawaited(_processSample(sample));
+          }
+        },
+        onError: (_) {
+          _frequencyController.add(null);
+        },
+      );
+
+      return true;
+    } catch (_) {
+      _isRunning = false;
+      return false;
     }
   }
 
-  Future<void> _stop() async {
-    final subscription = _subscription;
-    _subscription = null;
-    _tracker.reset();
-    final cancelled = subscription?.cancel();
+  Future<void> _processSample(Uint8List sample) async {
+    if (_isProcessingSample) return;
+    _isProcessingSample = true;
     try {
-      // Auch eine pausierte Aufnahme belegt das Mikrofon, daher ohne Abfrage
-      // des Zustands beenden.
-      await _recorder.stop();
-    } on Object {
-      // Ein Fehler beim Beenden ist unkritisch: Der nächste Start richtet das
-      // Mikrofon ohnehin neu ein.
+      final floatBuffer = _pcm16LeToFloat(sample);
+      final result = await _pitchDetector.getPitchFromFloatBuffer(floatBuffer);
+      if (!result.pitched || result.pitch <= 0) {
+        return;
+      }
+
+      _recentFrequencies.add(result.pitch);
+      if (_recentFrequencies.length > _smoothingWindow) {
+        _recentFrequencies.removeAt(0);
+      }
+
+      final median = _median(_recentFrequencies);
+      _frequencyController.add(median);
+    } finally {
+      _isProcessingSample = false;
     }
-    await cancelled;
+  }
+
+  static double _median(List<double> values) {
+    final sorted = List<double>.from(values)..sort();
+    final mid = sorted.length ~/ 2;
+    if (sorted.length.isOdd) {
+      return sorted[mid];
+    }
+    return (sorted[mid - 1] + sorted[mid]) / 2;
+  }
+
+  /// Korrekte PCM16-LE-Konvertierung – die Library-Extension nutzt nur das
+  /// niederwertige Byte und liefert damit kein brauchbares Signal.
+  static List<double> _pcm16LeToFloat(Uint8List bytes) {
+    final byteData = bytes.buffer.asByteData(
+      bytes.offsetInBytes,
+      bytes.lengthInBytes,
+    );
+    final sampleCount = bytes.lengthInBytes ~/ 2;
+    return List<double>.generate(
+      sampleCount,
+      (index) => byteData.getInt16(index * 2, Endian.little) / 32768.0,
+      growable: false,
+    );
+  }
+
+  Future<void> stop() async {
+    if (!_isRunning) return;
+
+    await _recordSubscription?.cancel();
+    _recordSubscription = null;
+    _recentFrequencies.clear();
+
+    if (await _recorder.isRecording()) {
+      await _recorder.stop();
+    }
+
+    _isRunning = false;
   }
 
   Future<void> dispose() async {
-    if (_disposed) return;
-    _disposed = true;
-    await _serialized(_stop);
-    await _frequencies.close();
+    await stop();
+    await _frequencyController.close();
     await _recorder.dispose();
-  }
-
-  Future<T> _serialized<T>(Future<T> Function() operation) {
-    final result = _pending.then((_) => operation());
-    _pending = result.then<void>((_) {}, onError: (Object _) {});
-    return result;
   }
 }

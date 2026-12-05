@@ -268,6 +268,7 @@ class TextContent extends StatelessWidget {
     this.assessmentKind,
     this.previewAssessmentKind,
     this.titleOverride,
+    this.titleSuffix,
   });
 
   final CalendarEntry entry;
@@ -277,6 +278,9 @@ class TextContent extends StatelessWidget {
   final double? titleFontSize;
   final FontWeight? titleFontWeight;
   final bool compact;
+
+  /// Optionales Element direkt hinter dem Titel (bricht mit dem Text um).
+  final Widget? titleSuffix;
 
   /// Nur im Kompaktmodus: 1 oder 2 Titelzeilen je nach verfügbarer Höhe.
   final int? compactTitleMaxLines;
@@ -343,18 +347,43 @@ class TextContent extends StatelessWidget {
             ),
           ),
         ],
-        Text(
-          title,
-          maxLines: compact ? (compactTitleMaxLines ?? 2).clamp(1, 2) : null,
-          overflow: compact ? TextOverflow.ellipsis : null,
-          textHeightBehavior: _cardTextHeightTight,
-          style: theme.textTheme.bodyLarge?.copyWith(
-            color: primaryTextColor,
-            height: compact ? 0.95 : 1,
-            fontWeight: titleFontWeight ?? FontWeight.w400,
-            fontSize: effectiveTitleFontSize,
+        if (titleSuffix == null)
+          Text(
+            title,
+            maxLines: compact ? (compactTitleMaxLines ?? 2).clamp(1, 2) : null,
+            overflow: compact ? TextOverflow.ellipsis : null,
+            textHeightBehavior: _cardTextHeightTight,
+            style: theme.textTheme.bodyLarge?.copyWith(
+              color: primaryTextColor,
+              height: compact ? 0.95 : 1,
+              fontWeight: titleFontWeight ?? FontWeight.w400,
+              fontSize: effectiveTitleFontSize,
+            ),
+          )
+        else
+          Text.rich(
+            TextSpan(
+              text: title,
+              children: [
+                WidgetSpan(
+                  alignment: PlaceholderAlignment.middle,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 6),
+                    child: titleSuffix,
+                  ),
+                ),
+              ],
+            ),
+            maxLines: compact ? (compactTitleMaxLines ?? 2).clamp(1, 2) : null,
+            overflow: compact ? TextOverflow.ellipsis : null,
+            textHeightBehavior: _cardTextHeightTight,
+            style: theme.textTheme.bodyLarge?.copyWith(
+              color: primaryTextColor,
+              height: compact ? 0.95 : 1,
+              fontWeight: titleFontWeight ?? FontWeight.w400,
+              fontSize: effectiveTitleFontSize,
+            ),
           ),
-        ),
         if (showIndicatorsRow) ...[
           const SizedBox(height: AppSpacing.xs),
           LessonCardIndicatorsBox(
