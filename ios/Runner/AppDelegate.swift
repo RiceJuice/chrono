@@ -8,7 +8,6 @@ import SwiftUI
   private var homeworkCreateChannel: HomeworkCreateChannel?
   private var musicLessonEditorChannel: AnyObject?
   private var dismissHomeworkUndo: (() -> Void)?
-  private lazy var colorPicker = ChronoColorPicker()
 
   override func application(
     _ application: UIApplication,
@@ -43,13 +42,13 @@ import SwiftUI
     if let colorRegistrar = engineBridge.pluginRegistry.registrar(forPlugin: "ChronoColorPicker") {
       FlutterMethodChannel(name: "chrono/color_picker", binaryMessenger: colorRegistrar.messenger())
         .setMethodCallHandler { [weak self] call, result in
-          guard call.method == "pick" else { result(FlutterMethodNotImplemented); return }
-          guard let self, let options = call.arguments as? [String: Any],
-                let root = self.keyWindow?.rootViewController else {
+          guard call.method == "pickAndConfirm" else { result(FlutterMethodNotImplemented); return }
+          guard let options = call.arguments as? [String: Any],
+                let root = self?.keyWindow?.rootViewController else {
             result(FlutterError(code: "unavailable", message: nil, details: nil))
             return
           }
-          self.colorPicker.present(from: root, options: options, result: result)
+          ChronoColorPicker.present(from: root, options: options, result: result)
         }
     }
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "HomeworkDatePicker") else { return }
@@ -147,47 +146,87 @@ import SwiftUI
   }
 }
 
-private final class ChronoColorPicker: NSObject, UIColorPickerViewControllerDelegate,
+private final class ChronoColorPicker: UIViewController, UIColorPickerViewControllerDelegate,
   UIAdaptivePresentationControllerDelegate {
-  private weak var picker: UIColorPickerViewController?
+  private let picker = UIColorPickerViewController()
+  private let tintColor: UIColor
   private var result: FlutterResult?
 
-  func present(from root: UIViewController, options: [String: Any], result: @escaping FlutterResult) {
+  static func present(from root: UIViewController, options: [String: Any], result: @escaping FlutterResult) {
     var presenter = root
     while let presented = presenter.presentedViewController { presenter = presented }
-    guard self.result == nil, presenter.viewIfLoaded?.window != nil, !presenter.isBeingDismissed,
+    guard !(presenter is ChronoColorPicker), presenter.viewIfLoaded?.window != nil, !presenter.isBeingDismissed,
           let selected = options["color"] as? Int, let tint = options["tint"] as? Int else {
       result(FlutterError(code: "unavailable", message: nil, details: nil))
       return
     }
 
-    let picker = UIColorPickerViewController()
-    picker.modalPresentationStyle = .formSheet
-    picker.overrideUserInterfaceStyle = (options["isDark"] as? Bool == true) ? .dark : .light
-    picker.view.tintColor = Self.color(from: tint)
+    let sheet = ChronoColorPicker(
+      selected: selected, tint: tint, isDark: options["isDark"] as? Bool == true, result: result
+    )
+    presenter.present(sheet, animated: true)
+    sheet.presentationController?.delegate = sheet
+  }
+
+  private init(selected: Int, tint: Int, isDark: Bool, result: @escaping FlutterResult) {
+    self.tintColor = Self.color(from: tint)
+    self.result = result
+    super.init(nibName: nil, bundle: nil)
+    modalPresentationStyle = .formSheet
+    preferredContentSize = CGSize(width: 440, height: 620)
+    overrideUserInterfaceStyle = isDark ? .dark : .light
     picker.supportsAlpha = false
     picker.selectedColor = Self.color(from: selected)
     picker.delegate = self
-    self.picker = picker
-    self.result = result
-    presenter.present(picker, animated: true)
-    picker.presentationController?.delegate = self
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
+
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    view.backgroundColor = .systemBackground
+    view.tintColor = tintColor
+
+    let toolbar = UIToolbar()
+    toolbar.items = [
+      UIBarButtonItem(title: "Abbrechen", style: .plain, target: self, action: #selector(cancel)),
+      UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil),
+      UIBarButtonItem(title: "Hinzufügen", style: .done, target: self, action: #selector(confirm)),
+    ]
+    toolbar.translatesAutoresizingMaskIntoConstraints = false
+
+    addChild(picker)
+    let pickerView = picker.view!
+    pickerView.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(pickerView)
+    view.addSubview(toolbar)
+    NSLayoutConstraint.activate([
+      pickerView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+      pickerView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+      pickerView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      pickerView.bottomAnchor.constraint(equalTo: toolbar.topAnchor),
+      toolbar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+      toolbar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      toolbar.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
+      toolbar.heightAnchor.constraint(equalToConstant: 44),
+    ])
+    picker.didMove(toParent: self)
   }
 
   func colorPickerViewControllerDidFinish(_ viewController: UIColorPickerViewController) {
-    finish(viewController)
+    cancel()
   }
 
   func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
-    guard let picker = presentationController.presentedViewController as? UIColorPickerViewController else { return }
-    finish(picker)
+    finish(nil, dismissSheet: false)
   }
 
-  private func finish(_ picker: UIColorPickerViewController) {
-    guard self.picker === picker, let result else { return }
-    self.picker = nil
-    self.result = nil
+  @objc private func cancel() {
+    finish(nil)
+  }
 
+  @objc private func confirm() {
+    view.endEditing(true)
     let color = picker.selectedColor
     let srgb = CGColorSpace(name: CGColorSpace.sRGB)
     let converted = srgb.flatMap { color.cgColor.converted(to: $0, intent: .defaultIntent, options: nil) }
@@ -196,11 +235,21 @@ private final class ChronoColorPicker: NSObject, UIColorPickerViewControllerDele
     var green: CGFloat = 0
     var blue: CGFloat = 0
     guard displayColor.getRed(&red, green: &green, blue: &blue, alpha: nil) else {
-      result(FlutterError(code: "invalid_color", message: nil, details: nil))
+      finish(FlutterError(code: "invalid_color", message: nil, details: nil))
       return
     }
     let value = 0xFF000000 | (Self.byte(red) << 16) | (Self.byte(green) << 8) | Self.byte(blue)
-    result(value)
+    finish(value)
+  }
+
+  private func finish(_ value: Any?, dismissSheet: Bool = true) {
+    guard let result else { return }
+    self.result = nil
+    if dismissSheet, presentingViewController != nil, !isBeingDismissed {
+      dismiss(animated: true) { result(value) }
+    } else {
+      result(value)
+    }
   }
 
   private static func byte(_ component: CGFloat) -> Int {

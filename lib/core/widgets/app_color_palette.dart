@@ -38,7 +38,9 @@ class AppColorPalette extends ConsumerStatefulWidget {
 }
 
 class _AppColorPaletteState extends ConsumerState<AppColorPalette> {
+  static const _nativePicker = MethodChannel('chrono/color_picker');
   int? _armedColor;
+  bool _picking = false;
   bool _removing = false;
 
   @override
@@ -50,16 +52,16 @@ class _AppColorPaletteState extends ConsumerState<AppColorPalette> {
   }
 
   Future<void> _addColor() async {
-    if (_armedColor != null) setState(() => _armedColor = null);
+    if (_picking) return;
     final onChanged = widget.onColorChanged;
-    final color = await AppModalSheet.show<Color>(
-      context: context,
-      builder: (_) => _CustomColorSheet(widget.initialColor),
-    );
-    if (!mounted || color == null) return;
-
-    onChanged?.call(color);
+    setState(() {
+      _armedColor = null;
+      _picking = true;
+    });
     try {
+      final color = await _pickColor();
+      if (!mounted || color == null) return;
+      onChanged?.call(color);
       await ref.read(customColorsProvider.notifier).add(color);
     } catch (_) {
       if (mounted) {
@@ -69,7 +71,37 @@ class _AppColorPaletteState extends ConsumerState<AppColorPalette> {
           kind: AppToastKind.error,
         );
       }
+    } finally {
+      if (mounted) setState(() => _picking = false);
     }
+  }
+
+  Future<Color?> _pickColor() async {
+    final initialColor = widget.initialColor;
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+      final theme = Theme.of(context);
+      final isDark = theme.brightness == Brightness.dark;
+      final tint = isDark
+          ? theme.colorScheme.primary
+          : theme.colorScheme.secondary;
+      try {
+        final argb = await _nativePicker.invokeMethod<int>('pickAndConfirm', {
+          'color': initialColor.toARGB32(),
+          'tint': tint.toARGB32(),
+          'isDark': isDark,
+        });
+        return argb == null ? null : Color(argb);
+      } on MissingPluginException {
+        // An older iOS build can still use the Flutter picker.
+      } on PlatformException {
+        // Use the Flutter picker if UIKit could not present its picker.
+      }
+    }
+    if (!mounted) return null;
+    return AppModalSheet.show<Color>(
+      context: context,
+      builder: (_) => _CustomColorSheet(initialColor),
+    );
   }
 
   Future<void> _confirmRemoval(int color) async {
@@ -156,7 +188,7 @@ class _AppColorPaletteState extends ConsumerState<AppColorPalette> {
   Widget build(BuildContext context) {
     final colors = ref.watch(customColorsProvider).value ?? const <int>[];
     final scheme = Theme.of(context).colorScheme;
-    final onChanged = _removing ? null : widget.onColorChanged;
+    final onChanged = _picking || _removing ? null : widget.onColorChanged;
     final selected = widget.selectedCustomColor?.toARGB32();
     final customTiles = [
       for (final color in colors)
@@ -318,43 +350,7 @@ class _CustomColorSheet extends StatefulWidget {
 }
 
 class _CustomColorSheetState extends State<_CustomColorSheet> {
-  static const _nativePicker = MethodChannel('chrono/color_picker');
   late HSVColor _color = HSVColor.fromColor(widget.initialColor.withAlpha(255));
-  bool _useNativePicker =
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
-  bool _openingPicker = false;
-
-  @override
-  void initState() {
-    super.initState();
-    if (_useNativePicker) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _pickNativeColor();
-      });
-    }
-  }
-
-  Future<void> _pickNativeColor() async {
-    if (_openingPicker) return;
-    setState(() => _openingPicker = true);
-    final theme = Theme.of(context);
-    try {
-      final argb = await _nativePicker.invokeMethod<int>('pick', {
-        'color': _color.toColor().toARGB32(),
-        'tint': theme.colorScheme.primary.toARGB32(),
-        'isDark': theme.brightness == Brightness.dark,
-      });
-      if (mounted && argb != null) {
-        _updateColor(HSVColor.fromColor(Color(argb)));
-      }
-    } on PlatformException {
-      _useNativePicker = false;
-    } on MissingPluginException {
-      _useNativePicker = false;
-    } finally {
-      if (mounted) setState(() => _openingPicker = false);
-    }
-  }
 
   void _updateColor(HSVColor color) => setState(() => _color = color);
 
@@ -387,59 +383,51 @@ class _CustomColorSheetState extends State<_CustomColorSheet> {
                     style: theme.textTheme.titleLarge,
                   ),
                   const SizedBox(height: 16),
-                  if (_useNativePicker)
-                    OutlinedButton.icon(
-                      onPressed: _openingPicker ? null : _pickNativeColor,
-                      icon: _ColorPreview(color),
-                      label: const Text('Farbe auswählen'),
-                    )
-                  else ...[
-                    // The wheel's selection handle extends beyond its edge.
-                    Padding(
-                      padding: const EdgeInsets.all(10),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 200),
-                        child: AspectRatio(
-                          aspectRatio: 1,
-                          child: Semantics(
-                            label: 'Farbkreis für Farbton und Sättigung',
-                            child: ColorPickerArea(
-                              _color.withValue(1),
-                              (color) =>
-                                  _updateColor(color.withValue(_color.value)),
-                              PaletteType.hueWheel,
-                            ),
+                  // The wheel's selection handle extends beyond its edge.
+                  Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 200),
+                      child: AspectRatio(
+                        aspectRatio: 1,
+                        child: Semantics(
+                          label: 'Farbkreis für Farbton und Sättigung',
+                          child: ColorPickerArea(
+                            _color.withValue(1),
+                            (color) =>
+                                _updateColor(color.withValue(_color.value)),
+                            PaletteType.hueWheel,
                           ),
                         ),
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        _ColorPreview(color),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Helligkeit',
-                                style: theme.textTheme.labelLarge,
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      _ColorPreview(color),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Helligkeit',
+                              style: theme.textTheme.labelLarge,
+                            ),
+                            Semantics(
+                              label: 'Helligkeit',
+                              child: Slider(
+                                value: _color.value,
+                                onChanged: (value) =>
+                                    _updateColor(_color.withValue(value)),
                               ),
-                              Semantics(
-                                label: 'Helligkeit',
-                                child: Slider(
-                                  value: _color.value,
-                                  onChanged: (value) =>
-                                      _updateColor(_color.withValue(value)),
-                                ),
-                              ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
-                  ],
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 12),
                   OverflowBar(
                     alignment: MainAxisAlignment.end,
@@ -452,9 +440,7 @@ class _CustomColorSheetState extends State<_CustomColorSheet> {
                       ),
                       AppApplyButton(
                         label: 'Hinzufügen',
-                        onPressed: _openingPicker
-                            ? null
-                            : () => Navigator.pop(context, color),
+                        onPressed: () => Navigator.pop(context, color),
                       ),
                     ],
                   ),

@@ -1,4 +1,5 @@
-import 'package:chronoapp/core/widgets/app_apply_button.dart';
+import 'dart:async';
+
 import 'package:chronoapp/core/widgets/app_modal_sheet.dart';
 import 'package:chronoapp/features/settings/data/models/profile_avatar.dart';
 import 'package:chronoapp/features/settings/data/models/profile_snapshot.dart';
@@ -92,15 +93,16 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   testWidgets(
-    'iOS opens the system color picker and adds its returned color',
+    'iOS opens its picker directly and only adds a confirmed color',
     (tester) async {
       const channel = MethodChannel('chrono/color_picker');
       final calls = <MethodCall>[];
+      var reply = Completer<int?>();
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
         call,
       ) async {
         calls.add(call);
-        return 0xff123456;
+        return reply.future;
       });
       addTearDown(
         () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -118,19 +120,24 @@ void main() {
       await tester.ensureVisible(addColor);
       await tester.tap(addColor);
       await tester.pumpAndSettle();
-      expect(calls.single.method, 'pick');
+      expect(calls.single.method, 'pickAndConfirm');
       expect(calls.single.arguments['isDark'], isTrue);
-      expect(find.text('Farbe auswählen'), findsOneWidget);
+      expect(find.text('Eigene Farbe hinzufügen'), findsNothing);
+      expect(find.byTooltip('Hinzufügen'), findsNothing);
+      expect(find.byTooltip('Eigene Farbe #123456'), findsNothing);
 
-      final addButton = tester.widget<AppApplyButton>(
-        find.byWidgetPredicate(
-          (widget) => widget is AppApplyButton && widget.label == 'Hinzufügen',
-        ),
-      );
-      // Widget tests cannot deliver touches to the native Liquid Glass view.
-      expect(addButton.onPressed, isNotNull);
-      addButton.onPressed!();
+      reply.complete(null);
       await tester.pumpAndSettle();
+      expect(find.byTooltip('Eigene Farbe #123456'), findsNothing);
+
+      reply = Completer<int?>();
+      await tester.tap(addColor);
+      await tester.pumpAndSettle();
+      expect(calls, hasLength(2));
+
+      reply.complete(0xff123456);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Hinzufügen'), findsNothing);
       expect(find.byTooltip('Eigene Farbe #123456'), findsOneWidget);
       final preview = tester.widget<ProfileAvatarView>(
         find.byType(ProfileAvatarView).first,
