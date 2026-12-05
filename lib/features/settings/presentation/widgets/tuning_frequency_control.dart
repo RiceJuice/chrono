@@ -20,8 +20,7 @@ class TuningFrequencyControl extends StatefulWidget {
 class _TuningFrequencyControlState extends State<TuningFrequencyControl> {
   static const _min = 60.0;
   static const _max = 2100.0;
-  static const _stepsPerHertz = 10;
-  static const _pixelsPerStep = 2.0;
+  static const _pixelsPerStep = 8.0;
   static final _format = NumberFormat('0.##', 'de');
 
   double? _dragFrequency;
@@ -30,11 +29,12 @@ class _TuningFrequencyControlState extends State<TuningFrequencyControl> {
 
   String _display(double frequency) => '${_format.format(frequency)} Hz';
 
-  double _stepped(double frequency, int steps) =>
-      (((frequency * _stepsPerHertz).round() + steps) / _stepsPerHertz).clamp(
-        _min,
-        _max,
-      );
+  double _stepped(double frequency, int steps) {
+    final start = steps > 0
+        ? frequency.floorToDouble()
+        : frequency.ceilToDouble();
+    return (start + steps).clamp(_min, _max);
+  }
 
   void _adjust(int steps) {
     final next = _stepped(widget.frequency, steps);

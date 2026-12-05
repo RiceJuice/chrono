@@ -109,7 +109,7 @@ bool _isSelected(WidgetTester tester, String label) =>
 
 void main() {
   testWidgets(
-    'Wischen auf der Hertz-Anzeige ändert den Klang in Zehntelschritten',
+    'Wischen auf der Hertz-Anzeige ändert den Klang in ganzen Hertz',
     (tester) async {
       final page = await _pumpPage(tester);
       final control = find.byType(TuningFrequencyControl);
@@ -135,14 +135,14 @@ void main() {
       expect(glassOpacity(), 1);
       final start = frequency();
 
-      await gesture.moveBy(const Offset(2, 0));
+      await gesture.moveBy(const Offset(8, 0));
       await tester.pump();
-      expect(frequency(), closeTo(start + 0.1, 1e-9));
+      expect(frequency(), start + 1);
       final afterRight = frequency();
-      await gesture.moveBy(const Offset(-4, 0));
+      await gesture.moveBy(const Offset(-16, 0));
       await tester.pump();
       final customFrequency = frequency();
-      expect(customFrequency, closeTo(afterRight - 0.2, 1e-9));
+      expect(customFrequency, afterRight - 2);
       expect(find.textContaining(' Hz'), findsOneWidget);
       await gesture.up();
       await tester.pumpAndSettle();
@@ -156,6 +156,15 @@ void main() {
       await tester.tap(find.text('C'));
       await tester.pumpAndSettle();
       expect(frequency(), closeTo(261.63, 0.01));
+
+      final presetGesture = await tester.startGesture(
+        tester.getCenter(control),
+      );
+      await presetGesture.moveBy(const Offset(28, 0));
+      await presetGesture.moveBy(const Offset(8, 0));
+      await presetGesture.up();
+      await tester.pumpAndSettle();
+      expect(frequency(), 262);
     },
   );
 
@@ -254,7 +263,7 @@ void main() {
     expect(page.player.plays, hasLength(1));
     final play = page.player.plays.single;
     expect(play.frequency, closeTo(440, 1e-9));
-    expect(play.volume, inExclusiveRange(0.4, 1));
+    expect(play.volume, inExclusiveRange(0.3, 0.5));
     expect(find.text('Klingt aus'), findsOneWidget);
   });
 
@@ -486,10 +495,9 @@ void main() {
     for (var i = 1; i < volumes.length; i++) {
       expect(volumes[i], greaterThan(volumes[i - 1]), reason: '$volumes');
     }
-    // Auch der leichteste erkannte Klopfer klingt noch deutlich hörbar.
-    expect(volumes.first, inExclusiveRange(0.2, 0.4));
+    expect(volumes.first, inExclusiveRange(0.1, 0.2));
     expect(volumes.last, 1);
-    expect(volumes.last / volumes.first, greaterThan(3));
+    expect(volumes.last / volumes.first, greaterThan(8));
   });
 
   testWidgets('zwei Klopfer hintereinander schlagen die Gabel zweimal an', (

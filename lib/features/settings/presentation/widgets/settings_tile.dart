@@ -11,7 +11,7 @@ class SettingsTile extends StatelessWidget {
   const SettingsTile({
     super.key,
     required this.title,
-    required this.icon,
+    this.icon,
     this.subtitle,
     this.enabled = true,
     this.isDestructive = false,
@@ -20,7 +20,7 @@ class SettingsTile extends StatelessWidget {
   });
 
   final String title;
-  final IconData icon;
+  final IconData? icon;
   final String? subtitle;
   final bool enabled;
   final bool isDestructive;
@@ -53,8 +53,10 @@ class SettingsTile extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(
             children: [
-              PhosphorIcon(icon, size: 22, color: secondaryColor),
-              const SizedBox(width: 16),
+              if (icon case final leadingIcon?) ...[
+                PhosphorIcon(leadingIcon, size: 22, color: secondaryColor),
+                const SizedBox(width: 16),
+              ],
               Expanded(
                 child: Text(
                   title,

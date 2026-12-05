@@ -19,16 +19,13 @@ const _visualReferenceHz = 11.0;
 
 /// Lautstärke (0 bis 1) für einen Anschlag der Stärke [intensity] (0 bis 1).
 ///
-/// Ein kaum erkannter Stoß klingt leise, aber hörbar, ein kräftiger Anschlag
-/// erreicht die volle Lautstärke. Mittlere Anschläge bleiben leiser,
-/// damit sie sich hörbar von kräftigen Anschlägen unterscheiden.
-double tuningForkStrikeLevel(double intensity) =>
-    _quietestStrikeLevel +
-    (1 - _quietestStrikeLevel) *
-        math.pow(intensity.clamp(0.0, 1.0), _strikeLevelCurve);
-
-const _quietestStrikeLevel = 0.22;
-const _strikeLevelCurve = 1.2;
+/// Die quadratische Kurve hält leichte und mittlere Anschläge leiser.
+/// Die volle Intensität ergibt weiterhin den maximalen Pegel.
+double tuningForkStrikeLevel(double intensity) {
+  const quietestLevel = 0.12;
+  final strength = intensity.clamp(0.0, 1.0);
+  return quietestLevel + (1 - quietestLevel) * strength * strength;
+}
 
 /// Ein Anschlag der Stimmgabel mit seiner Stärke, für Schlag und Schallwellen
 /// der Animation.

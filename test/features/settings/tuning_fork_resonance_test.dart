@@ -43,7 +43,7 @@ void main() {
 
   group('tuningForkStrikeLevel', () {
     test('leichte Anschläge bleiben hörbar, kräftige klingen voll', () {
-      expect(tuningForkStrikeLevel(0), closeTo(0.22, 1e-9));
+      expect(tuningForkStrikeLevel(0), closeTo(0.12, 1e-9));
       expect(tuningForkStrikeLevel(1), 1);
     });
 
@@ -57,16 +57,16 @@ void main() {
     });
 
     test('der Unterschied zwischen leicht und fest ist deutlich zu hören', () {
-      // Mehr als 12 dB Unterschied in der Amplitude.
+      // Mehr als 18 dB Unterschied in der Amplitude.
       expect(
         tuningForkStrikeLevel(1) / tuningForkStrikeLevel(0),
-        greaterThan(4),
+        greaterThan(8),
       );
-      expect(tuningForkStrikeLevel(0.5), inExclusiveRange(0.55, 0.8));
+      expect(tuningForkStrikeLevel(0.5), inExclusiveRange(0.3, 0.4));
     });
 
     test('begrenzt Werte außerhalb von 0 bis 1', () {
-      expect(tuningForkStrikeLevel(-1), closeTo(0.22, 1e-9));
+      expect(tuningForkStrikeLevel(-1), closeTo(0.12, 1e-9));
       expect(tuningForkStrikeLevel(3), 1);
     });
   });
