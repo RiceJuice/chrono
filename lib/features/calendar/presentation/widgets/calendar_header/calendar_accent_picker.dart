@@ -1,4 +1,4 @@
-import 'package:chronoapp/core/widgets/app_custom_color_swatch.dart';
+import 'package:chronoapp/core/widgets/app_color_palette.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/accent_picker_colors.dart';
 import 'package:flutter/material.dart';
 
@@ -22,42 +22,19 @@ class CalendarAccentPicker extends StatelessWidget {
     final hasPreset = kCalendarAccentPickerColors.any(
       (color) => color.toARGB32() == selectedArgb,
     );
-    final lastPreset = kCalendarAccentPickerColors.last;
-
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
-      child: SizedBox(
-        width: double.infinity,
-        child: Wrap(
-          alignment: WrapAlignment.center,
-          spacing: _swatchSpacing,
-          runSpacing: _swatchSpacing,
-          children: [
-            for (final color in kCalendarAccentPickerColors.take(
-              kCalendarAccentPickerColors.length - 1,
-            ))
-              _presetSwatch(color, color.toARGB32() == selectedArgb),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: _swatchSpacing,
-              children: [
-                _presetSwatch(
-                  lastPreset,
-                  lastPreset.toARGB32() == selectedArgb,
-                ),
-                AppCustomColorSwatch(
-                  initialColor: currentColor,
-                  selected: !hasPreset,
-                  dimension: _swatchSize,
-                  shape: const RoundedRectangleBorder(
-                    borderRadius: _swatchRadius,
-                  ),
-                  onColorChanged: onColorChanged,
-                ),
-              ],
-            ),
-          ],
-        ),
+      child: AppColorPalette(
+        presets: [
+          for (final color in kCalendarAccentPickerColors)
+            _presetSwatch(color, color.toARGB32() == selectedArgb),
+        ],
+        initialColor: currentColor,
+        selectedCustomColor: hasPreset ? null : currentColor,
+        dimension: _swatchSize,
+        spacing: _swatchSpacing,
+        shape: const RoundedRectangleBorder(borderRadius: _swatchRadius),
+        onColorChanged: onColorChanged,
       ),
     );
   }

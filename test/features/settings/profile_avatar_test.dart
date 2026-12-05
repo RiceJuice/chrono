@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 const profile = ProfileSnapshot(
@@ -88,6 +89,28 @@ Future<void> openEditor(
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('a saved palette color can be selected for the profile', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'custom_palette_colors': ['ff123456', 'ffabcdef'],
+    });
+    final repository = RecordingAvatarRepository();
+    await openEditor(tester, repository);
+
+    final color = find.byTooltip('Eigene Farbe #ABCDEF');
+    await tester.ensureVisible(color);
+    await tester.tap(color);
+    await tester.pumpAndSettle();
+    final preview = tester.widget<ProfileAvatarView>(
+      find.byType(ProfileAvatarView).first,
+    );
+    expect(preview.color, 0xffabcdef);
+    expect(repository.calls, 0);
+  });
+
   testWidgets('initials editor fits a small screen with enlarged text', (
     tester,
   ) async {
