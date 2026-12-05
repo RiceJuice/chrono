@@ -19,7 +19,8 @@ class AppColorSchemes {
   static const lightSurfaceContainerHighest = Color.fromARGB(255, 228, 228, 228);
 
   static const eventCardDark = Color(0xFF111827);
-  static const destructiveFill = Color(0xFFB00020);
+  // Dark, muted shade of the error red used for filled actions.
+  static const destructiveFill = Color(0xFF792C3A);
   static const toastSuccess = Color(0xFF2E7D32);
   static const toastInfo = Color(0xFF1565C0);
 
@@ -49,7 +50,7 @@ class AppColorSchemes {
       tertiary: lightAccent,
       surface: Colors.white,
       onSurface: Colors.black,
-      error: destructiveFill,
+      error: Color(0xFFB00020),
       onError: Colors.white,
     ).copyWith(
       surfaceContainer: lightSurfaceContainer,
