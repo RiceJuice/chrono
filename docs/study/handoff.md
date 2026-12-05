@@ -1,5 +1,10 @@
 # Übergabe: Studienversion „Chrono neu“ – offener Rest des Auftrags
 
+**Nachtrag 05.12.2026 (zweite Sitzung):** Teil 3 (R12), `docs/study/README.md`
+und `docs/study/abschlussbericht.md` sind erledigt. Aktueller Stand, offene
+Punkte und Risiken stehen im Abschlussbericht. Der Rest dieser Datei ist der
+Stand vor der zweiten Sitzung.
+
 Stand: 05.12.2026. Überarbeitete Fassung des Auftrags vom 05.12.2026
 (Alexander Ottmann). Erledigte Teile sind nur noch kurz zusammengefasst;
 **offen ist Teil 3 (R12) und der Abschlussbericht**. Wer weitermacht, liest
