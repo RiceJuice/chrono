@@ -91,13 +91,15 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  test('meal images are always shown on the study branch', () {
+  test('meal images follow admin role and disappear on role change', () {
     final container = ProviderContainer(
       overrides: [isAdminProvider.overrideWithValue(false)],
     );
     addTearDown(container.dispose);
-    expect(container.read(showMealImagesProvider), isTrue);
+    expect(container.read(showMealImagesProvider), isFalse);
     container.updateOverrides([isAdminProvider.overrideWithValue(true)]);
     expect(container.read(showMealImagesProvider), isTrue);
+    container.updateOverrides([isAdminProvider.overrideWithValue(false)]);
+    expect(container.read(showMealImagesProvider), isFalse);
   });
 }

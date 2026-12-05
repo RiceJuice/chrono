@@ -10,7 +10,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:chronoapp/core/time/app_clock.dart';
 
 class HomeworkDueSection extends ConsumerWidget {
   const HomeworkDueSection({
@@ -78,7 +77,7 @@ class HomeworkDueSection extends ConsumerWidget {
                     : '${selectedDay!.day}.${selectedDay!.month}.${selectedDay!.year}',
                 onTap: () async {
                   FocusManager.instance.primaryFocus?.unfocus();
-                  final today = DateUtils.dateOnly(AppClock.now());
+                  final today = DateUtils.dateOnly(DateTime.now());
                   final initial =
                       selectedDay != null && !selectedDay!.isBefore(today)
                       ? selectedDay!
@@ -105,7 +104,6 @@ class HomeworkDueSection extends ConsumerWidget {
                         initialDate: initial,
                         firstDate: today,
                         lastDate: last,
-                        currentDate: today,
                       );
                       if (context.mounted && result != null) {
                         onDayChanged(result);

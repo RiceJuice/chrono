@@ -184,8 +184,6 @@ class _CustomTableCalendarState extends ConsumerState<CustomTableCalendar> {
       startingDayOfWeek: StartingDayOfWeek.monday,
       firstDay: kCalendarTableFirstDay,
       lastDay: kCalendarTableLastDay,
-      // Studienversion R00b: Heute-Markierung nach der zentralen Uhr.
-      currentDay: AppDateTime.todayLocal(),
       calendarFormat: widget.calendarFormat,
       focusedDay: focusedDay,
       pageJumpingEnabled: true,

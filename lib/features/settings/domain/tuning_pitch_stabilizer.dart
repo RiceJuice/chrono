@@ -1,4 +1,5 @@
 import 'package:chronoapp/features/settings/domain/tuning_pitch_label.dart';
+import 'package:chronoapp/features/settings/domain/tuning_pitch_reading.dart';
 
 /// Hält die angezeigte Note stabil, auch wenn Vibrato die Frequenz schwankt.
 class TuningPitchStabilizer {
@@ -20,20 +21,28 @@ class TuningPitchStabilizer {
   }
 
   TuningPitchLabel? labelForFrequency(double? frequencyHz) {
+    final reading = readingForFrequency(frequencyHz);
+    if (reading == null) return null;
+
+    return tuningPitchLabelForFrequency(
+      reading.frequency,
+      lockedMidiNote: reading.midiNote,
+      symbolThresholdCents: symbolThresholdCents,
+      displayTemperedFrequency: true,
+    );
+  }
+
+  /// Gemessene Tonhöhe mit stabil gehaltenem Ton; `null` setzt zurück.
+  TuningPitchReading? readingForFrequency(double? frequencyHz) {
     if (frequencyHz == null) {
       reset();
       return null;
     }
 
     final midiFloat = tuningMidiFloatForFrequency(frequencyHz);
-    _lockedMidi = _resolveLockedMidi(midiFloat, _lockedMidi);
-
-    return tuningPitchLabelForFrequency(
-      frequencyHz,
-      lockedMidiNote: _lockedMidi,
-      symbolThresholdCents: symbolThresholdCents,
-      displayTemperedFrequency: true,
-    );
+    final midiNote = _resolveLockedMidi(midiFloat, _lockedMidi);
+    _lockedMidi = midiNote;
+    return TuningPitchReading(frequency: frequencyHz, midiNote: midiNote);
   }
 
   int _resolveLockedMidi(double midiFloat, int? current) {

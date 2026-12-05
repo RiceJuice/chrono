@@ -31,7 +31,6 @@ class AppColorSchemes {
       onSurface: Colors.white,
       error: Color(0xFFCF6679),
       onError: Colors.black,
-      background: darkBackground, // ignore: deprecated_member_use
     ).copyWith(
       surfaceContainer: darkSurfaceContainer,
       surfaceContainerLow: darkSurfaceContainerLow,

@@ -1,4 +1,3 @@
-import 'package:chronoapp/core/time/app_clock.dart';
 import 'package:chronoapp/core/time/app_date_time.dart';
 import 'package:chronoapp/features/calendar/domain/filter/calendar_display_filters.dart';
 import 'package:chronoapp/features/calendar/domain/filter/calendar_filters_state.dart';
@@ -21,6 +20,26 @@ abstract final class TimetableLiveActivityResolver {
   static bool _hideUnknownWhenFilterActive(CalendarFiltersState filters) =>
       filters.hasInitializedDefaults && filters.hasActiveFilters;
 
+  /// Eigene Unterrichtsstunden eines Tages, nach Beginn sortiert.
+  static List<CalendarEntry> _ownLessons({
+    required DateTime day,
+    required List<CalendarEntry> entries,
+    required CalendarFiltersState filters,
+  }) {
+    return applyCalendarDisplayFilters(
+        entries: entries,
+        filters: filters,
+        hideUnknownWhenFilterActive: _hideUnknownWhenFilterActive(filters),
+        forEventList: true,
+      ).where((entry) {
+        return entry.type == CalendarEntryType.lesson &&
+            entry.endTime.isAfter(entry.startTime) &&
+            AppDateTime.isSameLocalDay(entry.startTime, day) &&
+            lessonMatchesOwnSchoolProfile(entry: entry, filters: filters);
+      }).toList()
+      ..sort((a, b) => a.startTime.compareTo(b.startTime));
+  }
+
   static TimetableLiveActivitySnapshot? resolve({
     required DateTime day,
     required List<CalendarEntry> entries,
@@ -29,40 +48,20 @@ abstract final class TimetableLiveActivityResolver {
     String? Function(CalendarEntry entry)? imageUrlForEntry,
     DateTime? now,
   }) {
-    final clock = now ?? AppClock.now();
+    final clock = now ?? DateTime.now();
     final localDay = AppDateTime.localDay(day);
     if (!AppDateTime.isTodayLocal(localDay, now: clock)) {
       if (clock.isBefore(localDay)) return null;
     }
 
-    final filtered =
-        applyCalendarDisplayFilters(
-            entries: entries,
-            filters: filters,
-            hideUnknownWhenFilterActive: _hideUnknownWhenFilterActive(filters),
-            forEventList: true,
-          ).where((entry) {
-            if (entry.type != CalendarEntryType.lesson) return false;
-            if (!entry.endTime.isAfter(entry.startTime)) return false;
-            return AppDateTime.isSameLocalDay(entry.startTime, localDay);
-          }).toList()
-          ..sort((a, b) => a.startTime.compareTo(b.startTime));
-
-    final ownProfileEntries = filtered
-        .where(
-          (entry) =>
-              lessonMatchesOwnSchoolProfile(entry: entry, filters: filters),
-        )
-        .toList(growable: false);
-
+    final ownProfileEntries = _ownLessons(
+      day: localDay,
+      entries: entries,
+      filters: filters,
+    );
     if (ownProfileEntries.isEmpty) return null;
 
-    final lessons = ownProfileEntries
-        .where((e) => e.type == CalendarEntryType.lesson)
-        .toList(growable: false);
-    if (lessons.isEmpty) return null;
-
-    final firstLesson = lessons.first;
+    final firstLesson = ownProfileEntries.first;
     final firstLessonStart = AppDateTime.toLocal(firstLesson.startTime);
     final activityStart = firstLessonStart.subtract(
       const Duration(minutes: kTimetableLiveActivityPreStartMinutes),
@@ -127,49 +126,14 @@ abstract final class TimetableLiveActivityResolver {
     );
   }
 
-  static bool isDayFinished({
-    required DateTime day,
-    required List<CalendarEntry> entries,
-    required CalendarFiltersState filters,
-    DateTime? now,
-  }) {
-    final snapshot = resolve(
-      day: day,
-      entries: entries,
-      filters: filters,
-      resolveAccent: (_) => const Color(0xFF124E30),
-      now: now,
-    );
-    return snapshot == null;
-  }
-
   static DateTime? activityStartForDay({
     required DateTime day,
     required List<CalendarEntry> entries,
     required CalendarFiltersState filters,
   }) {
-    final filtered =
-        applyCalendarDisplayFilters(
-              entries: entries,
-              filters: filters,
-              hideUnknownWhenFilterActive: _hideUnknownWhenFilterActive(
-                filters,
-              ),
-              forEventList: true,
-            )
-            .where(
-              (e) =>
-                  e.type == CalendarEntryType.lesson &&
-                  AppDateTime.isSameLocalDay(e.startTime, day) &&
-                  e.endTime.isAfter(e.startTime) &&
-                  lessonMatchesOwnSchoolProfile(entry: e, filters: filters),
-            )
-            .toList()
-          ..sort((a, b) => a.startTime.compareTo(b.startTime));
-
-    if (filtered.isEmpty) return null;
-    final firstLessonStart = AppDateTime.toLocal(filtered.first.startTime);
-    return firstLessonStart.subtract(
+    final lessons = _ownLessons(day: day, entries: entries, filters: filters);
+    if (lessons.isEmpty) return null;
+    return AppDateTime.toLocal(lessons.first.startTime).subtract(
       const Duration(minutes: kTimetableLiveActivityPreStartMinutes),
     );
   }
@@ -179,24 +143,38 @@ abstract final class TimetableLiveActivityResolver {
     required List<CalendarEntry> entries,
     required CalendarFiltersState filters,
   }) {
-    final filtered =
-        applyCalendarDisplayFilters(
-          entries: entries,
-          filters: filters,
-          hideUnknownWhenFilterActive: _hideUnknownWhenFilterActive(filters),
-          forEventList: true,
-        ).where((entry) {
-          return entry.type == CalendarEntryType.lesson &&
-              AppDateTime.isSameLocalDay(entry.startTime, day) &&
-              entry.endTime.isAfter(entry.startTime) &&
-              lessonMatchesOwnSchoolProfile(entry: entry, filters: filters);
-        }).toList();
-
-    if (filtered.isEmpty) return null;
-    final last = filtered.reduce(
+    final lessons = _ownLessons(day: day, entries: entries, filters: filters);
+    if (lessons.isEmpty) return null;
+    final last = lessons.reduce(
       (a, b) => a.endTime.isAfter(b.endTime) ? a : b,
     );
     return AppDateTime.toLocal(last.endTime);
+  }
+
+  /// Nächster Zeitpunkt nach [now], an dem sich die Anzeige ändert:
+  /// Activity-Start, Stundenbeginn oder Stundenende. Null, wenn heute nichts
+  /// mehr kommt.
+  static DateTime? nextBoundaryAfter({
+    required DateTime day,
+    required List<CalendarEntry> entries,
+    required CalendarFiltersState filters,
+    required DateTime now,
+  }) {
+    final lessons = _ownLessons(day: day, entries: entries, filters: filters);
+    if (lessons.isEmpty) return null;
+    final boundaries = <DateTime>[
+      AppDateTime.toLocal(lessons.first.startTime).subtract(
+        const Duration(minutes: kTimetableLiveActivityPreStartMinutes),
+      ),
+      for (final lesson in lessons) ...[
+        AppDateTime.toLocal(lesson.startTime),
+        AppDateTime.toLocal(lesson.endTime),
+      ],
+    ]..sort();
+    for (final boundary in boundaries) {
+      if (boundary.isAfter(now)) return boundary;
+    }
+    return null;
   }
 
   static TimetableLiveActivitySegment _segmentFromEntry({

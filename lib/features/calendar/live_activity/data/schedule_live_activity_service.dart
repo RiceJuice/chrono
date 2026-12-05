@@ -7,10 +7,8 @@ import 'package:live_activities/models/activity_update.dart';
 
 import 'package:live_activities/models/url_scheme_data.dart';
 
-import '../../../../core/time/app_clock.dart';
 import '../domain/schedule_live_activity_snapshot.dart';
 import '../live_activity_constants.dart';
-import 'live_activity_study_time.dart';
 
 /// Wrapper um das live_activities-Plugin.
 class ScheduleLiveActivityService {
@@ -28,28 +26,8 @@ class ScheduleLiveActivityService {
   void Function(String token)? onPushToStartToken;
   void Function(UrlSchemeData data)? onUrlScheme;
 
-  /// Zuletzt gemeldeter Push-to-Start-Token. Unter einer Studienzeit hält
-  /// die App ihn zurück und meldet ihn nach „Echte Zeit“ erneut (R12).
-  String? get lastPushToStartToken => _lastPushToStartToken;
-  String? _lastPushToStartToken;
-
-  /// Update-Token einer Studien-Activity (ID mit Prefix `study_`), damit das
-  /// Backend sie bei gesperrtem Handy aktualisieren kann (R12).
-  void Function(String systemActivityId, String token)? onStudyActivityToken;
-
-  /// ActivityKit-ID (vom Plugin) -> ID der Studien-Activity.
-  final Map<String, String> _studyIdByActivityId = {};
-
-  /// Tokens, die vor der Rückmeldung des Plugins zur Activity ankamen.
-  final Map<String, String> _pendingStudyTokens = {};
-
   static bool get supportsLiveActivities =>
-      debugSupportsLiveActivities ??
-      (!kIsWeb && (Platform.isIOS || Platform.isAndroid));
-
-  /// Nur für Tests: Plattformprüfung ersetzen.
-  @visibleForTesting
-  static bool? debugSupportsLiveActivities;
+      !kIsWeb && (Platform.isIOS || Platform.isAndroid);
 
   Future<bool> init() async {
     if (!supportsLiveActivities) return false;
@@ -66,7 +44,6 @@ class ScheduleLiveActivityService {
           final token = activity.activityToken;
           if (token.isNotEmpty) {
             onLiveActivityPushToken?.call(token);
-            _handleStudyToken(activity.activityId, token);
           }
         },
         ended: (_) {},
@@ -77,7 +54,6 @@ class ScheduleLiveActivityService {
 
     _pushToStartSub = _plugin.pushToStartTokenUpdateStream.listen((token) {
       if (token.isNotEmpty) {
-        _lastPushToStartToken = token;
         onPushToStartToken?.call(token);
       }
     });
@@ -111,21 +87,9 @@ class ScheduleLiveActivityService {
     Map<String, dynamic> payload,
   ) async {
     if (!supportsLiveActivities || !_initialized) return null;
-    final simulated = AppClock.isSimulated;
-    // Ablaufplan-Activities startet die App nur unter einer Studienzeit
-    // (R12); ohne Studienzeit startet sie wie bisher nur den Stundenplan.
-    if (payload['kind'] != 'timetable' && !simulated) return null;
+    if (payload['kind'] != 'timetable') return null;
     try {
-      final systemId = liveActivitySystemId(customId, simulated: simulated);
-      final activityId = await _plugin.createOrUpdateActivity(
-        systemId,
-        liveActivityPayloadForSystem(payload, AppClock.offset),
-      );
-      // Beim Anlegen liefert das Plugin die ActivityKit-ID.
-      if (simulated && activityId is String && activityId.isNotEmpty) {
-        _rememberStudyActivity(activityId, systemId);
-      }
-      return activityId is String ? activityId : null;
+      return await _plugin.createOrUpdateActivity(customId, payload);
     } catch (e, st) {
       if (kDebugMode) {
         debugPrint('[LiveActivity] createOrUpdate failed: $e\n$st');
@@ -134,28 +98,10 @@ class ScheduleLiveActivityService {
     }
   }
 
-  void _rememberStudyActivity(String activityId, String systemId) {
-    _studyIdByActivityId[activityId] = systemId;
-    final pending = _pendingStudyTokens.remove(activityId);
-    if (pending != null) onStudyActivityToken?.call(systemId, pending);
-  }
-
-  void _handleStudyToken(String activityId, String token) {
-    if (!AppClock.isSimulated) return;
-    final systemId = _studyIdByActivityId[activityId];
-    if (systemId == null) {
-      _pendingStudyTokens[activityId] = token;
-      return;
-    }
-    onStudyActivityToken?.call(systemId, token);
-  }
-
   Future<void> end(String customId) async {
     if (!supportsLiveActivities || !_initialized) return;
     try {
-      await _plugin.endActivity(
-        liveActivitySystemId(customId, simulated: AppClock.isSimulated),
-      );
+      await _plugin.endActivity(customId);
     } catch (e, st) {
       if (kDebugMode) {
         debugPrint('[LiveActivity] end failed: $e\n$st');

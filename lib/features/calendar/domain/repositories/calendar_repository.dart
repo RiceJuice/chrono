@@ -5,7 +5,6 @@ import 'package:rrule/rrule.dart';
 import 'package:sqlite3/common.dart';
 
 import '../../../../core/database/powersync_schema.dart';
-import '../../../../core/time/app_clock.dart';
 import '../../../../core/time/app_date_time.dart';
 import '../../../music_lessons/domain/music_lesson_schedule.dart';
 import '../../data/calendar_entry_mapper.dart';
@@ -101,7 +100,7 @@ class CalendarRepository {
       return Stream.value(const <CalendarEntry>[]);
     }
 
-    final nowUtc = AppClock.now().toUtc();
+    final nowUtc = DateTime.now().toUtc();
     final startUtc = nowUtc.subtract(_searchHorizon);
     final endUtc = nowUtc.add(_searchHorizon);
 
@@ -113,7 +112,7 @@ class CalendarRepository {
   }
 
   Stream<List<CalendarEntry>> watchAllEntries() {
-    final nowUtc = AppClock.now().toUtc();
+    final nowUtc = DateTime.now().toUtc();
     final startUtc = nowUtc.subtract(_searchHorizon);
     final endUtc = nowUtc.add(_searchHorizon);
     return _watchMergedWindow(startUtc: startUtc, endExclusiveUtc: endUtc);

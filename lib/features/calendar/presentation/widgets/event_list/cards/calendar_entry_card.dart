@@ -21,7 +21,6 @@ class CalendarEntryCard extends StatelessWidget {
     this.neighborGlassBlurSigma,
     this.neighborGlassTintAlpha,
     this.homeWidgetSnapshot = false,
-    this.showScheduleIndicator = false,
     super.key,
   });
 
@@ -47,10 +46,6 @@ class CalendarEntryCard extends StatelessWidget {
   final double? neighborGlassBlurSigma;
   final double? neighborGlassTintAlpha;
   final bool homeWidgetSnapshot;
-
-  /// Studienversion R13: Terminkarten zeigen „Ablaufplan vorhanden“. Nur in
-  /// der Tagesliste gesetzt.
-  final bool showScheduleIndicator;
 
   @override
   Widget build(BuildContext context) {
@@ -109,7 +104,6 @@ class CalendarEntryCard extends StatelessWidget {
           neighborGlassBlurSigma: neighborGlassBlurSigma,
           neighborGlassTintAlpha: neighborGlassTintAlpha,
           homeWidgetSnapshot: homeWidgetSnapshot,
-          showScheduleIndicator: showScheduleIndicator,
         );
       case CalendarEntryType.breakType:
         return const SizedBox.shrink();

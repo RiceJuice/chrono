@@ -22,9 +22,6 @@ import 'core/database/powersync_auth_binding.dart';
 import 'core/database/powersync_schema.dart';
 import 'core/network/connectivity_notifier.dart';
 import 'core/router/app_router.dart';
-import 'core/study/study_preferences.dart';
-import 'core/time/app_clock.dart';
-import 'core/time/app_clock_rebuild_scope.dart';
 import 'core/startup/calendar_filter_startup_state.dart';
 import 'core/startup/calendar_startup_state.dart';
 import 'core/theme/app_theme.dart';
@@ -83,10 +80,6 @@ void main() async {
         );
   }
 
-  // Studienversion: gespeicherte Werte des früheren Variantenschalters
-  // entfernen (wirkungslos, aber nicht mehr gebraucht).
-  unawaited(removeLegacyStudyPreferences());
-
   await Inspire.warmUp();
 
   await _initializeFirebaseCore();
@@ -96,8 +89,6 @@ void main() async {
     initializeDatabase(),
     bootstrapThemeMode(),
     bootstrapCalendarViewMode(),
-    // Studienversion R00b: gespeicherte Studienzeit vor dem ersten Frame.
-    bootstrapAppClock(),
   ]);
   final powerSyncDb = results[1] as PowerSyncDatabase;
 
@@ -272,9 +263,6 @@ class _MyAppState extends ConsumerState<MyApp> {
       darkTheme: AppTheme.dark,
       themeMode: themeMode,
       routerConfig: _appRouter.router,
-      // Studienversion R00b: neue Studienzeit wirkt sofort überall.
-      builder: (context, child) =>
-          AppClockRebuildScope(child: child ?? const SizedBox.shrink()),
     );
   }
 }

@@ -94,8 +94,6 @@ class _DayPageState extends ConsumerState<DayPage> {
         key: ValueKey<String>('calendar-entry-${entry.id}'),
         entry: entry,
         applyPastStyling: shouldApplyPastStyling,
-        // Studienversion R13: Hinweis auf einen Ablaufplan am Termin.
-        showScheduleIndicator: true,
       ),
       DayScheduleLessonRowItem() => _buildLessonRow(
         item: item,
