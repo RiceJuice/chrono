@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:ui' show ImageFilter;
 
 import 'package:chronoapp/core/haptics/app_haptics.dart';
-import 'package:chronoapp/core/study/study_variants.dart';
 import 'package:chronoapp/core/time/app_date_time.dart';
 import 'package:chronoapp/core/widgets/app_modal_sheet.dart';
 import 'package:chronoapp/features/calendar/live_activity/presentation/schedule_live_activity_deep_link_pending.dart';
@@ -580,10 +579,8 @@ class _CalendarPageState extends ConsumerState<CalendarPage>
         onClose: _closeViewModeOverlay,
         onSelected: _onCalendarViewModeChanged,
       ),
-      if (StudyNavVariant.hasMonthTitleMenu(
-        ref.watch(studyVariantProvider(StudyFeature.nav)),
-      ))
-        _buildStudyMonthPicker(),
+      // Studienversion R01a-A: Monats- und Jahresauswahl unter dem Titel.
+      _buildStudyMonthPicker(),
     ];
 
     if (_useInlineCalendarSearch) {
@@ -606,7 +603,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage>
 enum _CalendarBodySurface { calendar, search }
 
 extension on _CalendarPageState {
-  /// Studienmodus R01a-A: Monatsmenü unter dem Monatstitel.
+  /// Studienversion R01a-A: Monatsmenü unter dem Monatstitel.
   Widget _buildStudyMonthPicker() {
     void close() =>
         ref.read(calendarMonthPickerOpenProvider.notifier).set(isOpen: false);

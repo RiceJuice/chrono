@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat;
 
-/// Studienmodus R01a-A: Monatsname mit Symbol `expand_more` als eine Tippfläche.
+/// Studienversion R01a-A: Monatsname mit Symbol `expand_more` als eine Tippfläche.
 ///
 /// Die Schriftgröße richtet sich nach der verfügbaren Breite: die größte Größe
 /// zwischen [minFontSize] und der Titelgröße, bei der der längste deutsche

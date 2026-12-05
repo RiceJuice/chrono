@@ -134,10 +134,10 @@ void main() {
   testWidgets('Griff sitzt mittig in der Zeile', (tester) async {
     await _pump(tester, _Harness(initialDay: DateTime(2026, 12, 1)));
     final row = tester.getRect(find.byType(CalendarHandleLabels));
-    final pill = tester.getRect(find.byType(CalendarHandlePill));
-    expect(pill.size, const Size(36, 5));
-    expect(pill.center.dy, closeTo(row.center.dy, 0.01));
-    expect(pill.center.dx, closeTo(row.center.dx, 0.01));
+    final grip = tester.getRect(find.byType(CalendarHandleGrip));
+    expect(grip.size, const Size(36, 5));
+    expect(grip.center.dy, closeTo(row.center.dy, 0.01));
+    expect(grip.center.dx, closeTo(row.center.dx, 0.01));
   });
 
   testWidgets('Keine Knöpfe, Ripples, Hintergründe oder Rahmen', (
@@ -167,7 +167,7 @@ void main() {
     );
     expect(
       find.descendant(
-        of: find.byType(CalendarHandlePill),
+        of: find.byType(CalendarHandleGrip),
         matching: find.byType(DecoratedBox),
       ),
       findsOneWidget,
@@ -231,7 +231,7 @@ void main() {
         onHandleTap: () => handleTaps++,
       ),
     );
-    await tester.tapAt(tester.getCenter(find.byType(CalendarHandlePill)));
+    await tester.tapAt(tester.getCenter(find.byType(CalendarHandleGrip)));
     await tester.pumpAndSettle();
     expect(calls, isEmpty);
     expect(handleTaps, 1);
@@ -258,7 +258,7 @@ void main() {
     expect(verticalDrags, 0);
     expect(find.text('November'), findsOneWidget);
     await tester.dragFrom(
-      tester.getCenter(find.byType(CalendarHandlePill)),
+      tester.getCenter(find.byType(CalendarHandleGrip)),
       const Offset(0, 60),
     );
     await tester.pumpAndSettle();
@@ -348,7 +348,7 @@ void main() {
             closeTo(width - CalendarHandleLabels.horizontalInset, 0.01),
           );
           // Beschriftungen überlappen den Griff-Slot nicht.
-          final handle = tester.getCenter(find.byType(CalendarHandlePill));
+          final handle = tester.getCenter(find.byType(CalendarHandleGrip));
           expect(
             _labelRect(
               tester,

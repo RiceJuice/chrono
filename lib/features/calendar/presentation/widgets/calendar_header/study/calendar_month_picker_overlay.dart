@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' show DateFormat;
 
-/// Studienmodus R01a-A: Monatsmenü, verankert unter dem Monatstitel.
+/// Studienversion R01a-A: Monatsmenü, verankert unter dem Monatstitel.
 ///
 /// Mechanik und Optik wie [CalendarViewModeOverlay] (Tag/Woche-Menü):
 /// Abdunklung, Fläche `surfaceContainer`, untere Ecken 15, Ein-/Ausblenden

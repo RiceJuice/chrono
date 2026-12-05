@@ -1,9 +1,9 @@
-import 'package:chronoapp/core/study/study_variants.dart';
 import 'package:chronoapp/core/widgets/app_modal_sheet.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Öffnet das Menü „Studienmodus“.
+/// Öffnet das Menü „Studienmodus“ (drei Taps auf die Version im
+/// Einstellungs-Footer). Nur für die Testleitung; Teilnehmer sehen davon
+/// nichts.
 Future<void> showStudyModeSheet(BuildContext context) {
   return AppModalSheet.show<void>(
     context: context,
@@ -12,13 +12,11 @@ Future<void> showStudyModeSheet(BuildContext context) {
   );
 }
 
-class StudyModeSheet extends ConsumerWidget {
+class StudyModeSheet extends StatelessWidget {
   const StudyModeSheet({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final variants = ref.watch(studyVariantsProvider);
-    final controller = ref.read(studyVariantsProvider.notifier);
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
     return SafeArea(
@@ -31,32 +29,12 @@ class StudyModeSheet extends ConsumerWidget {
           children: [
             Text('Studienmodus', style: theme.textTheme.titleLarge),
             const SizedBox(height: 8),
-            for (final feature in StudyFeature.values) ...[
-              Padding(
-                padding: const EdgeInsets.only(top: 12, bottom: 4),
-                child: Text(feature.label, style: theme.textTheme.titleSmall),
+            Text(
+              'Monatswechsel fest: Monatsname öffnet die Monatsauswahl, '
+              'Nachbarmonate stehen am Griff.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
               ),
-              RadioGroup<String>(
-                groupValue: variants[feature] ?? feature.defaultValue,
-                onChanged: (value) {
-                  if (value != null) controller.set(feature, value);
-                },
-                child: Column(
-                  children: [
-                    for (final option in feature.variants)
-                      RadioListTile<String>(
-                        value: option.value,
-                        title: Text(option.label),
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                  ],
-                ),
-              ),
-            ],
-            const SizedBox(height: 12),
-            OutlinedButton(
-              onPressed: controller.resetAll,
-              child: const Text('Alle auf bisher'),
             ),
           ],
         ),

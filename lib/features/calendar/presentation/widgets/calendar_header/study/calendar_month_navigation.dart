@@ -3,7 +3,7 @@ import 'package:chronoapp/features/calendar/presentation/providers/calendar_prov
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/week_schedule_navigation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Studienmodus R01a-A: Ist das Monatsmenü am Titel offen?
+/// Studienversion R01a-A: Ist das Monatsmenü am Titel offen?
 class CalendarMonthPickerOpen extends Notifier<bool> {
   @override
   bool build() => false;
@@ -61,16 +61,6 @@ int isoWeekNumber(DateTime date) {
     Duration(days: DateTime.thursday - firstThursday.weekday),
   );
   return 1 + thursday.difference(weekOneThursday).inDays ~/ 7;
-}
-
-/// Fortlaufender Index des Monats bzw. der Woche von [day] (für Abstände).
-int calendarPageIndex(DateTime day, {required bool weekFormat}) {
-  if (weekFormat) {
-    final monday = AppDateTime.localMondayOfWeek(day);
-    return AppDateTime.localCalendarDaysBetween(kCalendarTableFirstDay, monday) ~/
-        7;
-  }
-  return day.year * 12 + day.month - 1;
 }
 
 /// Erster Tag (Monat) bzw. Montag (Woche) [offset] Seiten nach [focusedDay].

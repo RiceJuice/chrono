@@ -22,6 +22,7 @@ import 'core/database/powersync_auth_binding.dart';
 import 'core/database/powersync_schema.dart';
 import 'core/network/connectivity_notifier.dart';
 import 'core/router/app_router.dart';
+import 'core/study/study_preferences.dart';
 import 'core/startup/calendar_filter_startup_state.dart';
 import 'core/startup/calendar_startup_state.dart';
 import 'core/theme/app_theme.dart';
@@ -79,6 +80,10 @@ void main() async {
           ),
         );
   }
+
+  // Studienversion: gespeicherte Werte des früheren Variantenschalters
+  // entfernen (wirkungslos, aber nicht mehr gebraucht).
+  unawaited(removeLegacyStudyPreferences());
 
   await Inspire.warmUp();
 

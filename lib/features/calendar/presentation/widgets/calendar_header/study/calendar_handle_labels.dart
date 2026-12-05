@@ -4,14 +4,14 @@ import 'package:chronoapp/features/calendar/presentation/widgets/calendar_week_l
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat;
 
-/// Studienmodus R01a-D: Nachbarmonate als blasse Schrift neben dem Griff.
+/// Studienversion R01a-D: Nachbarmonate als blasse Schrift neben dem Griff.
 ///
-/// `[Vormonat] [Griff 56 dp] [Folgemonat]` in der Höhe der bisherigen
-/// Griffzeile. Die Beschriftungen sind reiner Text mit Pfeil, ohne Knopf,
-/// Ripple, Hintergrund oder Rahmen. Tippen wechselt um eine Seite (Monat bzw.
-/// im Wochenformat Woche). Der Griff in der Mitte ist derselbe Strich mit
-/// derselben Press-Animation wie in [CalendarHandle]; vertikales Ziehen wirkt
-/// nur dort, auf den Beschriftungen wird es abgefangen.
+/// `[Vormonat] [Griff 56 dp] [Folgemonat]` unter dem Kalenderraster. Die
+/// Beschriftungen sind reiner Text mit Pfeil, ohne Knopf, Ripple, Hintergrund
+/// oder Rahmen. Tippen wechselt um eine Seite (Monat bzw. im Wochenformat
+/// Woche). Der Griff in der Mitte ist der Strich [CalendarHandleGrip] mit
+/// Press-Animation; vertikales Ziehen wirkt nur dort, auf den Beschriftungen
+/// wird es abgefangen.
 class CalendarHandleLabels extends StatelessWidget {
   const CalendarHandleLabels({
     super.key,
@@ -106,7 +106,7 @@ class CalendarHandleLabels extends StatelessWidget {
               child: SizedBox(
                 width: handleSlotWidth,
                 child: Center(
-                  child: CalendarHandlePill(isPressed: isHandlePressed),
+                  child: CalendarHandleGrip(isPressed: isHandlePressed),
                 ),
               ),
             ),

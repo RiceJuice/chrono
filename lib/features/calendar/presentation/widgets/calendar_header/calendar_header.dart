@@ -1,4 +1,3 @@
-import 'package:chronoapp/core/study/study_variants.dart';
 import 'package:chronoapp/core/widgets/app_hairline_divider.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/calendar_providers.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/calendar_view_options.dart';
@@ -11,11 +10,9 @@ import 'package:intl/intl.dart';
 import 'package:table_calendar/table_calendar.dart';
 import 'calendar_create_event_button.dart';
 import 'calendar_filter_deviation_icon.dart';
-import 'calendar_handle.dart';
 import 'calendar_view_toggle_style.dart';
 import 'custom_table_calendar.dart';
 import 'study/calendar_handle_labels.dart';
-import 'study/calendar_handle_pills.dart';
 import 'study/calendar_month_navigation.dart';
 import 'study/calendar_month_title_button.dart';
 
@@ -138,10 +135,9 @@ class _CalendarHeaderState extends ConsumerState<CalendarHeader> {
         ? CalendarFormat.week
         : _calendarFormat;
     final selectedViewOption = calendarViewOptionFor(widget.viewMode);
-    final navVariant = ref.watch(studyVariantProvider(StudyFeature.nav));
-    final useMonthTitleMenu =
-        StudyNavVariant.hasMonthTitleMenu(navVariant) &&
-            !widget.weekTimetableMode;
+    // Studienversion R01a: Monatsname mit Pfeil öffnet die Monats- und
+    // Jahresauswahl (A); im Wochenraster bleibt der Titel unverändert.
+    final useMonthTitleMenu = !widget.weekTimetableMode;
     final monthPickerOpen =
         useMonthTitleMenu && ref.watch(calendarMonthPickerOpenProvider);
 
@@ -317,36 +313,13 @@ class _CalendarHeaderState extends ConsumerState<CalendarHeader> {
                       )
                     : usePhoneLandscapeChrome
                         ? const SizedBox.shrink()
-                        : StudyNavVariant.hasHandlePills(navVariant)
-                        ? CalendarHandlePills(
-                            key: const ValueKey<String>('day-header-pills'),
-                            focusedDay: ref.watch(focusedDayProvider),
-                            weekFormat: calendarFormat != CalendarFormat.month,
-                            isHandlePressed: _isHandlePressed,
-                            onNavigate: _navigateByPills,
-                            onHandleTapDown: (_) {
-                              setState(() {
-                                _isHandlePressed = true;
-                              });
-                            },
-                            onHandleTapUp: (_) {
-                              setState(() {
-                                _isHandlePressed = false;
-                              });
-                            },
-                            onHandleTapCancel: () {
-                              setState(() {
-                                _isHandlePressed = false;
-                              });
-                            },
-                          )
-                        : StudyNavVariant.hasHandleLabels(navVariant)
-                        ? CalendarHandleLabels(
+                        // Studienversion R01a-D: Nachbarmonate am Griff.
+                        : CalendarHandleLabels(
                             key: const ValueKey<String>('day-header-labels'),
                             focusedDay: ref.watch(focusedDayProvider),
                             weekFormat: calendarFormat != CalendarFormat.month,
                             isHandlePressed: _isHandlePressed,
-                            onNavigate: _navigateByPills,
+                            onNavigate: _navigateByOffset,
                             transitionBuilder: _buildTitleSwitcher,
                             onHandleTapDown: (_) {
                               setState(() {
@@ -359,25 +332,6 @@ class _CalendarHeaderState extends ConsumerState<CalendarHeader> {
                               });
                             },
                             onHandleTapCancel: () {
-                              setState(() {
-                                _isHandlePressed = false;
-                              });
-                            },
-                          )
-                        : CalendarHandle(
-                            key: const ValueKey<String>('day-header-handle'),
-                            isPressed: _isHandlePressed,
-                            onTapDown: (_) {
-                              setState(() {
-                                _isHandlePressed = true;
-                              });
-                            },
-                            onTapUp: (_) {
-                              setState(() {
-                                _isHandlePressed = false;
-                              });
-                            },
-                            onTapCancel: () {
                               setState(() {
                                 _isHandlePressed = false;
                               });
@@ -417,9 +371,10 @@ class _CalendarHeaderState extends ConsumerState<CalendarHeader> {
     );
   }
 
-  /// Studienmodus R01a-C und R01a-D: Wechsel um [offset] Monate bzw. Wochen,
-  /// mit derselben Tagesauswahl wie beim Wischen im Raster.
-  void _navigateByPills(int offset) {
+  /// Studienversion R01a-D: Wechsel um [offset] Monate bzw. Wochen über die
+  /// Nachbarmonate am Griff, mit derselben Tagesauswahl wie beim Wischen im
+  /// Raster.
+  void _navigateByOffset(int offset) {
     final weekFormat = _calendarFormat != CalendarFormat.month;
     if (!isCalendarPageInRange(
       ref.read(focusedDayProvider),
@@ -439,7 +394,7 @@ class _CalendarHeaderState extends ConsumerState<CalendarHeader> {
     );
   }
 
-  /// Studienmodus R01a-A: Monatsmenü am Titel öffnen/schließen.
+  /// Studienversion R01a-A: Monatsmenü am Titel öffnen/schließen.
   void _toggleMonthPicker() {
     HapticFeedback.mediumImpact();
     final isOpen = ref.read(calendarMonthPickerOpenProvider);

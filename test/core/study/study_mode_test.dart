@@ -1,5 +1,5 @@
 import 'package:chronoapp/core/study/study_mode_sheet.dart';
-import 'package:chronoapp/core/study/study_variants.dart';
+import 'package:chronoapp/core/study/study_preferences.dart';
 import 'package:chronoapp/features/settings/presentation/helpers/settings_app_metadata.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/settings_footer.dart';
 import 'package:flutter/material.dart';
@@ -34,21 +34,6 @@ Future<ProviderContainer> _pumpFooter(WidgetTester tester) async {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  test('alle Features starten auf der ersten Variante', () {
-    final container = ProviderContainer();
-    addTearDown(container.dispose);
-    for (final feature in StudyFeature.values) {
-      expect(
-        container.read(studyVariantProvider(feature)),
-        feature.variants.first.value,
-      );
-    }
-    expect(
-      container.read(studyVariantProvider(StudyFeature.nav)),
-      StudyNavVariant.current,
-    );
-  });
-
   testWidgets('zwei Taps auf die Version öffnen nichts', (tester) async {
     await _pumpFooter(tester);
     await tester.tap(find.text(_version));
@@ -57,138 +42,45 @@ void main() {
     expect(find.byType(StudyModeSheet), findsNothing);
   });
 
-  testWidgets('drei Taps öffnen den Studienmodus, Umschalten wirkt sofort', (
+  testWidgets('drei Taps öffnen den Studienmodus ohne Variantenwahl', (
     tester,
   ) async {
-    final container = await _pumpFooter(tester);
+    await _pumpFooter(tester);
     for (var i = 0; i < 3; i++) {
       await tester.tap(find.text(_version));
     }
     await tester.pumpAndSettle();
     expect(find.byType(StudyModeSheet), findsOneWidget);
-
-    await tester.tap(find.text('C: Striche neben dem Griff'));
-    await tester.pumpAndSettle();
-    expect(
-      container.read(studyVariantProvider(StudyFeature.nav)),
-      StudyNavVariant.handlePills,
-    );
-    final preferences = await SharedPreferences.getInstance();
-    expect(preferences.getString('study_variant_nav'), 'handle_pills');
-
-    await tester.tap(find.text('Alle auf bisher'));
-    await tester.pumpAndSettle();
-    expect(
-      container.read(studyVariantProvider(StudyFeature.nav)),
-      StudyNavVariant.current,
-    );
+    expect(find.text('Studienmodus'), findsOneWidget);
+    // Monatswechsel ist fest: keine Auswahl und kein Zurücksetzen mehr.
+    expect(find.byType(RadioListTile<String>), findsNothing);
+    expect(find.text('Alle auf bisher'), findsNothing);
+    expect(find.textContaining('Striche'), findsNothing);
   });
 
-  testWidgets('D ist wählbar, bleibt gespeichert und wird zurückgesetzt', (
-    tester,
-  ) async {
-    final container = await _pumpFooter(tester);
-    for (var i = 0; i < 3; i++) {
-      await tester.tap(find.text(_version));
-    }
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('D – Nachbarmonate am Griff'));
-    await tester.pumpAndSettle();
-    expect(
-      container.read(studyVariantProvider(StudyFeature.nav)),
-      StudyNavVariant.handleLabels,
-    );
-    final preferences = await SharedPreferences.getInstance();
-    expect(preferences.getString('study_variant_nav'), 'handle_labels');
-
-    // Nach Neustart: neuer Container liest den gespeicherten Wert.
-    final restarted = ProviderContainer();
-    addTearDown(restarted.dispose);
-    restarted.read(studyVariantsProvider);
-    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-    await tester.pump();
-    expect(
-      restarted.read(studyVariantProvider(StudyFeature.nav)),
-      StudyNavVariant.handleLabels,
-    );
-
-    await tester.ensureVisible(find.text('Alle auf bisher'));
-    await tester.tap(find.text('Alle auf bisher'));
-    await tester.pumpAndSettle();
-    expect(
-      container.read(studyVariantProvider(StudyFeature.nav)),
-      StudyNavVariant.current,
-    );
-    expect(preferences.getString('study_variant_nav'), 'current');
-  });
-
-  test('Kombination A + D: Titel wie A, Griffzeile wie D', () {
-    const combo = StudyNavVariant.monthTitleHandleLabels;
-    expect(StudyNavVariant.hasMonthTitleMenu(combo), isTrue);
-    expect(StudyNavVariant.hasHandleLabels(combo), isTrue);
-    expect(StudyNavVariant.hasHandlePills(combo), isFalse);
-    // Einzelvarianten bleiben getrennt.
-    expect(
-      StudyNavVariant.hasHandleLabels(StudyNavVariant.monthTitle),
-      isFalse,
-    );
-    expect(
-      StudyNavVariant.hasMonthTitleMenu(StudyNavVariant.handleLabels),
-      isFalse,
-    );
-    expect(
-      StudyNavVariant.hasMonthTitleMenu(StudyNavVariant.handlePills),
-      isFalse,
-    );
-    expect(StudyNavVariant.hasHandleLabels(StudyNavVariant.current), isFalse);
-    expect(StudyFeature.nav.allows(combo), isTrue);
-  });
-
-  testWidgets('A + D ist im Menü wählbar, bleibt gespeichert, Reset wirkt', (
-    tester,
-  ) async {
-    final container = await _pumpFooter(tester);
-    for (var i = 0; i < 3; i++) {
-      await tester.tap(find.text(_version));
-    }
-    await tester.pumpAndSettle();
-
-    final option = find.text('A + D – Monatsmenü und Nachbarmonate');
-    await tester.ensureVisible(option);
-    await tester.tap(option);
-    await tester.pumpAndSettle();
-    expect(
-      container.read(studyVariantProvider(StudyFeature.nav)),
-      StudyNavVariant.monthTitleHandleLabels,
-    );
-    final preferences = await SharedPreferences.getInstance();
-    expect(
-      preferences.getString('study_variant_nav'),
-      'month_title_handle_labels',
-    );
-
-    await tester.ensureVisible(find.text('Alle auf bisher'));
-    await tester.tap(find.text('Alle auf bisher'));
-    await tester.pumpAndSettle();
-    expect(
-      container.read(studyVariantProvider(StudyFeature.nav)),
-      StudyNavVariant.current,
-    );
-  });
-
-  test('gespeicherte Auswahl wird geladen', () async {
+  test('alte Werte des Variantenschalters werden entfernt', () async {
     SharedPreferences.setMockInitialValues({
-      'study_variant_nav': 'month_title',
+      'study_variant_nav': 'handle_pills',
+      'schedule_list_filter': 'mine',
     });
-    final container = ProviderContainer();
-    addTearDown(container.dispose);
-    container.read(studyVariantsProvider);
-    await Future<void>.delayed(Duration.zero);
-    await Future<void>.delayed(Duration.zero);
-    expect(
-      container.read(studyVariantProvider(StudyFeature.nav)),
-      StudyNavVariant.monthTitle,
-    );
+    await removeLegacyStudyPreferences();
+    final preferences = await SharedPreferences.getInstance();
+    expect(preferences.containsKey('study_variant_nav'), isFalse);
+    // Andere Einstellungen bleiben unberührt.
+    expect(preferences.getString('schedule_list_filter'), 'mine');
+  });
+
+  test('unbekannte alte Werte lösen keinen Fehler aus', () async {
+    SharedPreferences.setMockInitialValues({
+      'study_variant_nav': 42,
+      'study_variant_unknown': true,
+    });
+    await expectLater(removeLegacyStudyPreferences(), completes);
+    final preferences = await SharedPreferences.getInstance();
+    expect(preferences.getKeys(), isEmpty);
+  });
+
+  test('ohne alte Werte passiert nichts', () async {
+    await expectLater(removeLegacyStudyPreferences(), completes);
   });
 }
