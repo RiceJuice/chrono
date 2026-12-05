@@ -62,9 +62,18 @@ Verhalten:
   (`study_timetable_<Tag>`, `study_event_<id>`), die das Backend nicht
   kennt. Server-Pushes für Live Activities ignoriert die App unter einer
   Studienzeit. Nach „Echte Zeit“ meldet sie den Push-to-Start-Token wieder.
-- Einschränkung: Stundenwechsel kommen nur an, solange die App läuft oder
-  beim nächsten Öffnen. Ist das Handy gesperrt, bleibt die Activity nach dem
-  Ende einer Stunde auf „0:00“ stehen, bis die App wieder geöffnet wird.
+- Stundenwechsel bei gesperrtem Handy: Unter einer Studienzeit legt die App
+  die kommenden Wechsel ihrer laufenden Activities (Zeitpunkt in echter Zeit,
+  fertiger Inhalt) in der Tabelle `study_live_activity_updates` ab, dazu den
+  Update-Token der Activity in `study_live_activity_tokens`. Die Edge
+  Function `study-live-activity` sendet sie über den Cron-Job
+  `study-live-activity-dispatch` zur richtigen Zeit an genau diese Activity.
+  Eine neue Studienzeit, „Echte Zeit“ und „Alle Live Activities beenden“
+  löschen die geplanten Updates des Geräts. Produktionstabellen und
+  -funktionen bleiben unberührt.
+- Einschränkung: Der Start einer Activity (15 Minuten vor der ersten Stunde)
+  geschieht nur in der App. Liegt der Start in der Zukunft, die App kurz vorher
+  öffnen oder die Studienzeit so setzen, dass die Activity sofort läuft.
 
 Änderungen am Swift-Widget brauchen einen vollständigen Neubau der App (kein
 Hot Reload).
@@ -101,12 +110,19 @@ Live Activities (Teil 3):
   `appClockProvider`, Start des Ablaufplan-Coordinators, `startNow`, `endAll`,
   `current`, `StudyLiveActivityStartResult`
 - `lib/features/calendar/live_activity/presentation/study_live_activity_section.dart`
+- `lib/features/calendar/live_activity/data/study_live_activity_push_store.dart`,
+  `lib/features/calendar/live_activity/domain/study_live_activity_plan.dart`
+  und ihr Einsatz in beiden Coordinators (`_planStudyUpdates…`,
+  `_removeStudyPlan`, Parameter `studyPushStore`), im Bootstrap
+  (`onStudyActivityToken`, `clearAll`) und im Service
+  (`onStudyActivityToken`, Zuordnung der ActivityKit-IDs)
 - `displayOffsetMs` in
   `ios/ChronoWidgetExtension/ChronoWidgetExtensionLiveActivity.swift`
   (Feld in `ContentState`, Parameter von `formatTime` und der Views)
 - Tests: `test/features/calendar/live_activity/live_activity_study_time_test.dart`,
   `study_live_activity_bootstrap_test.dart`,
-  `study_live_activity_section_test.dart`, `fake_live_activities.dart`
+  `study_live_activity_section_test.dart`, `study_live_activity_plan_test.dart`,
+  `fake_live_activities.dart`
 
 Die Umstellung von Resolvern, Coordinators und Schedulern auf
 `AppClock.now()` und `AppClock.toRealTime()` kann bleiben; ohne Versatz ist
@@ -121,6 +137,16 @@ kann als Schutz gegen neue `DateTime.now()`-Stellen bleiben.
 Teil 1 und Teil 4 sind Produktänderungen, kein Studiengerüst. Ob sie
 bleiben, ist eine Produktentscheidung.
 
-Backend: Für die Studie wurde am Backend nichts geändert. Es gibt nichts
-zurückzubauen. Nach der Studie meldet die App mit echter Zeit ihre Tokens
-wieder von selbst.
+Backend (Projekt `chrbvfaknykaycwumuba`):
+
+- `supabase/study/rollback_study_live_activity_push.sql` ausführen: entfernt
+  den Cron-Job `study-live-activity-dispatch`, die Funktion
+  `study_live_activity_dispatch()` und die Tabellen
+  `study_live_activity_updates` und `study_live_activity_tokens`.
+- Edge Function löschen: `supabase functions delete study-live-activity`.
+- Im Repository: `supabase/functions/study-live-activity/`,
+  `supabase/migrations/20261205140000_study_live_activity_push.sql`,
+  `supabase/study/`.
+
+Produktionstabellen wurden nicht geändert. Nach der Studie meldet die App
+mit echter Zeit ihre Tokens wieder von selbst.
