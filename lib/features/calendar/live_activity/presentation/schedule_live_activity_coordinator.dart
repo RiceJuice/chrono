@@ -1,3 +1,4 @@
+import 'package:chronoapp/core/time/app_clock.dart';
 import 'dart:async';
 
 import 'package:chronoapp/core/database/database_provider.dart';
@@ -53,7 +54,18 @@ class ScheduleLiveActivityCoordinator {
 
   bool get isRunning => _running;
 
+  /// `true`, solange die App mindestens eine Ablaufplan-Activity führt.
+  bool get hasActiveActivities => _activeCustomIds.isNotEmpty;
+
   static ScheduleLiveActivityCoordinator? instance;
+
+  /// Vergisst die geführten Activities, damit der nächste Abgleich sie neu
+  /// anlegt (nach „Alle Live Activities beenden“ oder neuer Studienzeit).
+  void forgetActivities() {
+    _activeCustomIds.clear();
+    _lastAppliedScheduleId.clear();
+    _lastContentFingerprint.clear();
+  }
 
   Future<void> start({void Function(UrlSchemeData data)? onUrlScheme}) async {
     if (_running) return;
@@ -100,6 +112,8 @@ class ScheduleLiveActivityCoordinator {
     _dbSub = null;
     _filterSub = null;
     _segmentTimerScheduler.dispose();
+    await _localScheduler.cancelAll();
+    forgetActivities();
   }
 
   Future<void> handleLocalNotificationPayload(String payload) async {
@@ -138,7 +152,7 @@ class ScheduleLiveActivityCoordinator {
   Future<void> _refresh() async {
     if (!_running) return;
 
-    final now = DateTime.now();
+    final now = AppClock.now();
     final today = AppDateTime.localDay(now);
     final dayAfterTomorrow = AppDateTime.addLocalCalendarDays(today, 2);
 
@@ -209,7 +223,7 @@ class ScheduleLiveActivityCoordinator {
     final filters = _ref.read(calendarFiltersProvider);
     final listFilter = _ref.read(scheduleListFilterProvider).value ??
         EventScheduleListFilter.all;
-    final now = DateTime.now();
+    final now = AppClock.now();
     final ends = <({String eventId, DateTime end})>[];
 
     for (final eventId in eventIds) {
@@ -276,7 +290,7 @@ class ScheduleLiveActivityCoordinator {
   Future<void> _reconcileActiveStateLocked() async {
     if (!_running) return;
 
-    final now = DateTime.now();
+    final now = AppClock.now();
     final today = AppDateTime.localDay(now);
     final dayAfterTomorrow = AppDateTime.addLocalCalendarDays(today, 2);
 

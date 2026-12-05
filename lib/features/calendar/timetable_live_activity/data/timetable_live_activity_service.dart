@@ -1,11 +1,13 @@
 import 'dart:convert';
 import 'dart:io' show Platform;
 
+import 'package:chronoapp/core/time/app_clock.dart';
 import 'package:chronoapp/features/calendar/live_activity/data/schedule_live_activity_service.dart';
 import 'package:chronoapp/features/calendar/live_activity/live_activity_constants.dart';
 import 'package:chronoapp/features/calendar/timetable_live_activity/domain/timetable_live_activity_snapshot.dart';
 import 'package:flutter/foundation.dart';
 import 'package:live_activities/live_activities.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Wrapper für Stundenplan-Live-Activities (teilt Plugin-Init mit Ablaufplan).
 class TimetableLiveActivityService {
@@ -48,6 +50,8 @@ Future<void> applyLiveActivityPush(Map<String, String> data) async {
   final activityId = data['activity-id'];
   final rawState = data['content-state'];
   if (activityId == null || rawState == null) return;
+  // Unter einer Studienzeit keine Server-Pushes mit echter Zeit anwenden (R12).
+  if (await _studyTimeActive()) return;
 
   try {
     final plugin = LiveActivities();
@@ -71,5 +75,17 @@ Future<void> applyLiveActivityPush(Map<String, String> data) async {
     if (kDebugMode) {
       debugPrint('[TimetableLiveActivity] push apply failed: $e\n$st');
     }
+  }
+}
+
+/// Liest die Studienzeit direkt aus dem Speicher: Im Hintergrund-Isolate ist
+/// die App-Uhr nicht geladen.
+Future<bool> _studyTimeActive() async {
+  try {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.reload();
+    return (preferences.getInt(kStudyTimeOffsetPreferenceKey) ?? 0) != 0;
+  } catch (_) {
+    return false;
   }
 }

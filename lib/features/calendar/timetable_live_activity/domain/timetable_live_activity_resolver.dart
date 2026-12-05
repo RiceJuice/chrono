@@ -1,3 +1,4 @@
+import 'package:chronoapp/core/time/app_clock.dart';
 import 'package:chronoapp/core/time/app_date_time.dart';
 import 'package:chronoapp/features/calendar/domain/filter/calendar_display_filters.dart';
 import 'package:chronoapp/features/calendar/domain/filter/calendar_filters_state.dart';
@@ -48,7 +49,7 @@ abstract final class TimetableLiveActivityResolver {
     String? Function(CalendarEntry entry)? imageUrlForEntry,
     DateTime? now,
   }) {
-    final clock = now ?? DateTime.now();
+    final clock = now ?? AppClock.now();
     final localDay = AppDateTime.localDay(day);
     if (!AppDateTime.isTodayLocal(localDay, now: clock)) {
       if (clock.isBefore(localDay)) return null;

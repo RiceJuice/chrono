@@ -1,3 +1,4 @@
+import 'package:chronoapp/core/time/app_clock.dart';
 import 'dart:async';
 
 import 'package:chronoapp/core/database/database_provider.dart';
@@ -46,7 +47,17 @@ class TimetableLiveActivityCoordinator {
 
   bool get isRunning => _running;
 
+  /// `true`, solange die App eine Stundenplan-Activity führt.
+  bool get hasActiveActivity => _activeCustomId != null;
+
   static TimetableLiveActivityCoordinator? instance;
+
+  /// Vergisst die geführte Activity, damit der nächste Abgleich sie neu
+  /// anlegt (nach „Alle Live Activities beenden“ oder neuer Studienzeit).
+  void forgetActivity() {
+    _activeCustomId = null;
+    _lastFingerprint = null;
+  }
 
   Future<void> start() async {
     if (_running) return;
@@ -98,6 +109,7 @@ class TimetableLiveActivityCoordinator {
     _changeTimer = null;
     _dbSub = null;
     _filterSub = null;
+    forgetActivity();
   }
 
   void _syncSoon() {
@@ -106,7 +118,7 @@ class TimetableLiveActivityCoordinator {
   }
 
   Future<void> _sync() async {
-    final now = DateTime.now();
+    final now = AppClock.now();
     final today = AppDateTime.localDay(now);
     final entries = await _dataSource.entriesForDay(today);
     final filters = _ref.read(calendarFiltersProvider);
@@ -148,7 +160,7 @@ class TimetableLiveActivityCoordinator {
     _boundaryTimer?.cancel();
     _boundaryTimer = null;
     if (at == null || !_running) return;
-    final delay = at.difference(DateTime.now());
+    final delay = at.difference(AppClock.now());
     _boundaryTimer = Timer(
       delay.isNegative ? Duration.zero : delay,
       () => unawaited(refreshNow()),

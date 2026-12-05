@@ -144,10 +144,13 @@ gestellt:
 - Widgets, die „heute“ beim Aufbau lesen, baut `AppClockRebuildScope`
   (`lib/core/time/app_clock_rebuild_scope.dart`) bei einer neuen
   Studienzeit sofort neu auf, ohne Zustand zu verlieren.
-- Die Live-Activity-Stellen (Nr. 28, 29, 31 bis 37, 45 bis 48) rechnen bis
-  Teil 3 weiter mit echter Zeit. Sie stehen deshalb vorübergehend in der
-  erlaubten Liste und werden in Teil 3 zusammen mit der Umrechnung in echte
-  Zeit für ActivityKit und lokale Benachrichtigungen umgestellt.
+- Die Live-Activity-Stellen (Nr. 28, 29, 31 bis 37, 45 bis 48) lesen seit
+  Teil 3 `AppClock.now()`. An der Übergabe an ActivityKit
+  (`liveActivityPayloadForSystem` in
+  `lib/features/calendar/live_activity/data/live_activity_study_time.dart`)
+  und an die lokalen Benachrichtigungen (`AppClock.toRealTime`) wird in echte
+  Zeit umgerechnet. Nr. 45 gibt es nach dem Merge von `main` nicht mehr (der
+  lokale Stundenplan-Scheduler wurde dort entfernt).
 
 ## Erlaubte `DateTime.now()`-Stellen
 
@@ -185,10 +188,4 @@ Echte Echtzeit-Stellen werden hier mit Begründung eingetragen.
 | `lib/features/settings/data/profile_avatar_repository.dart` | 1 | Dateiname beim Hochladen |
 | `lib/features/settings/presentation/helpers/calendar_defaults_display.dart` | 4 | Anzeige der Fächerwahl wie im Profil-Formular |
 | `lib/features/settings/presentation/widgets/settings_footer.dart` | 1 | Drei Taps öffnen den Studienmodus |
-| `lib/features/calendar/live_activity/data/schedule_live_activity_local_scheduler.dart` | 2 | Vorübergehend: wird in Teil 3 umgestellt |
-| `lib/features/calendar/live_activity/data/schedule_segment_timer_scheduler.dart` | 1 | Vorübergehend: wird in Teil 3 umgestellt |
-| `lib/features/calendar/live_activity/domain/schedule_live_activity_resolver.dart` | 3 | Vorübergehend: wird in Teil 3 umgestellt |
-| `lib/features/calendar/live_activity/presentation/schedule_live_activity_coordinator.dart` | 3 | Vorübergehend: wird in Teil 3 umgestellt |
-| `lib/features/calendar/timetable_live_activity/domain/timetable_live_activity_resolver.dart` | 1 | Vorübergehend: wird in Teil 3 umgestellt |
-| `lib/features/calendar/timetable_live_activity/presentation/timetable_live_activity_coordinator.dart` | 2 | Vorübergehend: wird in Teil 3 umgestellt |
 <!-- datetime-now-allowlist:end -->
