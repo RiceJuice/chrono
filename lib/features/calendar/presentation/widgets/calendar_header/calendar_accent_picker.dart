@@ -7,10 +7,12 @@ class CalendarAccentPicker extends StatelessWidget {
     super.key,
     required this.currentColor,
     required this.onColorChanged,
+    required this.onSelectedColorRemoved,
   });
 
   final Color currentColor;
   final ValueChanged<Color> onColorChanged;
+  final Future<void> Function() onSelectedColorRemoved;
 
   static const _swatchSize = 32.0;
   static const _swatchSpacing = 6.0;
@@ -35,6 +37,7 @@ class CalendarAccentPicker extends StatelessWidget {
         spacing: _swatchSpacing,
         shape: const RoundedRectangleBorder(borderRadius: _swatchRadius),
         onColorChanged: onColorChanged,
+        onSelectedColorRemoved: onSelectedColorRemoved,
       ),
     );
   }

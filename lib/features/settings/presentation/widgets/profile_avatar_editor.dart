@@ -294,6 +294,7 @@ class _ProfileAvatarEditorState extends ConsumerState<ProfileAvatarEditor> {
                     onColorChanged: busy
                         ? null
                         : (color) => _selectColor(color.toARGB32()),
+                    onSelectedColorRemoved: () async => _selectColor(null),
                     presets: [
                       _colorButton(
                         context,

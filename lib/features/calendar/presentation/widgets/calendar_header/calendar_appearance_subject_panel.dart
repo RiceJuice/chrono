@@ -93,18 +93,22 @@ class SubjectAccentColorPickerSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return CalendarAccentPicker(
       currentColor: currentColor,
-      onColorChanged: (color) {
-        HapticFeedback.selectionClick();
-        final userId = Supabase.instance.client.auth.currentUser?.id;
-        if (userId == null) return;
-        ref
-            .read(profileCalendarPreferencesRepositoryProvider)
-            .setSubjectAccent(
-              userId: userId,
-              subjectId: subjectId,
-              color: color,
-            );
-      },
+      onColorChanged: (color) => _setColor(ref, color),
+      onSelectedColorRemoved: () => _setColor(ref, null),
     );
+  }
+
+  Future<void> _setColor(WidgetRef ref, Color? color) {
+    HapticFeedback.selectionClick();
+    final userId = Supabase.instance.client.auth.currentUser?.id;
+    if (userId == null) return Future.value();
+    final repo = ref.read(profileCalendarPreferencesRepositoryProvider);
+    return color == null
+        ? repo.clearSubjectAccent(userId: userId, subjectId: subjectId)
+        : repo.setSubjectAccent(
+            userId: userId,
+            subjectId: subjectId,
+            color: color,
+          );
   }
 }

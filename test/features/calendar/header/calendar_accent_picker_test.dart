@@ -12,10 +12,11 @@ String colorLabel(Color color) =>
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  testWidgets('custom swatch stays beside the last preset when wrapping', (
-    tester,
-  ) async {
+  testWidgets('saved swatches follow presets in the same wrap', (tester) async {
     const color = Color(0xFF123456);
+    SharedPreferences.setMockInitialValues({
+      'custom_palette_colors': ['ff123456', 'ffaabbcc'],
+    });
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
@@ -26,6 +27,7 @@ void main() {
                 child: CalendarAccentPicker(
                   currentColor: color,
                   onColorChanged: (_) {},
+                  onSelectedColorRemoved: () async {},
                 ),
               ),
             ),
@@ -33,6 +35,7 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
 
     final lastPreset = find.byWidgetPredicate(
       (widget) =>
@@ -41,10 +44,16 @@ void main() {
           (widget.decoration as BoxDecoration).color ==
               kCalendarAccentPickerColors.last,
     );
-    final customSwatch = find.byTooltip('Eigene Farbe hinzufügen');
-    final distance =
-        tester.getCenter(customSwatch) - tester.getCenter(lastPreset);
-    expect(distance, const Offset(38, 0));
+    final first = find.byTooltip('Eigene Farbe #123456');
+    final second = find.byTooltip('Eigene Farbe #AABBCC');
+    final add = find.byTooltip('Eigene Farbe hinzufügen');
+    const swatchSpacing = Offset(38, 0);
+    expect(
+      tester.getCenter(first) - tester.getCenter(lastPreset),
+      swatchSpacing,
+    );
+    expect(tester.getCenter(second) - tester.getCenter(first), swatchSpacing);
+    expect(tester.getCenter(add) - tester.getCenter(second), swatchSpacing);
   });
 
   testWidgets(
@@ -67,6 +76,8 @@ void main() {
                       changes.add(color);
                       setState(() => selectedColor = color);
                     },
+                    onSelectedColorRemoved: () async =>
+                        setState(() => selectedColor = preset),
                   ),
                 ),
               ),
@@ -80,7 +91,6 @@ void main() {
 
       final swatch = find.byTooltip('Eigene Farbe hinzufügen');
       final wheel = find.byType(ColorPickerArea);
-      expect(find.text('Eigene Farben'), findsNothing);
 
       await tester.tap(swatch);
       await tester.pumpAndSettle();
@@ -95,7 +105,6 @@ void main() {
       await tester.tap(find.text('Abbrechen'));
       await tester.pumpAndSettle();
       expect(changes, isEmpty);
-      expect(find.text('Eigene Farben'), findsNothing);
 
       await tester.tap(swatch);
       await tester.pumpAndSettle();
@@ -139,15 +148,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(selectedColor.toARGB32(), expectedColor.toARGB32());
 
-      await tester.tap(find.text('Bearbeiten'));
+      await tester.longPress(first);
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.byTooltip('Farbe ${colorLabel(expectedColor)} löschen'),
-      );
+      expect(find.text('Eigene Farbe löschen?'), findsOneWidget);
+      await tester.tap(find.text('Abbrechen'));
       await tester.pumpAndSettle();
       expect(selectedColor.toARGB32(), expectedColor.toARGB32());
-      await tester.tap(find.text('Fertig'));
+      expect(first, findsOneWidget);
+
+      await tester.longPress(first);
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Löschen'));
+      await tester.pumpAndSettle();
+      expect(selectedColor, preset);
       expect(first, findsNothing);
       expect(second, findsOneWidget);
 

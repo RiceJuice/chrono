@@ -91,25 +91,36 @@ Future<void> openEditor(
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  testWidgets('a saved palette color can be selected for the profile', (
-    tester,
-  ) async {
-    SharedPreferences.setMockInitialValues({
-      'custom_palette_colors': ['ff123456', 'ffabcdef'],
-    });
-    final repository = RecordingAvatarRepository();
-    await openEditor(tester, repository);
+  testWidgets(
+    'long pressing the selected palette color resets the profile preview',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'custom_palette_colors': ['ff123456', 'ffabcdef'],
+      });
+      final repository = RecordingAvatarRepository();
+      await openEditor(tester, repository);
 
-    final color = find.byTooltip('Eigene Farbe #ABCDEF');
-    await tester.ensureVisible(color);
-    await tester.tap(color);
-    await tester.pumpAndSettle();
-    final preview = tester.widget<ProfileAvatarView>(
-      find.byType(ProfileAvatarView).first,
-    );
-    expect(preview.color, 0xffabcdef);
-    expect(repository.calls, 0);
-  });
+      final color = find.byTooltip('Eigene Farbe #ABCDEF');
+      await tester.ensureVisible(color);
+      await tester.tap(color);
+      await tester.pumpAndSettle();
+      final preview = find.byType(ProfileAvatarView).first;
+      expect(tester.widget<ProfileAvatarView>(preview).color, 0xffabcdef);
+
+      await tester.longPress(color);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Löschen'));
+      await tester.pumpAndSettle();
+      expect(color, findsNothing);
+      expect(find.byTooltip('Eigene Farbe #123456'), findsOneWidget);
+      expect(tester.widget<ProfileAvatarView>(preview).color, isNull);
+      expect(repository.calls, 0);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.iOS,
+      TargetPlatform.android,
+    }),
+  );
 
   testWidgets('initials editor fits a small screen with enlarged text', (
     tester,

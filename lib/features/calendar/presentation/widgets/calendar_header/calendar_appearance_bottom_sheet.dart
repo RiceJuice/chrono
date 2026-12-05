@@ -313,7 +313,11 @@ class _AccentColorPickerSection extends ConsumerWidget {
     final currentColor = overrides[accentType] ?? fallback;
 
     return CalendarAccentPicker(
+      key: ValueKey(accentType),
       currentColor: currentColor,
+      onSelectedColorRemoved: () => ref
+          .read(calendarAccentOverridesProvider.notifier)
+          .clearOverride(accentType),
       onColorChanged: (color) {
         HapticFeedback.selectionClick();
         ref
