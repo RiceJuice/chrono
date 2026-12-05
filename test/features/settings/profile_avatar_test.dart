@@ -1,3 +1,4 @@
+import 'package:chronoapp/core/widgets/app_apply_button.dart';
 import 'package:chronoapp/core/widgets/app_modal_sheet.dart';
 import 'package:chronoapp/features/settings/data/models/profile_avatar.dart';
 import 'package:chronoapp/features/settings/data/models/profile_snapshot.dart';
@@ -121,7 +122,14 @@ void main() {
       expect(calls.single.arguments['isDark'], isTrue);
       expect(find.text('Farbe auswählen'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Hinzufügen'));
+      final addButton = tester.widget<AppApplyButton>(
+        find.byWidgetPredicate(
+          (widget) => widget is AppApplyButton && widget.label == 'Hinzufügen',
+        ),
+      );
+      // Widget tests cannot deliver touches to the native Liquid Glass view.
+      expect(addButton.onPressed, isNotNull);
+      addButton.onPressed!();
       await tester.pumpAndSettle();
       expect(find.byTooltip('Eigene Farbe #123456'), findsOneWidget);
       final preview = tester.widget<ProfileAvatarView>(
