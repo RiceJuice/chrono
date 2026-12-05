@@ -39,6 +39,9 @@ struct LiveActivitiesAppAttributes: ActivityAttributes, Identifiable {
     var imageUrl: String?
     var eventId: String?
     var isPreStart: Bool?
+    /// Studienversion (R12): Versatz der Studienzeit in Millisekunden. Nur fuer
+    /// angezeigte Uhrzeiten; Countdown und Fortschritt bleiben auf echter Zeit.
+    var displayOffsetMs: Double?
   }
 
   var id = UUID()
@@ -90,9 +93,12 @@ private struct ScheduleLiveData {
   let nextSubtitle: String
   let segmentStart: Date
   let segmentEnd: Date
+  let displayOffsetMs: Double
 
   init(context: ActivityViewContext<LiveActivitiesAppAttributes>) {
     let source = LiveActivityDataSource(context: context)
+    displayOffsetMs = source.double(
+      "displayOffsetMs", stateValue: source.state.displayOffsetMs)
     currentTitle = source.string("currentTitle", stateValue: source.state.currentTitle)
     currentSubtitle = source.string("currentSubtitle", stateValue: source.state.currentSubtitle)
     eventId = source.string("eventId", stateValue: source.state.eventId)
@@ -110,11 +116,12 @@ private struct ScheduleLiveData {
   }
 }
 
-private func formatTime(_ date: Date) -> String {
+/// [offsetMs]: Versatz der Studienzeit (R12), sonst 0.
+private func formatTime(_ date: Date, offsetMs: Double = 0) -> String {
   let formatter = DateFormatter()
   formatter.locale = Locale(identifier: "de_DE")
   formatter.dateFormat = "HH:mm"
-  return formatter.string(from: date)
+  return formatter.string(from: date.addingTimeInterval(offsetMs / 1000))
 }
 
 private func compactTitle(_ title: String) -> String {
@@ -238,10 +245,13 @@ private struct TimetableLiveData {
   let mealImagePath: String?
   let remainingLessons: Int
   let isPreStart: Bool
+  let displayOffsetMs: Double
 
   init(context: ActivityViewContext<LiveActivitiesAppAttributes>) {
     let source = LiveActivityDataSource(context: context)
     dayDate = source.string("dayDate", stateValue: source.state.dayDate)
+    displayOffsetMs = source.double(
+      "displayOffsetMs", stateValue: source.state.displayOffsetMs)
 
     var resolvedCurrentTitle = source.string("currentTitle", stateValue: source.state.currentTitle)
     var resolvedCurrentSubtitle = source.string(
@@ -511,10 +521,11 @@ private struct SegmentTimeCountdownRow: View {
   let segmentStart: Date
   let segmentEnd: Date
   var timeFontSize: CGFloat = 13
+  var displayOffsetMs: Double = 0
 
   var body: some View {
     HStack(spacing: 4) {
-      Text(formatTime(segmentStart))
+      Text(formatTime(segmentStart, offsetMs: displayOffsetMs))
         .font(.system(size: timeFontSize, weight: .regular))
         .foregroundColor(.white)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -524,7 +535,7 @@ private struct SegmentTimeCountdownRow: View {
         fontSize: timeFontSize
       )
       .frame(maxWidth: .infinity, alignment: .center)
-      Text(formatTime(segmentEnd))
+      Text(formatTime(segmentEnd, offsetMs: displayOffsetMs))
         .font(.system(size: timeFontSize, weight: .regular))
         .foregroundColor(.white)
         .frame(maxWidth: .infinity, alignment: .trailing)
@@ -566,13 +577,15 @@ private struct LiveActivityProgressSection: View {
   var barOuterHeight: CGFloat = 15
   var horizontalPadding: CGFloat = 0
   var rowSpacing: CGFloat = 10
+  var displayOffsetMs: Double = 0
 
   var body: some View {
     VStack(spacing: rowSpacing) {
       SegmentTimeCountdownRow(
         segmentStart: segmentStart,
         segmentEnd: segmentEnd,
-        timeFontSize: timeFontSize
+        timeFontSize: timeFontSize,
+        displayOffsetMs: displayOffsetMs
       )
       SegmentTimerProgressBar(
         segmentStart: segmentStart,
@@ -661,9 +674,11 @@ private struct LessonProgressView: View {
         .accessibilityLabel(data.isPreStart ? "Zeit bis Unterrichtsbeginn" : "Fortschritt der Unterrichtsstunde")
       }
       HStack {
-        Text(data.isPreStart ? "Pause" : formatTime(data.segmentStart))
+        Text(
+          data.isPreStart
+            ? "Pause" : formatTime(data.segmentStart, offsetMs: data.displayOffsetMs))
         Spacer()
-        Text(formatTime(data.segmentEnd))
+        Text(formatTime(data.segmentEnd, offsetMs: data.displayOffsetMs))
       }
       .font(.caption2.monospacedDigit())
       .foregroundStyle(.secondary)
@@ -795,7 +810,8 @@ private struct ScheduleProgressSection: View {
       fillColor: scheduleFillColor,
       timeFontSize: timeFontSize,
       barOuterHeight: barOuterHeight,
-      horizontalPadding: horizontalPadding
+      horizontalPadding: horizontalPadding,
+      displayOffsetMs: data.displayOffsetMs
     )
   }
 }
@@ -1052,7 +1068,7 @@ struct ChronoScheduleLiveActivity: Widget {
         }
       } compactLeading: {
         if data.hasNext {
-          Text(formatTime(data.segmentEnd))
+          Text(formatTime(data.segmentEnd, offsetMs: data.displayOffsetMs))
             .font(.footnote.monospacedDigit().weight(.semibold))
             .foregroundColor(.white)
             .lineLimit(1)
