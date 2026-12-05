@@ -18,3 +18,8 @@
 - Committe ausschließlich Änderungen, die du in der aktuellen Aufgabe selbst vorgenommen hast. Übernimm keine bereits vorhandenen oder fremden Änderungen aus dem Arbeitsverzeichnis; verwende insbesondere nicht pauschal `git add -A`.
 - Push den Commit zum konfigurierten GitHub-Upstream, wenn der aktuelle Branch und sein Upstream eindeutig sind und der Push ohne Force-Push möglich ist.
 - Führe niemals einen Force-Push aus und ändere oder überschreibe keine vorhandenen Commits. Wenn der Branch detached ist, kein klarer Upstream besteht oder der Push nicht sicher zugeordnet werden kann, erstelle keinen Push und melde kurz, was dafür fehlt.
+
+## TestFlight-Text im Abschlussbericht
+
+- Wenn du für die Aufgabe mindestens einen Commit erstellt hast, beende den Abschlussbericht immer mit einem Abschnitt „TestFlight – Was soll getestet werden?“. Gib den fertigen Text in einem eigenen Klartext-Codeblock zum direkten Kopieren an.
+- Schreibe kurz und verständlich für TestFlight-Tester. Fasse die sichtbaren Änderungen der Commits zusammen und nenne konkrete Schritte, wenn etwas gezielt getestet werden soll. Bei rein internen Änderungen gib einen kurzen, passenden Hinweis zum Build.
