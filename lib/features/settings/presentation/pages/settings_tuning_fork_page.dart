@@ -158,6 +158,7 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
   }
 
   void _changePreset(TuningPitchName pitch) {
+    if (_choosingNote || pitch.note != _note) return;
     if (pitch == _presetPitch && _customFrequency == null) return;
     unawaited(HapticFeedback.selectionClick());
     setState(() {
@@ -169,7 +170,16 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
   }
 
   void _changeFrequency(double frequency) {
-    setState(() => _customFrequency = frequency);
+    final preset = tuningForkPresetAt(frequency, preferred: _presetPitch);
+    setState(() {
+      _customFrequency = frequency;
+      if (preset != null) {
+        _note = preset.note;
+        _accidental = preset.accidental;
+        _octave = preset.octave;
+        _choosingNote = false;
+      }
+    });
     _schedulePrepare();
   }
 
@@ -713,7 +723,8 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
           child: _choosingNote
               ? TuningNotePicker(onSelected: _selectNote)
               : TuningPitchCarousel(
-                  initialPitch: _presetPitch,
+                  key: ValueKey(_note),
+                  pitch: _presetPitch,
                   onSelected: _changePreset,
                 ),
         ),

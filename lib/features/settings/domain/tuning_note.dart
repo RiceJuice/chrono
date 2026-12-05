@@ -1,3 +1,8 @@
+import 'package:chronoapp/features/settings/domain/tuning_pitch_label.dart';
+
+const tuningForkMinOctave = 2;
+const tuningForkMaxOctave = 6;
+
 /// Stammtöne in deutscher Schreibweise.
 enum TuningNote {
   c('C', 0),
@@ -87,4 +92,41 @@ class TuningPitchName {
 
   @override
   int get hashCode => Object.hash(note, accidental, octave);
+}
+
+/// Ein verfügbarer Preset-Ton für den ganzzahligen Wert des Hertz-Reglers.
+TuningPitchName? tuningForkPresetAt(
+  double frequency, {
+  TuningPitchName? preferred,
+}) {
+  if (!frequency.isFinite || frequency <= 0) return null;
+  final midiFloat = tuningMidiFloatForFrequency(frequency);
+  if (!midiFloat.isFinite) return null;
+  final midi = midiFloat.round();
+  if (tuningTemperedFrequencyHzForMidi(midi).roundToDouble() != frequency) {
+    return null;
+  }
+
+  for (final pitch in [
+    TuningPitchName.fromMidi(midi, preferred: preferred),
+    TuningPitchName.fromMidi(midi),
+    // Auch die chromatischen Randtöne C♭2 und H♯6 sind auswählbar.
+    const TuningPitchName(
+      TuningNote.c,
+      TuningAccidental.flat,
+      tuningForkMinOctave,
+    ),
+    const TuningPitchName(
+      TuningNote.h,
+      TuningAccidental.sharp,
+      tuningForkMaxOctave,
+    ),
+  ]) {
+    if (pitch.midi == midi &&
+        pitch.octave >= tuningForkMinOctave &&
+        pitch.octave <= tuningForkMaxOctave) {
+      return pitch;
+    }
+  }
+  return null;
 }

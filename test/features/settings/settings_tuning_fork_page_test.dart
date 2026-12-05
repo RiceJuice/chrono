@@ -233,6 +233,39 @@ void main() {
     expect(find.byType(TuningNotePicker), findsOneWidget);
   });
 
+  testWidgets('ganze Hertz zentrieren den passenden Preset-Ton', (
+    tester,
+  ) async {
+    final page = await _pumpPage(tester);
+    final control = find.byType(TuningFrequencyControl);
+    final carousel = find.byType(TuningPitchCarousel);
+
+    Future<void> swipeTo(double steps) async {
+      final gesture = await tester.startGesture(tester.getCenter(control));
+      await gesture.moveBy(Offset(steps.isNegative ? -28 : 28, 0));
+      await gesture.moveBy(Offset(steps * 8, 0));
+      await gesture.up();
+      await tester.pumpAndSettle();
+    }
+
+    await swipeTo(-48);
+    expect(find.text('392 Hz'), findsOneWidget);
+    expect(
+      tester.getCenter(find.text('G4')).dx,
+      closeTo(tester.getCenter(carousel).dx, 0.5),
+    );
+
+    await swipeTo(23);
+    expect(find.text('415 Hz'), findsOneWidget);
+    expect(
+      tester.getCenter(find.text('G♯4')).dx,
+      closeTo(tester.getCenter(carousel).dx, 0.5),
+    );
+    await tester.tap(find.bySemanticsLabel('Stimmgabel anschlagen'));
+    await tester.pump();
+    expect(page.player.plays.single.frequency, 415);
+  });
+
   testWidgets('beim Tabwechsel verstummt die Gabel und der Sensor ruht', (
     tester,
   ) async {

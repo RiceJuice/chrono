@@ -61,6 +61,21 @@ void main() {
     });
   });
 
+  test('ganze Hertz treffen nur verfügbare, gleich gerundete Presets', () {
+    const aFlat = TuningPitchName(TuningNote.a, TuningAccidental.flat, 4);
+
+    expect(tuningForkPresetAt(415, preferred: aFlat), aFlat);
+    expect(tuningForkPresetAt(442), isNull);
+    expect(
+      tuningForkPresetAt(62),
+      const TuningPitchName(TuningNote.c, TuningAccidental.flat, 2),
+    );
+    expect(
+      tuningForkPresetAt(2093),
+      const TuningPitchName(TuningNote.h, TuningAccidental.sharp, 6),
+    );
+  });
+
   group('TuningPitchReading', () {
     test('misst die Abweichung in Cent', () {
       const reading = TuningPitchReading(frequency: 440, midiNote: 69);

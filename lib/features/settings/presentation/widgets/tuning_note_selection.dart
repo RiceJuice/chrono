@@ -89,11 +89,11 @@ class _TuningNotePickerState extends State<TuningNotePicker> {
 class TuningPitchCarousel extends StatefulWidget {
   const TuningPitchCarousel({
     super.key,
-    required this.initialPitch,
+    required this.pitch,
     required this.onSelected,
   });
 
-  final TuningPitchName initialPitch;
+  final TuningPitchName pitch;
   final ValueChanged<TuningPitchName> onSelected;
 
   @override
@@ -101,15 +101,17 @@ class TuningPitchCarousel extends StatefulWidget {
 }
 
 class _TuningPitchCarouselState extends State<TuningPitchCarousel> {
-  static const _minOctave = 2;
-  static const _maxOctave = 6;
   static const _viewportFraction = 0.34;
   late final _pitches = [
-    for (var octave = _minOctave; octave <= _maxOctave; octave++)
+    for (
+      var octave = tuningForkMinOctave;
+      octave <= tuningForkMaxOctave;
+      octave++
+    )
       for (final accidental in TuningAccidental.values)
-        TuningPitchName(widget.initialPitch.note, accidental, octave),
+        TuningPitchName(widget.pitch.note, accidental, octave),
   ];
-  late int _selected = _pitches.indexOf(widget.initialPitch);
+  late int _selected = _pitches.indexOf(widget.pitch);
   late final _controller = PageController(
     initialPage: _selected,
     keepPage: false,
@@ -117,8 +119,22 @@ class _TuningPitchCarouselState extends State<TuningPitchCarousel> {
   );
 
   void _select(int index) {
+    if (index == _selected) return;
     setState(() => _selected = index);
     widget.onSelected(_pitches[index]);
+  }
+
+  @override
+  void didUpdateWidget(TuningPitchCarousel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final index = _pitches.indexOf(widget.pitch);
+    if (index == _selected) return;
+    _selected = index;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _selected == index && _controller.hasClients) {
+        _controller.jumpToPage(index);
+      }
+    });
   }
 
   void _goTo(int index) {
