@@ -28,15 +28,17 @@ abstract final class CalendarNowAnchor {
   }) {
     final clock = now ?? DateTime.now();
     for (var i = 0; i < schedules.length; i++) {
-      final end = scheduleEffectiveEndAt(schedules, i);
+      final end = scheduleActiveUntilAt(schedules, i);
       if (AppDateTime.toLocal(end).isAfter(clock)) return i;
     }
     return schedules.length;
   }
 
-  /// Effektives Segmentende: explizite [endTime], sonst Start des nächsten Punkts,
-  /// sonst +45 Minuten (letzter Punkt ohne Ende).
-  static DateTime scheduleEffectiveEnd(
+  /// Eingetragene Endzeit oder Start des nächsten Punkts.
+  ///
+  /// `null`, wenn der Punkt offen endet (letzter Punkt ohne Endzeit). Es wird
+  /// bewusst keine Dauer erfunden.
+  static DateTime? scheduleEffectiveEnd(
     EventSchedule schedule, {
     EventSchedule? next,
   }) {
@@ -46,17 +48,26 @@ abstract final class CalendarNowAnchor {
     if (next != null) {
       return AppDateTime.toLocal(next.startTime);
     }
-    return AppDateTime.toLocal(schedule.startTime)
-        .add(const Duration(minutes: 45));
+    return null;
   }
 
-  static DateTime scheduleEffectiveEndAt(
+  /// Bis wann ein Punkt als laufend gilt. Offene Punkte laufen bis zum Ende
+  /// ihres Kalendertags. Nur für Vergangen-/Jetzt-Logik, nie zur Anzeige.
+  static DateTime scheduleActiveUntil(
+    EventSchedule schedule, {
+    EventSchedule? next,
+  }) {
+    return scheduleEffectiveEnd(schedule, next: next) ??
+        AppDateTime.addLocalCalendarDays(schedule.startTime, 1);
+  }
+
+  static DateTime scheduleActiveUntilAt(
     List<EventSchedule> schedules,
     int index,
   ) {
     final schedule = schedules[index];
     final next = index + 1 < schedules.length ? schedules[index + 1] : null;
-    return scheduleEffectiveEnd(schedule, next: next);
+    return scheduleActiveUntil(schedule, next: next);
   }
 
   static bool scheduleIsPast(
@@ -65,7 +76,7 @@ abstract final class CalendarNowAnchor {
     DateTime? now,
   }) {
     return AppDateTime.isPastInstant(
-      scheduleEffectiveEnd(schedule, next: next),
+      scheduleActiveUntil(schedule, next: next),
       now: now,
     );
   }

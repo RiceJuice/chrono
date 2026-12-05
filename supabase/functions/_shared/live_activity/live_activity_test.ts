@@ -296,3 +296,43 @@ Deno.test("Ablaufplan mit Filter mine: fremde Stimme ausgeblendet", () => {
   assertEquals(state.segmentEndMs, Date.parse("2027-01-16T18:00:00Z"));
   assertEquals(state.nextTitle, "Konzert");
 });
+
+Deno.test("letzter Ablaufpunkt ohne Endzeit zeigt keinen Countdown", () => {
+  const info = {
+    event_id: "e1",
+    title: "Tour",
+    location: "",
+    choir: [],
+    voices: [],
+    day_end: "2026-12-05T23:00:00Z",
+  };
+  const points: SchedulePoint[] = [{
+    id: "p1",
+    title: "Abendfreizeit",
+    location: "",
+    start: "2026-12-05T18:15:00Z",
+    end: "2026-12-05T23:00:00Z",
+    raw_end: null,
+    choir: [],
+    voices: [],
+  }];
+  const profile = { choir: null, voice: null };
+  const state = scheduleContentState(
+    info,
+    points,
+    profile,
+    "all",
+    new Date("2026-12-05T20:00:00Z"),
+  )!;
+  assertEquals(state.segmentEndMs, state.segmentStartMs);
+  assertEquals(
+    scheduleContentState(
+      info,
+      points,
+      profile,
+      "all",
+      new Date("2026-12-05T23:00:00Z"),
+    ),
+    null,
+  );
+});

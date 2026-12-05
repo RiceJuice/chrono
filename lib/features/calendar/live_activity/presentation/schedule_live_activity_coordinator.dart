@@ -231,10 +231,10 @@ class ScheduleLiveActivityCoordinator {
       if (visibleToday.isEmpty) continue;
 
       visibleToday.sort((a, b) => a.startTime.compareTo(b.startTime));
-      var dayEnd = CalendarNowAnchor.scheduleEffectiveEnd(visibleToday.first);
+      var dayEnd = CalendarNowAnchor.scheduleActiveUntil(visibleToday.first);
       for (var i = 0; i < visibleToday.length; i++) {
         final next = i + 1 < visibleToday.length ? visibleToday[i + 1] : null;
-        final end = CalendarNowAnchor.scheduleEffectiveEnd(
+        final end = CalendarNowAnchor.scheduleActiveUntil(
           visibleToday[i],
           next: next,
         );

@@ -10,9 +10,9 @@ export type SchedulePoint = {
   title: string;
   location: string;
   start: string;
-  /** Effektives Ende ueber alle Punkte (Endzeit, sonst naechster Punkt). */
+  /** Laeuft bis: Endzeit, sonst naechster Punkt, sonst Tagesende. */
   end: string;
-  /** Eingetragene Endzeit oder null. */
+  /** Eingetragene Endzeit (nach dem Start) oder null. */
   raw_end: string | null;
   choir: string[];
   voices: string[];
@@ -24,6 +24,8 @@ export type EventInfo = {
   location: string;
   choir: string[];
   voices: string[];
+  /** Ende des Kalendertags (Europe/Berlin): offene letzte Punkte laufen bis hier. */
+  day_end?: string;
 };
 
 export type ChoirProfile = { choir: string | null; voice: string | null };
@@ -83,12 +85,16 @@ export function scheduleContentState(
     const next = sorted[i + 1];
     const startMs = Date.parse(current.start);
     // Ende innerhalb der sichtbaren Punkte neu bestimmen (Filter "mine").
+    // Ohne Endzeit und ohne naechsten Punkt gibt es kein Ende: keine Dauer
+    // erfinden, sondern bis Tagesende laufen und keinen Countdown zeigen.
     const endMs = current.raw_end
       ? Date.parse(current.raw_end)
       : next
       ? Date.parse(next.start)
-      : startMs + 45 * 60_000;
-    if (nowMs >= endMs) continue;
+      : null;
+    const activeUntilMs = endMs ??
+      (info.day_end ? Date.parse(info.day_end) : Date.parse(current.end));
+    if (nowMs >= activeUntilMs) continue;
     if (i === 0 && nowMs < startMs) return null;
 
     return {
@@ -101,7 +107,7 @@ export function scheduleContentState(
       nextTitle: next?.title ?? "",
       nextSubtitle: next?.location ?? "",
       segmentStartMs: startMs,
-      segmentEndMs: endMs,
+      segmentEndMs: endMs ?? startMs,
     };
   }
   return null;
