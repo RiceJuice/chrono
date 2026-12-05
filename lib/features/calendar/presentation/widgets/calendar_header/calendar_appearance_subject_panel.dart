@@ -1,9 +1,8 @@
 import 'package:chronoapp/features/calendar/domain/preview/calendar_appearance_config.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/subjects_providers.dart';
-import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/accent_picker_colors.dart';
+import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/calendar_accent_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -92,79 +91,20 @@ class SubjectAccentColorPickerSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: BlockPicker(
-        key: ValueKey('subject-$subjectId-${currentColor.toARGB32()}'),
-        pickerColor: currentColor,
-        availableColors: kCalendarAccentPickerColors,
-        layoutBuilder: calendarAccentBlockPickerLayout,
-        itemBuilder: calendarAccentBlockPickerItem,
-        onColorChanged: (color) {
-          HapticFeedback.selectionClick();
-          final userId = Supabase.instance.client.auth.currentUser?.id;
-          if (userId == null) return;
-          ref
-              .read(profileCalendarPreferencesRepositoryProvider)
-              .setSubjectAccent(
-                userId: userId,
-                subjectId: subjectId,
-                color: color,
-              );
-        },
-      ),
+    return CalendarAccentPicker(
+      currentColor: currentColor,
+      onColorChanged: (color) {
+        HapticFeedback.selectionClick();
+        final userId = Supabase.instance.client.auth.currentUser?.id;
+        if (userId == null) return;
+        ref
+            .read(profileCalendarPreferencesRepositoryProvider)
+            .setSubjectAccent(
+              userId: userId,
+              subjectId: subjectId,
+              color: color,
+            );
+      },
     );
   }
-}
-
-Widget calendarAccentBlockPickerLayout(
-  BuildContext context,
-  List<Color> colors,
-  PickerItem child,
-) {
-  return SizedBox(
-    width: double.infinity,
-    child: Wrap(
-      alignment: WrapAlignment.center,
-      spacing: 6,
-      runSpacing: 6,
-      children: [for (final color in colors) child(color)],
-    ),
-  );
-}
-
-Widget calendarAccentBlockPickerItem(
-  Color color,
-  bool isCurrentColor,
-  void Function() changeColor,
-) {
-  return Container(
-    decoration: BoxDecoration(
-      color: color,
-      borderRadius: BorderRadius.circular(6),
-      boxShadow: [
-        BoxShadow(
-          color: color.withValues(alpha: 0.4),
-          offset: const Offset(0, 1),
-          blurRadius: 4,
-        ),
-      ],
-    ),
-    child: Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(6),
-        onTap: changeColor,
-        child: SizedBox(
-          width: 32,
-          height: 32,
-          child: AnimatedOpacity(
-            duration: const Duration(milliseconds: 160),
-            opacity: isCurrentColor ? 1 : 0,
-            child: const Icon(Icons.check, color: Colors.white, size: 18),
-          ),
-        ),
-      ),
-    ),
-  );
 }
