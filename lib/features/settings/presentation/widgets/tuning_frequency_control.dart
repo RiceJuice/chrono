@@ -1,6 +1,7 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' show NumberFormat;
 
 /// Die Frequenz lässt sich direkt an der Hertz-Anzeige verschieben.
 class TuningFrequencyControl extends StatefulWidget {
@@ -91,13 +92,23 @@ class _TuningFrequencyControlState extends State<TuningFrequencyControl> {
         child: Focus(
           includeSemantics: false,
           onFocusChange: (focused) => setState(() => _focused = focused),
-          child: GestureDetector(
+          child: RawGestureDetector(
             behavior: HitTestBehavior.opaque,
             excludeFromSemantics: true,
-            onHorizontalDragStart: _startDrag,
-            onHorizontalDragUpdate: _updateDrag,
-            onHorizontalDragEnd: (_) => _finishDrag(),
-            onHorizontalDragCancel: _finishDrag,
+            gestures: {
+              HorizontalDragGestureRecognizer:
+                  GestureRecognizerFactoryWithHandlers<
+                    HorizontalDragGestureRecognizer
+                  >(
+                    HorizontalDragGestureRecognizer.new,
+                    (recognizer) => recognizer
+                      ..onlyAcceptDragOnThreshold = true
+                      ..onStart = _startDrag
+                      ..onUpdate = _updateDrag
+                      ..onCancel = _finishDrag
+                      ..onEnd = (_) => _finishDrag(),
+                  ),
+            },
             child: SizedBox(
               width: 248,
               child: ConstrainedBox(
@@ -140,15 +151,43 @@ class _TuningFrequencyControlState extends State<TuningFrequencyControl> {
                     ),
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Text(
-                        _display(value),
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.headlineSmall?.copyWith(
-                          color: scheme.primary,
-                          decoration: _focused
-                              ? TextDecoration.underline
-                              : null,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween(end: dragging ? 0.0 : 0.62),
+                        duration: duration,
+                        builder: (context, opacity, label) {
+                          final hintColor = scheme.onSurfaceVariant.withValues(
+                            alpha: opacity,
+                          );
+                          return Row(
+                            mainAxisSize: MainAxisSize.min,
+                            textDirection: TextDirection.ltr,
+                            children: [
+                              Icon(
+                                Icons.chevron_left_rounded,
+                                size: 18,
+                                color: hintColor,
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(child: label!),
+                              const SizedBox(width: 6),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                size: 18,
+                                color: hintColor,
+                              ),
+                            ],
+                          );
+                        },
+                        child: Text(
+                          _display(value),
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.headlineSmall?.copyWith(
+                            color: scheme.primary,
+                            decoration: _focused
+                                ? TextDecoration.underline
+                                : null,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
                         ),
                       ),
                     ),

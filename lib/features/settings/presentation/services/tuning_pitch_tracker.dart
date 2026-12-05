@@ -5,9 +5,9 @@ import 'package:pitch_detector_dart/pitch_detector.dart';
 
 /// Wandelt Mikrofon-Rohdaten in die Frequenz der Singstimme um.
 ///
-/// Leise Blöcke und unplausible Ergebnisse werden verworfen. Der Median über
-/// die letzten Messungen glättet Vibrato und einzelne Oktavfehler. Bleibt die
-/// Stimme eine Weile aus, meldet der Tracker `null`.
+/// Leise Blöcke und unplausible Ergebnisse werden verworfen. Der Median
+/// begrenzt den Einfluss von Ausreißern, und der Mittelwert seiner Umgebung
+/// dämpft Vibrato. Bleibt die Stimme eine Weile aus, meldet der Tracker `null`.
 class TuningPitchTracker {
   TuningPitchTracker({
     this.sampleRate = PitchDetector.DEFAULT_SAMPLE_RATE,
@@ -36,7 +36,7 @@ class TuningPitchTracker {
   final double minimumFrequency;
   final double maximumFrequency;
 
-  /// Anzahl der Messungen, über die der Median gebildet wird.
+  /// Anzahl der Messungen, die in die Glättung einfließen.
   final int smoothingWindow;
 
   /// Nach so langer Stille gilt der Ton als beendet.
@@ -96,7 +96,7 @@ class TuningPitchTracker {
     _hasVoice = true;
     _recent.add(frequency);
     if (_recent.length > smoothingWindow) _recent.removeAt(0);
-    return (frequency: _median(_recent));
+    return (frequency: _smoothedFrequency(_recent));
   }
 
   Future<double?> _voiceFrequency(Float64List samples) async {
@@ -116,12 +116,27 @@ class TuningPitchTracker {
               blockSize)
           .ceil();
 
-  static double _median(List<double> values) {
+  static double _smoothedFrequency(List<double> values) {
     final sorted = [...values]..sort();
     final middle = sorted.length ~/ 2;
-    return sorted.length.isOdd
+    final median = sorted.length.isOdd
         ? sorted[middle]
         : (sorted[middle - 1] + sorted[middle]) / 2;
+
+    // Knapp unter einem Halbton: Kleine Schwankungen ausmitteln, ohne
+    // Messungen eines bisherigen Tons über einen Tonwechsel mitzuschleppen.
+    const nearbyRatio = 1.05;
+    final lower = median / nearbyRatio;
+    final upper = median * nearbyRatio;
+    var sum = 0.0;
+    var count = 0;
+    for (final frequency in sorted) {
+      if (frequency >= lower && frequency <= upper) {
+        sum += frequency;
+        count++;
+      }
+    }
+    return count == 0 ? median : sum / count;
   }
 }
 

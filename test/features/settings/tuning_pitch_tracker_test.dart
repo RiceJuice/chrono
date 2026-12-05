@@ -113,6 +113,19 @@ void main() {
       expect(results.every((value) => (value! - 440).abs() < 2), isTrue);
     });
 
+    test('dämpft Vibrato und folgt einer neuen Note', () async {
+      final results = await _track(
+        _concat([
+          for (var i = 0; i < 16; i++) _tone(i.isEven ? 432 : 448, blocks: 1),
+          _tone(466.16, blocks: 9),
+        ]),
+      );
+
+      expect(results.skip(8).take(8), everyElement(closeTo(440, 2)));
+      expect(results[20], greaterThan(460));
+      expect(results.last, closeTo(466.16, 2));
+    });
+
     test('Abbestellen wirkt sofort, auch während Stille', () async {
       final pcm = StreamController<Uint8List>();
       final subscription = TuningPitchTracker()

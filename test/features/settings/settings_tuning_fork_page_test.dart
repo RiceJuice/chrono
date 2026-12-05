@@ -7,6 +7,7 @@ import 'package:chronoapp/features/settings/presentation/providers/tuning_fork_p
 import 'package:chronoapp/features/settings/presentation/services/tuning_pitch_detector.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/settings_tuning_fork_button.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/tuning_frequency_control.dart';
+import 'package:chronoapp/features/settings/presentation/widgets/tuning_note_selection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -121,11 +122,19 @@ void main() {
       double frequency() =>
           tester.widget<TuningFrequencyControl>(control).frequency;
       double glassOpacity() => tester.widget<AnimatedOpacity>(glass).opacity;
+      double arrowOpacity(IconData icon) => tester
+          .widget<Icon>(
+            find.descendant(of: control, matching: find.byIcon(icon)),
+          )
+          .color!
+          .a;
 
       await tester.tap(find.text('440 Hz'));
       await tester.pumpAndSettle();
       expect(frequency(), 440);
       expect(glassOpacity(), 0);
+      expect(arrowOpacity(Icons.chevron_left_rounded), greaterThan(0));
+      expect(arrowOpacity(Icons.chevron_right_rounded), greaterThan(0));
 
       final gesture = await tester.startGesture(tester.getCenter(control));
       await tester.pump();
@@ -133,6 +142,9 @@ void main() {
       await gesture.moveBy(const Offset(28, 0));
       await tester.pump();
       expect(glassOpacity(), 1);
+      await tester.pump(const Duration(milliseconds: 170));
+      expect(arrowOpacity(Icons.chevron_left_rounded), 0);
+      expect(arrowOpacity(Icons.chevron_right_rounded), 0);
       final start = frequency();
 
       await gesture.moveBy(const Offset(8, 0));
@@ -147,6 +159,8 @@ void main() {
       await gesture.up();
       await tester.pumpAndSettle();
       expect(glassOpacity(), 0);
+      expect(arrowOpacity(Icons.chevron_left_rounded), greaterThan(0));
+      expect(arrowOpacity(Icons.chevron_right_rounded), greaterThan(0));
 
       await tester.tap(fork);
       await tester.pump();
@@ -177,6 +191,46 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('440 Hz'), findsOneWidget);
+  });
+
+  testWidgets('Grundton und Tonvariante lassen sich nacheinander wischen', (
+    tester,
+  ) async {
+    final page = await _pumpPage(tester);
+    final carousel = find.byType(TuningPitchCarousel);
+    final c = tester.getCenter(find.text('C'));
+    final g = tester.getCenter(find.text('G'));
+
+    final gesture = await tester.startGesture(c);
+    await gesture.moveTo(g);
+    await tester.pump();
+    expect(carousel, findsNothing);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(carousel, findsOneWidget);
+    expect(find.text('G4').hitTestable(), findsOneWidget);
+
+    final cellWidth = tester.getSize(carousel).width * 0.34;
+    await tester.timedDrag(
+      carousel,
+      Offset(-cellWidth, 0),
+      const Duration(milliseconds: 400),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('G♯4').hitTestable(), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Stimmgabel anschlagen'));
+    await tester.pump();
+    expect(page.player.plays.single.frequency, closeTo(415.30, 0.01));
+
+    await tester.tap(find.text('G♭5').hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Stimmgabel anschlagen'));
+    await tester.pump();
+    expect(page.player.plays.last.frequency, closeTo(739.99, 0.01));
+
+    await tester.tap(find.text('Ton wechseln'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TuningNotePicker), findsOneWidget);
   });
 
   testWidgets('beim Tabwechsel verstummt die Gabel und der Sensor ruht', (
@@ -364,6 +418,32 @@ void main() {
     await tester.pumpAndSettle();
     expect(page.detector.stops, 1);
     expect(find.text('Sauber'), findsNothing);
+  });
+
+  testWidgets('Singen und Klopfen wechseln Mikrofon und Sensor exklusiv', (
+    tester,
+  ) async {
+    final page = await _pumpPage(tester);
+    final singing = _chip('Singen');
+    final motion = _chip('Klopfen');
+    expect(_isSelected(tester, 'Klopfen'), isTrue);
+    expect(page.sensor.hasListener, isTrue);
+
+    await tester.tap(singing);
+    await tester.pumpAndSettle();
+    expect(_isSelected(tester, 'Singen'), isTrue);
+    expect(_isSelected(tester, 'Klopfen'), isFalse);
+    expect(page.detector.starts, 1);
+    expect(page.sensor.hasListener, isFalse);
+    await page.holdPhone(knock: true);
+    expect(page.player.plays, isEmpty);
+
+    await tester.tap(motion);
+    await tester.pumpAndSettle();
+    expect(_isSelected(tester, 'Singen'), isFalse);
+    expect(_isSelected(tester, 'Klopfen'), isTrue);
+    expect(page.detector.stops, 1);
+    expect(page.sensor.hasListener, isTrue);
   });
 
   testWidgets('ohne Mikrofonerlaubnis erscheint ein Hinweis', (tester) async {
