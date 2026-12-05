@@ -68,7 +68,7 @@ class TuningForkStrikeDetector {
   TuningForkStrikeDetector({
     this.onsetThreshold = 0.8,
     this.strikeThreshold = 1.4,
-    this.fullStrength = 4.5,
+    this.fullStrength = 6.0,
     this.confirmationWindow = const Duration(milliseconds: 20),
     this.refractoryPeriod = const Duration(milliseconds: 150),
     this.predictionStep = const Duration(milliseconds: 7),
@@ -85,8 +85,8 @@ class TuningForkStrikeDetector {
   /// Mindeststärke in g, ab der ein Anschlag als solcher gilt.
   final double strikeThreshold;
 
-  /// Stärke in g, die der vollen Intensität entspricht. Ein fester Klopfer ans
-  /// Knie soll die volle Lautstärke erreichen.
+  /// Stärke in g, die der vollen Intensität entspricht. Der Abstand zur
+  /// Erkennungsschwelle lässt auch bei kräftigeren Anschlägen Abstufungen zu.
   final double fullStrength;
 
   /// Zeitspanne nach Beginn des Aufpralls, in der dessen Stärke gemessen wird.

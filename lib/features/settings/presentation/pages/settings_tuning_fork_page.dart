@@ -17,12 +17,12 @@ import 'package:chronoapp/features/settings/presentation/widgets/tuning_accent.d
 import 'package:chronoapp/features/settings/presentation/widgets/tuning_accidental_mark.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/tuning_fork_effects.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/tuning_fork_model.dart';
+import 'package:chronoapp/features/settings/presentation/widgets/tuning_frequency_control.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/tuning_pitch_readout.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 const _motionDuration = Duration(milliseconds: 350);
 const _motionCurve = Curves.easeOutCubic;
@@ -54,9 +54,6 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
     with SingleTickerProviderStateMixin {
   static const _minOctave = 2;
   static const _maxOctave = 6;
-  static const _minFrequency = 60.0;
-  static const _maxFrequency = 2100.0;
-  static final _frequencyFormat = NumberFormat('0.##', 'de');
 
   final _resonance = TuningForkResonance();
   final _frameTime = ValueNotifier<Duration>(Duration.zero);
@@ -73,7 +70,6 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
   TuningAccidental _accidental = TuningAccidental.natural;
   int _octave = 4;
   double? _customFrequency;
-  bool _showFrequencySlider = false;
   bool _choosingNote = true;
   bool _playing = false;
   int _strikeCount = 0;
@@ -565,57 +561,10 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
               ),
             ),
           ),
-          Tooltip(
-            message: _showFrequencySlider
-                ? 'Frequenzregler ausblenden'
-                : 'Frequenz einstellen',
-            child: TextButton(
-              onPressed: () =>
-                  setState(() => _showFrequencySlider = !_showFrequencySlider),
-              child: Text(
-                '${_frequencyFormat.format(_frequency)} Hz',
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  color: scheme.primary,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ),
+          TuningFrequencyControl(
+            frequency: _frequency,
+            onChanged: _changeFrequency,
           ),
-          if (_showFrequencySlider)
-            Row(
-              children: [
-                IconButton(
-                  tooltip: 'Ein Hertz tiefer',
-                  onPressed: _frequency > _minFrequency
-                      ? () => _changeFrequency(
-                          math.max(_minFrequency, _frequency - 1),
-                        )
-                      : null,
-                  icon: const Icon(Icons.remove_rounded),
-                ),
-                Expanded(
-                  child: Slider(
-                    min: _minFrequency,
-                    max: _maxFrequency,
-                    divisions: (_maxFrequency - _minFrequency).toInt(),
-                    value: _frequency,
-                    label: '${_frequencyFormat.format(_frequency)} Hz',
-                    semanticFormatterCallback: (value) =>
-                        '${_frequencyFormat.format(value)} Hertz',
-                    onChanged: _changeFrequency,
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Ein Hertz höher',
-                  onPressed: _frequency < _maxFrequency
-                      ? () => _changeFrequency(
-                          math.min(_maxFrequency, _frequency + 1),
-                        )
-                      : null,
-                  icon: const Icon(Icons.add_rounded),
-                ),
-              ],
-            ),
           const SizedBox(height: 3),
           _withSensorState((sensorState) {
             // Aufs Klopfen hinweisen, sobald der Sensor nachweislich liefert.

@@ -6,6 +6,7 @@ import 'package:chronoapp/features/settings/presentation/pages/settings_tuning_f
 import 'package:chronoapp/features/settings/presentation/providers/tuning_fork_providers.dart';
 import 'package:chronoapp/features/settings/presentation/services/tuning_pitch_detector.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/settings_tuning_fork_button.dart';
+import 'package:chronoapp/features/settings/presentation/widgets/tuning_frequency_control.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -107,33 +108,66 @@ bool _isSelected(WidgetTester tester, String label) =>
     tester.widget<FilterChip>(_chip(label)).selected;
 
 void main() {
-  testWidgets('Antippen der Hertz-Anzeige öffnet den Frequenzregler', (
+  testWidgets(
+    'Wischen auf der Hertz-Anzeige ändert den Klang in Zehntelschritten',
+    (tester) async {
+      final page = await _pumpPage(tester);
+      final control = find.byType(TuningFrequencyControl);
+      final glass = find.descendant(
+        of: control,
+        matching: find.byType(AnimatedOpacity),
+      );
+      final fork = find.bySemanticsLabel('Stimmgabel anschlagen');
+      double frequency() =>
+          tester.widget<TuningFrequencyControl>(control).frequency;
+      double glassOpacity() => tester.widget<AnimatedOpacity>(glass).opacity;
+
+      await tester.tap(find.text('440 Hz'));
+      await tester.pumpAndSettle();
+      expect(frequency(), 440);
+      expect(glassOpacity(), 0);
+
+      final gesture = await tester.startGesture(tester.getCenter(control));
+      await tester.pump();
+      expect(glassOpacity(), 0);
+      await gesture.moveBy(const Offset(28, 0));
+      await tester.pump();
+      expect(glassOpacity(), 1);
+      final start = frequency();
+
+      await gesture.moveBy(const Offset(2, 0));
+      await tester.pump();
+      expect(frequency(), closeTo(start + 0.1, 1e-9));
+      final afterRight = frequency();
+      await gesture.moveBy(const Offset(-4, 0));
+      await tester.pump();
+      final customFrequency = frequency();
+      expect(customFrequency, closeTo(afterRight - 0.2, 1e-9));
+      expect(find.textContaining(' Hz'), findsOneWidget);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(glassOpacity(), 0);
+
+      await tester.tap(fork);
+      await tester.pump();
+      expect(page.player.plays.single.frequency, customFrequency);
+
+      await tester.ensureVisible(find.text('C'));
+      await tester.tap(find.text('C'));
+      await tester.pumpAndSettle();
+      expect(frequency(), closeTo(261.63, 0.01));
+    },
+  );
+
+  testWidgets('senkrechtes Wischen ändert die Hertz-Zahl nicht', (
     tester,
   ) async {
-    final page = await _pumpPage(tester);
-    final slider = find.byType(Slider);
-    final fork = find.bySemanticsLabel('Stimmgabel anschlagen');
-    expect(slider, findsNothing);
+    await _pumpPage(tester);
 
-    await tester.tap(find.text('440 Hz'));
+    await tester.drag(find.text('440 Hz'), const Offset(0, -80));
     await tester.pumpAndSettle();
-    expect(tester.widget<Slider>(slider).value, 440);
-    await tester.tap(find.byTooltip('Ein Hertz höher'));
-    await tester.pumpAndSettle();
-    expect(tester.widget<Slider>(slider).value, 441);
-    await tester.tap(slider);
-    await tester.pumpAndSettle();
-    final customFrequency = tester.widget<Slider>(slider).value;
-    expect(customFrequency, isNot(441));
 
-    await tester.tap(fork);
-    await tester.pump();
-    expect(page.player.plays.single.frequency, customFrequency);
-
-    await tester.ensureVisible(find.text('C'));
-    await tester.tap(find.text('C'));
-    await tester.pumpAndSettle();
-    expect(tester.widget<Slider>(slider).value, closeTo(261.63, 0.01));
+    expect(find.text('440 Hz'), findsOneWidget);
   });
 
   testWidgets('beim Tabwechsel verstummt die Gabel und der Sensor ruht', (
@@ -445,7 +479,7 @@ void main() {
     }
 
     final volumes = [
-      for (final strength in [1.5, 1.8, 2.4, 3.2, 4.2, 5.5])
+      for (final strength in [1.5, 1.8, 2.4, 3.2, 4.2, 4.8, 5.5, 7.0])
         await volumeOf(strength),
     ];
 
@@ -455,7 +489,7 @@ void main() {
     // Auch der leichteste erkannte Klopfer klingt noch deutlich hörbar.
     expect(volumes.first, inExclusiveRange(0.2, 0.4));
     expect(volumes.last, 1);
-    expect(volumes.last / volumes.first, greaterThan(1.6));
+    expect(volumes.last / volumes.first, greaterThan(3));
   });
 
   testWidgets('zwei Klopfer hintereinander schlagen die Gabel zweimal an', (
@@ -500,7 +534,7 @@ void main() {
   ) async {
     final page = await _pumpPage(tester);
     await page.holdPhone();
-    await page.holdPhone(knock: true, strength: 5.5);
+    await page.holdPhone(knock: true, strength: 7);
     expect(page.player.plays.single.volume, 1);
 
     await page.holdPhone(knock: true, strength: 1.5);

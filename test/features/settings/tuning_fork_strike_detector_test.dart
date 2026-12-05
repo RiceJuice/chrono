@@ -200,7 +200,7 @@ void main() {
       expect(strikes, hasLength(1));
     });
 
-    test('ein fester Klopfer erreicht die volle Intensität', () {
+    test('auch stärkere Klopfer bleiben vor der Sättigung unterscheidbar', () {
       double intensityFor(double peak) => _strikes(
         _record(
           800,
@@ -208,8 +208,9 @@ void main() {
         ),
       ).single.intensity;
 
-      expect(intensityFor(3.5), inExclusiveRange(0.7, 0.95));
-      expect(intensityFor(5.5), 1);
+      expect(intensityFor(4.8), lessThan(intensityFor(5.5)));
+      expect(intensityFor(5.5), lessThan(1));
+      expect(intensityFor(7), 1);
     });
 
     test('kräftigere Anschläge ergeben eine höhere Intensität', () {
