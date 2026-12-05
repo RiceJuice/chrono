@@ -294,17 +294,11 @@ class _ProfileAvatarEditorState extends ConsumerState<ProfileAvatarEditor> {
                     onColorChanged: busy
                         ? null
                         : (color) => _selectColor(color.toARGB32()),
-                    onSelectedColorRemoved: () async => _selectColor(null),
+                    canReset: _color != null,
+                    onResetColor: () async => _selectColor(null),
                     presets: [
-                      _colorButton(
-                        context,
-                        'Standard',
-                        null,
-                        profileDefaultBackground(context),
-                        busy,
-                      ),
                       for (final (label, color) in profileAvatarColors)
-                        _colorButton(context, label, color, Color(color), busy),
+                        _colorButton(label, color, busy),
                     ],
                   ),
                 ],
@@ -414,14 +408,9 @@ class _ProfileAvatarEditorState extends ConsumerState<ProfileAvatarEditor> {
     );
   }
 
-  Widget _colorButton(
-    BuildContext context,
-    String label,
-    int? value,
-    Color color,
-    bool busy,
-  ) {
+  Widget _colorButton(String label, int value, bool busy) {
     final selected = _color == value;
+    final color = Color(value);
     return Semantics(
       label: label,
       selected: selected,

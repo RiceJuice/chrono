@@ -1,5 +1,6 @@
 import 'package:chronoapp/core/preferences/custom_colors.dart';
 import 'package:chronoapp/core/widgets/app_apply_button.dart';
+import 'package:chronoapp/core/widgets/app_dialog.dart';
 import 'package:chronoapp/core/widgets/app_modal_sheet.dart';
 import 'package:chronoapp/core/widgets/app_toast.dart';
 import 'package:flutter/foundation.dart';
@@ -18,7 +19,8 @@ class AppColorPalette extends ConsumerStatefulWidget {
     required this.spacing,
     required this.shape,
     required this.onColorChanged,
-    required this.onSelectedColorRemoved,
+    required this.canReset,
+    required this.onResetColor,
   });
 
   final List<Widget> presets;
@@ -28,7 +30,8 @@ class AppColorPalette extends ConsumerStatefulWidget {
   final double spacing;
   final OutlinedBorder shape;
   final ValueChanged<Color>? onColorChanged;
-  final Future<void> Function() onSelectedColorRemoved;
+  final bool canReset;
+  final Future<void> Function() onResetColor;
 
   @override
   ConsumerState<AppColorPalette> createState() => _AppColorPaletteState();
@@ -70,18 +73,27 @@ class _AppColorPaletteState extends ConsumerState<AppColorPalette> {
   }
 
   Future<void> _confirmRemoval(int color) async {
-    final confirmed = await AppModalSheet.show<bool>(
+    final isSelected =
+        widget.canReset && widget.selectedCustomColor?.toARGB32() == color;
+    final confirmed = await showAppConfirmDialog(
       context: context,
-      builder: (_) => _RemoveColorSheet(
-        color: Color(color),
-        isSelected: widget.selectedCustomColor?.toARGB32() == color,
+      title: 'Eigene Farbe löschen?',
+      message: isSelected
+          ? 'Für diese Auswahl wird die Standardfarbe verwendet.'
+          : null,
+      content: Padding(
+        padding: EdgeInsets.only(top: isSelected ? 0 : 12),
+        child: _ColorPreview(Color(color)),
       ),
+      confirmLabel: 'Löschen',
+      confirmRole: AppDialogActionRole.destructive,
     );
-    if (mounted && confirmed == true) await _removeColor(color);
+    if (mounted && confirmed) await _removeColor(color);
   }
 
   void _tapColor(int color, ValueChanged<Color> onChanged) {
     if (_armedColor == color) {
+      HapticFeedback.mediumImpact();
       _removeColor(color);
     } else if (widget.selectedCustomColor?.toARGB32() == color) {
       setState(() => _armedColor = color);
@@ -97,7 +109,6 @@ class _AppColorPaletteState extends ConsumerState<AppColorPalette> {
       _armedColor = null;
       _removing = true;
     });
-    HapticFeedback.mediumImpact();
     try {
       await _removeSavedColor(color);
     } finally {
@@ -118,9 +129,18 @@ class _AppColorPaletteState extends ConsumerState<AppColorPalette> {
       }
       return;
     }
-    if (!mounted || widget.selectedCustomColor?.toARGB32() != color) return;
+    if (!mounted ||
+        !widget.canReset ||
+        widget.selectedCustomColor?.toARGB32() != color) {
+      return;
+    }
+    await _resetColor();
+  }
+
+  Future<void> _resetColor() async {
+    if (_armedColor != null) setState(() => _armedColor = null);
     try {
-      await widget.onSelectedColorRemoved();
+      await widget.onResetColor();
     } catch (_) {
       if (mounted) {
         showAppToast(
@@ -186,6 +206,14 @@ class _AppColorPaletteState extends ConsumerState<AppColorPalette> {
           children: [widget.presets.last, customTiles.first],
         ),
         ...customTiles.skip(1),
+        _PaletteTile(
+          label: 'Auf Standardfarbe zurücksetzen',
+          dimension: widget.dimension,
+          shape: widget.shape,
+          background: scheme.surfaceContainerHighest,
+          icon: Icons.restart_alt_rounded,
+          onPressed: onChanged != null && widget.canReset ? _resetColor : null,
+        ),
       ],
     );
   }
@@ -247,76 +275,14 @@ class _PaletteTile extends StatelessWidget {
               onTap: onPressed,
               onLongPress: onRemove,
               onSecondaryTap: onRemove,
-              child: Icon(icon, color: foreground, size: dimension * 0.55),
+              child: Icon(
+                icon,
+                color: onPressed == null
+                    ? foreground.withValues(alpha: 0.4)
+                    : foreground,
+                size: dimension * 0.55,
+              ),
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _RemoveColorSheet extends StatelessWidget {
-  const _RemoveColorSheet({required this.color, required this.isSelected});
-
-  final Color color;
-  final bool isSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return AppModalSheetChrome(
-      constraints: BoxConstraints(
-        maxHeight: appSheetHeightBelowSystemUi(context),
-      ),
-      child: SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            24,
-            20,
-            24,
-            20 + appSheetViewMediaQuery(context).viewPadding.bottom,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _ColorPreview(color),
-              const SizedBox(height: 12),
-              Text(
-                'Eigene Farbe löschen?',
-                style: theme.textTheme.titleLarge,
-                textAlign: TextAlign.center,
-              ),
-              if (isSelected) ...[
-                const SizedBox(height: 8),
-                const Text(
-                  'Für diese Auswahl wird die Standardfarbe verwendet.',
-                  textAlign: TextAlign.center,
-                ),
-              ],
-              const SizedBox(height: 16),
-              OverflowBar(
-                alignment: MainAxisAlignment.center,
-                spacing: 8,
-                overflowSpacing: 8,
-                children: [
-                  AppApplyButton.cancel(
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                  FilledButton.icon(
-                    onPressed: () => Navigator.pop(context, true),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: scheme.errorContainer,
-                      foregroundColor: scheme.onErrorContainer,
-                    ),
-                    icon: const Icon(Icons.delete_outline_rounded),
-                    label: const Text('Löschen'),
-                  ),
-                ],
-              ),
-            ],
           ),
         ),
       ),

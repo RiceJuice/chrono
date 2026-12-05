@@ -290,7 +290,7 @@ class _NativeDialogSurface extends StatelessWidget {
             ? Colors.white.withValues(alpha: 0.05)
             : Colors.white.withValues(alpha: 0.42),
       ),
-      child: child,
+      child: Material(type: MaterialType.transparency, child: child),
     );
   }
 }

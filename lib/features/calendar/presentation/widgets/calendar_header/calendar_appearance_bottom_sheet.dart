@@ -315,7 +315,8 @@ class _AccentColorPickerSection extends ConsumerWidget {
     return CalendarAccentPicker(
       key: ValueKey(accentType),
       currentColor: currentColor,
-      onSelectedColorRemoved: () => ref
+      canReset: overrides.containsKey(accentType),
+      onResetColor: () => ref
           .read(calendarAccentOverridesProvider.notifier)
           .clearOverride(accentType),
       onColorChanged: (color) {

@@ -66,14 +66,14 @@ class CalendarAppearanceSubjectPanelState
         ref.watch(subjectAccentOverridesProvider).value ??
         const <String, Color>{};
     final baseEntry = widget.config.previewEntry;
-    final currentColor =
-        subjectOverrides[widget.config.subjectId] ?? baseEntry.accentColor;
+    final override = subjectOverrides[widget.config.subjectId];
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
       child: SubjectAccentColorPickerSection(
         subjectId: widget.config.subjectId,
-        currentColor: currentColor,
+        currentColor: override ?? baseEntry.accentColor,
+        canReset: override != null,
       ),
     );
   }
@@ -83,18 +83,21 @@ class SubjectAccentColorPickerSection extends ConsumerWidget {
   const SubjectAccentColorPickerSection({
     required this.subjectId,
     required this.currentColor,
+    required this.canReset,
     super.key,
   });
 
   final String subjectId;
   final Color currentColor;
+  final bool canReset;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return CalendarAccentPicker(
       currentColor: currentColor,
+      canReset: canReset,
       onColorChanged: (color) => _setColor(ref, color),
-      onSelectedColorRemoved: () => _setColor(ref, null),
+      onResetColor: () => _setColor(ref, null),
     );
   }
 

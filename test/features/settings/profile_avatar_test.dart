@@ -128,6 +128,18 @@ void main() {
         find.byType(ProfileAvatarView).first,
       );
       expect(preview.color, 0xff123456);
+
+      final reset = find.byTooltip('Auf Standardfarbe zurücksetzen');
+      await tester.ensureVisible(reset);
+      await tester.tap(reset);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<ProfileAvatarView>(find.byType(ProfileAvatarView).first)
+            .color,
+        isNull,
+      );
+      expect(find.byTooltip('Eigene Farbe #123456'), findsOneWidget);
     },
     variant: const TargetPlatformVariant({TargetPlatform.iOS}),
   );
