@@ -7,8 +7,10 @@ import 'package:live_activities/models/activity_update.dart';
 
 import 'package:live_activities/models/url_scheme_data.dart';
 
+import '../../../../core/time/app_clock.dart';
 import '../domain/schedule_live_activity_snapshot.dart';
 import '../live_activity_constants.dart';
+import 'live_activity_study_time.dart';
 
 /// Wrapper um das live_activities-Plugin.
 class ScheduleLiveActivityService {
@@ -26,8 +28,18 @@ class ScheduleLiveActivityService {
   void Function(String token)? onPushToStartToken;
   void Function(UrlSchemeData data)? onUrlScheme;
 
+  /// Zuletzt gemeldeter Push-to-Start-Token. Unter einer Studienzeit hält
+  /// die App ihn zurück und meldet ihn nach „Echte Zeit“ erneut (R12).
+  String? get lastPushToStartToken => _lastPushToStartToken;
+  String? _lastPushToStartToken;
+
   static bool get supportsLiveActivities =>
-      !kIsWeb && (Platform.isIOS || Platform.isAndroid);
+      debugSupportsLiveActivities ??
+      (!kIsWeb && (Platform.isIOS || Platform.isAndroid));
+
+  /// Nur für Tests: Plattformprüfung ersetzen.
+  @visibleForTesting
+  static bool? debugSupportsLiveActivities;
 
   Future<bool> init() async {
     if (!supportsLiveActivities) return false;
@@ -54,6 +66,7 @@ class ScheduleLiveActivityService {
 
     _pushToStartSub = _plugin.pushToStartTokenUpdateStream.listen((token) {
       if (token.isNotEmpty) {
+        _lastPushToStartToken = token;
         onPushToStartToken?.call(token);
       }
     });
@@ -87,9 +100,15 @@ class ScheduleLiveActivityService {
     Map<String, dynamic> payload,
   ) async {
     if (!supportsLiveActivities || !_initialized) return null;
-    if (payload['kind'] != 'timetable') return null;
+    final simulated = AppClock.isSimulated;
+    // Ablaufplan-Activities startet die App nur unter einer Studienzeit
+    // (R12); ohne Studienzeit startet sie wie bisher nur den Stundenplan.
+    if (payload['kind'] != 'timetable' && !simulated) return null;
     try {
-      return await _plugin.createOrUpdateActivity(customId, payload);
+      return await _plugin.createOrUpdateActivity(
+        liveActivitySystemId(customId, simulated: simulated),
+        liveActivityPayloadForSystem(payload, AppClock.offset),
+      );
     } catch (e, st) {
       if (kDebugMode) {
         debugPrint('[LiveActivity] createOrUpdate failed: $e\n$st');
@@ -101,7 +120,9 @@ class ScheduleLiveActivityService {
   Future<void> end(String customId) async {
     if (!supportsLiveActivities || !_initialized) return;
     try {
-      await _plugin.endActivity(customId);
+      await _plugin.endActivity(
+        liveActivitySystemId(customId, simulated: AppClock.isSimulated),
+      );
     } catch (e, st) {
       if (kDebugMode) {
         debugPrint('[LiveActivity] end failed: $e\n$st');

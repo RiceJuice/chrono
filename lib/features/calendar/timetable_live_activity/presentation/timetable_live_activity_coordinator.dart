@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:chronoapp/core/database/database_provider.dart';
+import 'package:chronoapp/core/time/app_clock.dart';
 import 'package:chronoapp/core/time/app_date_time.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
 import 'package:chronoapp/features/calendar/live_activity/data/schedule_segment_timer_scheduler.dart';
@@ -47,7 +48,17 @@ class TimetableLiveActivityCoordinator {
 
   bool get isRunning => _running;
 
+  /// `true`, solange die App eine Stundenplan-Activity führt.
+  bool get hasActiveActivity => _activeCustomIds.isNotEmpty;
+
   static TimetableLiveActivityCoordinator? instance;
+
+  /// Vergisst die geführte Activity, damit der nächste Abgleich sie neu
+  /// anlegt (nach „Alle Live Activities beenden“ oder neuer Studienzeit).
+  void forgetActivity() {
+    _activeCustomIds.clear();
+    _lastContentFingerprint.clear();
+  }
 
   Future<void> start() async {
     if (_running) return;
@@ -83,6 +94,8 @@ class TimetableLiveActivityCoordinator {
     _dbSub = null;
     _filterSub = null;
     _segmentTimerScheduler.dispose();
+    await _localScheduler.cancelAll();
+    forgetActivity();
   }
 
   Future<void> handleLocalNotificationPayload(String payload) async {
@@ -99,6 +112,9 @@ class TimetableLiveActivityCoordinator {
   Future<void> handleFcmData(Map<String, String> data) async {
     final type = data['type'];
     if (type != 'timetable_live_activity') return;
+    // Server-Pushes rechnen mit echter Zeit; unter einer Studienzeit
+    // steuert nur die App die Activity (R12).
+    if (AppClock.isSimulated) return;
 
     final event = data['event'] ?? 'update';
     final dayDateKey = data['day_date'] ?? data['event_id'];
@@ -115,7 +131,7 @@ class TimetableLiveActivityCoordinator {
   Future<void> _refresh() async {
     if (!_running) return;
 
-    final now = DateTime.now();
+    final now = AppClock.now();
     final today = AppDateTime.localDay(now);
     final dayAfterTomorrow = AppDateTime.addLocalCalendarDays(today, 2);
     final filters = _ref.read(calendarFiltersProvider);
@@ -193,7 +209,7 @@ class TimetableLiveActivityCoordinator {
   Future<void> _reconcileActiveStateLocked() async {
     if (!_running) return;
 
-    final now = DateTime.now();
+    final now = AppClock.now();
     final today = AppDateTime.localDay(now);
     final dayDateKey = timetableDayDateKey(today);
     final customId = liveActivityCustomIdForTimetableDay(dayDateKey);

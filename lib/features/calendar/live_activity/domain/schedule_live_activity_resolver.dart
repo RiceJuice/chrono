@@ -1,3 +1,4 @@
+import 'package:chronoapp/core/time/app_clock.dart';
 import 'package:chronoapp/core/time/app_date_time.dart';
 import 'package:chronoapp/features/calendar/domain/filter/event_schedule_filter.dart';
 import 'package:chronoapp/features/calendar/domain/filter/calendar_filters_state.dart';
@@ -20,7 +21,7 @@ abstract final class ScheduleLiveActivityResolver {
   }) {
     if (schedules.isEmpty) return null;
 
-    final clock = now ?? DateTime.now();
+    final clock = now ?? AppClock.now();
     final visible = schedules.where((schedule) {
       if (!_isVisibleForListFilter(
         schedule: schedule,
@@ -65,7 +66,7 @@ abstract final class ScheduleLiveActivityResolver {
     required CalendarFiltersState filters,
     DateTime? now,
   }) {
-    final clock = now ?? DateTime.now();
+    final clock = now ?? AppClock.now();
     if (!calendarEventVisible(event: event, filters: filters)) {
       return null;
     }
@@ -146,7 +147,7 @@ abstract final class ScheduleLiveActivityResolver {
     required CalendarFiltersState filters,
     DateTime? now,
   }) {
-    final clock = now ?? DateTime.now();
+    final clock = now ?? AppClock.now();
     final visible = schedules.where((schedule) {
       return _isVisibleForListFilter(
             schedule: schedule,

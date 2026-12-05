@@ -6,6 +6,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../../../../core/time/app_clock.dart';
 import '../../../../core/time/app_date_time.dart';
 
 typedef TimetableLiveActivityNotificationHandler = Future<void> Function(
@@ -89,6 +90,12 @@ class TimetableLiveActivityLocalScheduler {
     unawaited(_onPayload?.call(payload));
   }
 
+  /// Entfernt alle geplanten Stundenplan-Benachrichtigungen.
+  Future<void> cancelAll() async {
+    if (!_initialized) return;
+    await _plugin.cancelAll();
+  }
+
   Future<void> reschedule({
     required List<({String dayDateKey, DateTime start})> starts,
     required List<({String dayDateKey, DateTime end})> ends,
@@ -97,7 +104,7 @@ class TimetableLiveActivityLocalScheduler {
 
     await _plugin.cancelAll();
 
-    final now = DateTime.now();
+    final now = AppClock.now();
     final rangeEnd = AppDateTime.addLocalCalendarDays(
       AppDateTime.localDay(now),
       2,
@@ -133,7 +140,8 @@ class TimetableLiveActivityLocalScheduler {
     required DateTime at,
     required String payload,
   }) async {
-    final tzTime = tz.TZDateTime.from(at, tz.local);
+    // Das System plant nach der echten Uhr (Studienzeit R12).
+    final tzTime = tz.TZDateTime.from(AppClock.toRealTime(at), tz.local);
     try {
       await _plugin.zonedSchedule(
         id,
