@@ -308,19 +308,21 @@ class _MainNavigationBarState extends ConsumerState<MainNavigationBar> {
       ),
     ];
 
-    // Wie bei UISearchTab: Ruhelage knapp über dem Home-Indikator, bei
-    // offener Tastatur schwebt die Suchleiste direkt darüber.
+    // UIKit positioniert die Leiste selbst (auch über der Tastatur). Hier wird
+    // nur der Platz reserviert, den sie in Ruhelage einnimmt.
     final safeBottom = MediaQuery.paddingOf(context).bottom;
-    final keyboard = searchOpen ? MediaQuery.viewInsetsOf(context).bottom : 0.0;
     final restingGap = math.max(safeBottom - 13, 10.0);
-    final gap = keyboard > 0 ? keyboard + 8 : restingGap;
+    final dimmed =
+        location.startsWith(_calendarPath) &&
+        ref.watch(calendarViewModeOverlayOpenProvider);
 
     return Padding(
       padding: EdgeInsets.only(
-        bottom: math.max(gap - IosGlassTabBar.verticalBleed, 0),
+        bottom: math.max(restingGap - IosGlassTabBar.verticalBleed, 0),
       ),
       child: IosGlassTabBar(
         items: items,
+        dimmed: dimmed,
         selectedIndex: currentIndex,
         searchActive: searchOpen,
         searchQuery: searchQuery,

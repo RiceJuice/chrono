@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -54,11 +53,17 @@ class IosGlassTabBarItem {
       Object.hash(label, symbol, activeSymbol, image, imageSize, imageScale);
 }
 
-/// Native Liquid-Glass-Tab-Bar mit separatem Such-Button (nur iOS 26+).
+/// Apples native iOS-26-Tab-Bar mit Such-Tab (nur iOS 26+).
 ///
-/// Die Darstellung und der Morph in die Suchleiste laufen vollständig nativ
-/// (SwiftUI, `ios/Runner/ChronoGlassTabBar.swift`). Flutter hält den Zustand
-/// und reicht ihn bei jeder Änderung an die Plattform-Ansicht weiter.
+/// Die Leiste ist ein echter `UITabBarController` mit `UISearchTab`
+/// (`ios/Runner/ChronoGlassTabBar.swift`). UIKit zeichnet das Liquid Glass,
+/// morpht den Such-Tab in die Suchleiste und hält sie über der Tastatur. Der
+/// Controller liegt als native Ebene über der Flutter-Ansicht; dieses Widget
+/// hält nur den Platz im Layout frei und spiegelt den Zustand dorthin.
+///
+/// Die Leiste ist nur sichtbar, solange dieses Widget gebaut, aktiv
+/// ([TickerMode]) und seine Route die oberste ist. So verschwindet sie unter
+/// Sheets und Vollbild-Routen wie zuvor die Flutter-Leiste.
 class IosGlassTabBar extends StatefulWidget {
   const IosGlassTabBar({
     required this.items,
@@ -72,6 +77,7 @@ class IosGlassTabBar extends StatefulWidget {
     required this.onQueryChanged,
     required this.onFocusChanged,
     required this.onFilterPressed,
+    this.dimmed = false,
     this.searchPlaceholder = 'Suchen',
     this.searchLabel = 'Suchen',
     this.filterLabel = 'Filter',
@@ -81,11 +87,10 @@ class IosGlassTabBar extends StatefulWidget {
   /// Höhe der Glas-Kapsel in Punkten.
   static const double barHeight = 62;
 
-  /// Freiraum ober- und unterhalb der Kapsel, damit Schatten und die
-  /// interaktive Vergrößerung des Glases nicht abgeschnitten werden.
+  /// Freiraum ober- und unterhalb der Kapsel (Layout-Reserve).
   static const double verticalBleed = 10;
 
-  /// Gesamthöhe der Plattform-Ansicht.
+  /// Im Flutter-Layout reservierte Höhe.
   static const double viewHeight = barHeight + 2 * verticalBleed;
 
   final List<IosGlassTabBarItem> items;
@@ -93,6 +98,9 @@ class IosGlassTabBar extends StatefulWidget {
   final bool searchActive;
   final String searchQuery;
   final bool searchFocused;
+
+  /// Abgedunkelt und ohne Interaktion, z. B. unter einem Flutter-Overlay.
+  final bool dimmed;
   final String searchPlaceholder;
   final String searchLabel;
   final String filterLabel;
@@ -109,12 +117,48 @@ class IosGlassTabBar extends StatefulWidget {
 }
 
 class _IosGlassTabBarState extends State<IosGlassTabBar> {
-  static const _viewType = 'chrono/glass_tab_bar';
+  static const _channel = MethodChannel('chrono/native_tab_bar');
 
-  MethodChannel? _channel;
+  /// Nur die zuletzt gebaute Instanz steuert die native Leiste.
+  static _IosGlassTabBarState? _owner;
+
   Map<String, Object?>? _lastSent;
+  bool _pushScheduled = false;
 
-  Map<String, Object?> _buildState(BuildContext context) {
+  @override
+  void initState() {
+    super.initState();
+    _owner = this;
+    _channel.setMethodCallHandler((call) async => _owner?._handleCall(call));
+  }
+
+  @override
+  void didUpdateWidget(covariant IosGlassTabBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.searchFocused && !widget.searchFocused) {
+      _channel.invokeMethod<void>('unfocus');
+    }
+  }
+
+  @override
+  void dispose() {
+    if (identical(_owner, this)) {
+      _owner = null;
+      _channel.setMethodCallHandler(null);
+      _channel.invokeMethod<void>('update', {
+        ...?_lastSent,
+        'visible': false,
+      });
+    }
+    super.dispose();
+  }
+
+  bool get _visible {
+    final route = ModalRoute.of(context);
+    return TickerMode.valuesOf(context).enabled && (route?.isCurrent ?? true);
+  }
+
+  Map<String, Object?> _buildState() {
     final theme = Theme.of(context);
     return {
       'items': [for (final item in widget.items) item.toMap()],
@@ -126,16 +170,26 @@ class _IosGlassTabBarState extends State<IosGlassTabBar> {
       'filterLabel': widget.filterLabel,
       'tint': theme.colorScheme.primary.toARGB32(),
       'isDark': theme.brightness == Brightness.dark,
+      'visible': _visible,
+      'dimmed': widget.dimmed,
     };
   }
 
+  void _schedulePush() {
+    if (_pushScheduled) return;
+    _pushScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _pushScheduled = false;
+      _pushState();
+    });
+  }
+
   void _pushState() {
-    final channel = _channel;
-    if (channel == null || !mounted) return;
-    final next = _buildState(context);
+    if (!mounted || !identical(_owner, this)) return;
+    final next = _buildState();
     if (_lastSent != null && _sameState(_lastSent!, next)) return;
     _lastSent = next;
-    channel.invokeMethod<void>('update', next);
+    _channel.invokeMethod<void>('update', next);
   }
 
   bool _sameState(Map<String, Object?> a, Map<String, Object?> b) {
@@ -152,26 +206,12 @@ class _IosGlassTabBarState extends State<IosGlassTabBar> {
     return true;
   }
 
-  @override
-  void didUpdateWidget(covariant IosGlassTabBar oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.searchFocused && !widget.searchFocused) {
-      _channel?.invokeMethod<void>('unfocus');
-    }
-  }
-
-  @override
-  void dispose() {
-    _channel?.setMethodCallHandler(null);
-    super.dispose();
-  }
-
-  /// Native Seite hat lokal schon reagiert (Tab, Morph). Nach dem nächsten
+  /// Die native Seite hat lokal schon reagiert (Tab, Morph). Nach dem nächsten
   /// Frame den Flutter-Zustand erneut senden, falls Flutter die Aktion nicht
   /// übernommen hat (z. B. Tab-Wechsel abgelehnt).
   void _resyncAfterFrame() {
     _lastSent = null;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _pushState());
+    _schedulePush();
     WidgetsBinding.instance.scheduleFrame();
   }
 
@@ -200,27 +240,10 @@ class _IosGlassTabBarState extends State<IosGlassTabBar> {
 
   @override
   Widget build(BuildContext context) {
-    // Nach jedem Build den aktuellen Zustand nativ spiegeln (Theme, Tabs, Suche).
-    WidgetsBinding.instance.addPostFrameCallback((_) => _pushState());
-
-    final creationParams = _buildState(context);
-    return SizedBox(
-      height: IosGlassTabBar.viewHeight,
-      child: UiKitView(
-        viewType: _viewType,
-        creationParams: creationParams,
-        creationParamsCodec: const StandardMessageCodec(),
-        gestureRecognizers: const <Factory<OneSequenceGestureRecognizer>>{
-          Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
-        },
-        onPlatformViewCreated: (id) {
-          final channel = MethodChannel('$_viewType/$id');
-          channel.setMethodCallHandler(_handleCall);
-          _channel = channel;
-          _lastSent = creationParams;
-          _pushState();
-        },
-      ),
-    );
+    // Nach jedem Build den aktuellen Zustand nativ spiegeln (Theme, Tabs,
+    // Suche, Sichtbarkeit). Die native Leiste selbst zeichnet UIKit.
+    _owner = this;
+    _schedulePush();
+    return const SizedBox(height: IosGlassTabBar.viewHeight);
   }
 }
