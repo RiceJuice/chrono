@@ -1,5 +1,13 @@
 # Chrono – dauerhafte Arbeitsregeln für Codex
 
+## Aufgaben in Notion verwalten
+
+- Prüfe vor Beginn jeder Aufgabe in der Notion **Chrono Planungszentrale**, ob bereits eine gleiche oder ähnliche Aufgabe existiert. Diese Prüfung erfolgt immer vor der Bearbeitung.
+- Nutze einen passenden vorhandenen Eintrag und vermeide doppelte Aufgaben.
+- Falls kein passender Eintrag existiert, lege die Aufgabe vor Arbeitsbeginn in der Chrono Planungszentrale an.
+- Erfasse auch notwendige Neben- und Folgeaufgaben, die du während der Arbeit erkennst. Prüfe für jede davon zuerst, ob bereits ein passender Eintrag existiert, und lege nur fehlende Aufgaben an.
+- Markiere den zugehörigen Notion-Eintrag erst dann als abgeschlossen beziehungsweise hake ihn ab, wenn die Aufgabe vollständig erledigt ist. Offene Teilaufgaben bleiben offen.
+
 ## Code-Stil
 
 - Verwende keine Emojis in Quellcode, Kommentaren oder String-Literalen. Wenn ein Symbol nötig ist, nutze ein vorhandenes Icon oder eine passende Textbeschriftung.
