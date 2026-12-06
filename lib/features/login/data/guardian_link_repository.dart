@@ -57,10 +57,8 @@ class GuardianLinkRequestResult {
 }
 
 class GuardianLinkRepository {
-  GuardianLinkRepository(
-    this._db, {
-    SupabaseClient? supabase,
-  }) : _supabase = supabase ?? Supabase.instance.client;
+  GuardianLinkRepository(this._db, {SupabaseClient? supabase})
+    : _supabase = supabase ?? Supabase.instance.client;
 
   final PowerSyncDatabase? _db;
   final SupabaseClient _supabase;
@@ -112,8 +110,8 @@ class GuardianLinkRepository {
     final rawList = rows is List
         ? rows
         : rows is Map
-            ? [rows]
-            : const [];
+        ? [rows]
+        : const [];
 
     final results = <StudentSearchResult>[];
     for (final row in rawList) {
@@ -138,8 +136,7 @@ class GuardianLinkRepository {
         .eq('id', userId)
         .maybeSingle();
     final role = row?['role']?.toString().trim();
-    if (role == LoginFlowRoleIds.guardian ||
-        role == ProfileRoleIds.admin) {
+    if (role == LoginFlowRoleIds.guardian || role == ProfileRoleIds.admin) {
       return;
     }
 
@@ -175,6 +172,9 @@ class GuardianLinkRepository {
     return 'Schüler-Suche fehlgeschlagen: ${e.message}';
   }
 
+  /// Sendet eine Anfrage an ein Kind. Laeuft ueber dieselbe RPC wie
+  /// [requestLinks], damit abgelehnte oder widerrufene Verknuepfungen
+  /// erneut angefragt werden koennen.
   Future<GuardianLinkRequestResult> requestLink(String childId) async {
     final userId = _userId;
     if (userId == null) {
@@ -182,30 +182,31 @@ class GuardianLinkRepository {
     }
 
     try {
-      final inserted = await _supabase
-          .from('guardian_child_links')
-          .insert({
-            'guardian_id': userId,
-            'child_id': childId,
-            'status': GuardianLinkStatus.pending,
-          })
-          .select('id, guardian_id, child_id, status, created_at')
-          .single();
-
-      final link = GuardianChildLink.fromRow(
-        Map<String, dynamic>.from(inserted),
+      final rows = await _supabase.rpc(
+        'request_guardian_links',
+        params: {
+          'p_child_ids': [childId],
+        },
       );
-      await _upsertLinkLocally(link);
 
-      final notifyResult = await _notifyLinkAction(link.id, 'request');
-
-      return GuardianLinkRequestResult(link: link, notifyResult: notifyResult);
-    } on PostgrestException catch (e) {
-      if (e.code == '23505') {
-        throw GuardianLinkRepositoryException(
-          'Anfrage an dieses Kind wurde bereits gesendet.',
+      final rawList = rows is List ? rows : const [];
+      for (final row in rawList) {
+        if (row is! Map) continue;
+        final data = Map<String, dynamic>.from(row);
+        if (data['was_inserted'] != true) {
+          throw GuardianLinkRepositoryException(
+            'Anfrage an dieses Kind wurde bereits gesendet.',
+          );
+        }
+        final link = GuardianChildLink.fromRow(data);
+        await _upsertLinkLocally(link);
+        final notifyResult = await _notifyLinkAction(link.id, 'request');
+        return GuardianLinkRequestResult(
+          link: link,
+          notifyResult: notifyResult,
         );
       }
+
       throw GuardianLinkRepositoryException(
         'Verknüpfungsanfrage fehlgeschlagen. Bitte erneut versuchen.',
       );
@@ -264,9 +265,7 @@ class GuardianLinkRepository {
       var anyPushFailed = false;
       if (createdLinks.isNotEmpty) {
         final notifyResults = await Future.wait(
-          createdLinks.map(
-            (link) => _notifyLinkAction(link.id, 'request'),
-          ),
+          createdLinks.map((link) => _notifyLinkAction(link.id, 'request')),
         );
         anyPushFailed = notifyResults.any((result) => !result.pushDelivered);
       }
@@ -306,8 +305,9 @@ class GuardianLinkRepository {
       throw GuardianLinkRepositoryException('Nicht angemeldet.');
     }
 
-    final status =
-        accept ? GuardianLinkStatus.confirmed : GuardianLinkStatus.rejected;
+    final status = accept
+        ? GuardianLinkStatus.confirmed
+        : GuardianLinkStatus.rejected;
 
     try {
       final updated = await _supabase
@@ -362,9 +362,7 @@ class GuardianLinkRepository {
     try {
       final updated = await _supabase
           .from('guardian_child_links')
-          .update({
-            'child_share_permissions': sharePermissions.toJson(),
-          })
+          .update({'child_share_permissions': sharePermissions.toJson()})
           .eq('id', linkId)
           .eq('child_id', userId)
           .eq('status', GuardianLinkStatus.confirmed)
@@ -472,12 +470,14 @@ class GuardianLinkRepository {
   }
 
   Stream<List<GuardianChildLink>> watchPendingForChild(String childId) {
-    return watchLinksForUser(childId).map(
-      (links) => links.where((l) => l.isPending).toList(growable: false),
-    );
+    return watchLinksForUser(
+      childId,
+    ).map((links) => links.where((l) => l.isPending).toList(growable: false));
   }
 
-  Future<List<GuardianChildLink>> loadPendingLinksForChild(String childId) async {
+  Future<List<GuardianChildLink>> loadPendingLinksForChild(
+    String childId,
+  ) async {
     final links = await _loadLinksLocal(childId);
     return pendingLinksForChild(links, childId);
   }
@@ -503,10 +503,10 @@ class GuardianLinkRepository {
         .toList(growable: false);
 
     return GuardianLinkSummary(
-      confirmedLinks:
-          own.where((link) => link.isConfirmed).toList(growable: false),
-      pendingLinks:
-          own.where((link) => link.isPending).toList(growable: false),
+      confirmedLinks: own
+          .where((link) => link.isConfirmed)
+          .toList(growable: false),
+      pendingLinks: own.where((link) => link.isPending).toList(growable: false),
     );
   }
 
@@ -514,14 +514,14 @@ class GuardianLinkRepository {
     return await _fetchLinkRemote(linkId) ?? await _fetchLinkLocal(linkId);
   }
 
-  Future<NotifyLinkResult> _notifyLinkAction(String linkId, String action) async {
+  Future<NotifyLinkResult> _notifyLinkAction(
+    String linkId,
+    String action,
+  ) async {
     try {
       final response = await _supabase.functions.invoke(
         'notify-guardian-link',
-        body: {
-          'link_id': linkId,
-          'action': action,
-        },
+        body: {'link_id': linkId, 'action': action},
       );
 
       final data = response.data;
@@ -589,9 +589,11 @@ class GuardianLinkRepository {
           .or('guardian_id.eq.$userId,child_id.eq.$userId')
           .order('created_at', ascending: false);
       return (rows as List)
-          .map((row) => GuardianChildLink.fromRow(
-                Map<String, dynamic>.from(row as Map),
-              ))
+          .map(
+            (row) => GuardianChildLink.fromRow(
+              Map<String, dynamic>.from(row as Map),
+            ),
+          )
           .toList(growable: false);
     } catch (_) {
       return const [];
@@ -631,9 +633,9 @@ class GuardianLinkRepository {
         [userId, userId],
       );
       return rows
-          .map((row) => GuardianChildLink.fromRow(
-                Map<String, dynamic>.from(row),
-              ))
+          .map(
+            (row) => GuardianChildLink.fromRow(Map<String, dynamic>.from(row)),
+          )
           .toList(growable: false);
     } catch (_) {
       return const [];
@@ -652,6 +654,7 @@ class GuardianLinkRepository {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           status = excluded.status,
+          created_at = COALESCE(excluded.created_at, created_at),
           responded_at = excluded.responded_at,
           reminder_sent_at = excluded.reminder_sent_at,
           child_share_permissions = excluded.child_share_permissions
@@ -691,7 +694,9 @@ class GuardianLinkRepository {
         [
           status,
           respondedAt.toUtc().toIso8601String(),
-          sharePermissions != null ? jsonEncode(sharePermissions.toJson()) : null,
+          sharePermissions != null
+              ? jsonEncode(sharePermissions.toJson())
+              : null,
           linkId,
         ],
       );
