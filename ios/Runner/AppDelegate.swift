@@ -26,6 +26,10 @@ import SwiftUI
        let searchRegistrar = engineBridge.pluginRegistry.registrar(forPlugin: "ChronoNativeSearch") {
       searchRegistrar.register(ChronoSearchFactory(messenger: searchRegistrar.messenger()), withId: "chrono/native_search")
     }
+    if #available(iOS 26.0, *),
+       let tabBarRegistrar = engineBridge.pluginRegistry.registrar(forPlugin: "ChronoGlassTabBar") {
+      tabBarRegistrar.register(ChronoGlassTabBarFactory(messenger: tabBarRegistrar.messenger()), withId: "chrono/glass_tab_bar")
+    }
     if let switchRegistrar = engineBridge.pluginRegistry.registrar(forPlugin: "ChronoSettingsSwitch") {
       let messenger = switchRegistrar.messenger()
       switchRegistrar.register(SettingsSwitchFactory(messenger: messenger), withId: "chrono/settings_switch")

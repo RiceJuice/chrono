@@ -17,6 +17,7 @@ import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header
 import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/calendar_search_overlay.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/calendar_search_ui_metrics.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/calendar_week_layout_tokens.dart';
+import 'package:cupertino_native_better/cupertino_native_better.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/event_list.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/week_schedule_view.dart';
 import 'package:flutter/foundation.dart';
@@ -115,8 +116,16 @@ class _CalendarPageState extends ConsumerState<CalendarPage>
     ref.read(calendarSearchOpenProvider.notifier).open();
   }
 
-  VoidCallback get _appBarSearchHandler =>
-      _useInlineCalendarSearch ? _openSearch : _openShellSearch;
+  /// Auf iOS 26+ sitzt die Suche als Liquid-Glass-Button in der Tab-Bar.
+  /// Im Smartphone-Querformat ist die Tab-Bar ausgeblendet, dann bleibt die
+  /// Lupe im Header.
+  VoidCallback? get _appBarSearchHandler {
+    if (_useInlineCalendarSearch) return _openSearch;
+    final searchInTabBar =
+        PlatformVersion.shouldUseNativeGlass &&
+        !calendarUsePhoneLandscapeChrome(context);
+    return searchInTabBar ? null : _openShellSearch;
+  }
 
   Future<void> _openSearchFilters() async {
     HapticFeedback.heavyImpact();

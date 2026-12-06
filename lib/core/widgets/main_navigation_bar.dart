@@ -1,17 +1,23 @@
+import 'dart:math' as math;
+
 import 'package:cupertino_native_better/cupertino_native_better.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/calendar/presentation/providers/calendar_providers.dart';
+import '../../features/calendar/presentation/widgets/calendar_header/calendar_filter_bottom_sheet.dart';
 import '../../features/calendar/presentation/widgets/search/calendar_search_layer.dart';
 import '../../features/settings/presentation/helpers/guardian_child_permissions.dart';
 import '../haptics/app_haptics.dart';
 import 'app_hairline_divider.dart';
+import 'app_modal_sheet.dart';
 import 'domspatzen_icon_metrics.dart';
 import 'ios_calendar_tab_icons_provider.dart';
+import 'ios_glass_tab_bar.dart';
 
 class MainNavigationBar extends ConsumerStatefulWidget {
   const MainNavigationBar({super.key});
@@ -30,7 +36,6 @@ class _MainNavigationBarState extends ConsumerState<MainNavigationBar> {
   static const _iconLabelSpacingOffset = 5.0;
   static const _materialTabIconSlotSize = 28.0;
   static const _materialTabGlyphSize = 22.0;
-  static const _iosTabGlyphSize = 17.0;
 
   int _tabIndexFromLocation(String location, {required bool showHomework}) {
     if (location.startsWith(_settingsPath)) {
@@ -74,10 +79,7 @@ class _MainNavigationBarState extends ConsumerState<MainNavigationBar> {
 
     if (target == _calendarPath && searchOpen) {
       AppHaptics.light();
-      exitCalendarSearchToCalendarTab(
-        ref,
-        context,
-      );
+      exitCalendarSearchToCalendarTab(ref, context);
       return;
     }
 
@@ -243,6 +245,33 @@ class _MainNavigationBarState extends ConsumerState<MainNavigationBar> {
     );
   }
 
+  void _openSearchFromTabBar() {
+    AppHaptics.light();
+    ref.read(calendarViewModeOverlayOpenProvider.notifier).set(isOpen: false);
+    ref.read(calendarSearchOpenProvider.notifier).open();
+  }
+
+  void _dismissSearchFromTabBar(String location) {
+    AppHaptics.light();
+    if (location.startsWith(_calendarPath)) {
+      exitCalendarSearchToCalendarTab(ref, context);
+    } else {
+      closeCalendarSearchMode(ref);
+    }
+  }
+
+  Future<void> _openSearchFilters() async {
+    HapticFeedback.heavyImpact();
+    await AppModalSheet.show<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => const CalendarFilterBottomSheet(
+        mode: CalendarFilterBottomSheetMode.searchFilter,
+      ),
+    );
+  }
+
   Widget _buildIosNavigationBar({
     required BuildContext context,
     required String location,
@@ -250,68 +279,69 @@ class _MainNavigationBarState extends ConsumerState<MainNavigationBar> {
     required IosCalendarTabIconSet? tabIcons,
     required bool showHomework,
   }) {
-    final iosSparrowAssetSize =
-        DomspatzenIconMetrics.assetSizeForGlyph(_iosTabGlyphSize);
-    final inactiveBytes = tabIcons?.inactive;
-    final activeBytes = tabIcons?.active;
+    final searchOpen = ref.watch(calendarSearchOpenProvider);
+    final searchQuery = ref.watch(calendarSearchQueryProvider);
+    final searchFocused = ref.watch(calendarSearchInputFocusedProvider);
+    final calendarIcon = tabIcons?.inactive;
 
-    final items = <CNTabBarItem>[
-      CNTabBarItem(
+    final items = <IosGlassTabBarItem>[
+      IosGlassTabBarItem(
         label: 'Kalender',
-        icon: inactiveBytes == null
-            ? const CNSymbol('calendar', size: _iosTabGlyphSize)
-            : null,
-        activeIcon: activeBytes == null
-            ? const CNSymbol('calendar', size: _iosTabGlyphSize)
-            : null,
-        imageAsset: inactiveBytes != null
-            ? CNImageAsset(
-                DomspatzenIconMetrics.assetPath,
-                size: iosSparrowAssetSize,
-                imageData: inactiveBytes,
-                imageFormat: 'png',
-              )
-            : null,
-        activeImageAsset: activeBytes != null
-            ? CNImageAsset(
-                DomspatzenIconMetrics.assetPath,
-                size: iosSparrowAssetSize,
-                imageData: activeBytes,
-                imageFormat: 'png',
-              )
-            : null,
+        symbol: 'calendar',
+        image: calendarIcon,
+        imageSize: DomspatzenIconMetrics.assetSizeForGlyph(
+          IosCalendarTabIconsNotifier.glyphSize,
+        ),
+        imageScale: MediaQuery.devicePixelRatioOf(context),
       ),
       if (showHomework)
-        CNTabBarItem(
+        const IosGlassTabBarItem(
           label: 'Aufgaben',
-          icon: CNSymbol('text.book.closed', size: _iosTabGlyphSize),
-          activeIcon:
-              CNSymbol('text.book.closed.fill', size: _iosTabGlyphSize),
+          symbol: 'text.book.closed',
+          activeSymbol: 'text.book.closed.fill',
         ),
-      CNTabBarItem(
+      const IosGlassTabBarItem(
         label: 'Dein Chrono',
-        icon: CNSymbol('gearshape', size: _iosTabGlyphSize),
-        activeIcon: CNSymbol('gearshape.fill', size: _iosTabGlyphSize),
+        symbol: 'gearshape',
+        activeSymbol: 'gearshape.fill',
       ),
     ];
 
-    return CNTabBar(
-      key: ValueKey(
-        'main-nav-${tabIcons?.brightness.name}-'
-        '${inactiveBytes?.length}-${activeBytes?.length}-$showHomework',
+    // Wie bei UISearchTab: Ruhelage knapp über dem Home-Indikator, bei
+    // offener Tastatur schwebt die Suchleiste direkt darüber.
+    final safeBottom = MediaQuery.paddingOf(context).bottom;
+    final keyboard = searchOpen ? MediaQuery.viewInsetsOf(context).bottom : 0.0;
+    final restingGap = math.max(safeBottom - 13, 10.0);
+    final gap = keyboard > 0 ? keyboard + 8 : restingGap;
+
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: math.max(gap - IosGlassTabBar.verticalBleed, 0),
       ),
-      autoHideOnModal: false,
-      labelFontSize: 10,
-      currentIndex: currentIndex,
-      onTap: (index) {
-        _onDestinationSelected(
-          context: context,
-          location: location,
-          index: index,
-          showHomework: showHomework,
-        );
-      },
-      items: items,
+      child: IosGlassTabBar(
+        items: items,
+        selectedIndex: currentIndex,
+        searchActive: searchOpen,
+        searchQuery: searchQuery,
+        searchFocused: searchFocused,
+        searchPlaceholder: 'Finde den richtigen Termin',
+        onSelect: (index) {
+          _onDestinationSelected(
+            context: context,
+            location: location,
+            index: index,
+            showHomework: showHomework,
+          );
+        },
+        onSearchActivated: _openSearchFromTabBar,
+        onSearchDismissed: () => _dismissSearchFromTabBar(location),
+        onQueryChanged: (value) =>
+            ref.read(calendarSearchQueryProvider.notifier).updateQuery(value),
+        onFocusChanged: (focused) => ref
+            .read(calendarSearchInputFocusedProvider.notifier)
+            .update(focused),
+        onFilterPressed: _openSearchFilters,
+      ),
     );
   }
 
@@ -330,8 +360,10 @@ class _MainNavigationBarState extends ConsumerState<MainNavigationBar> {
   Widget build(BuildContext context) {
     final location = GoRouterState.of(context).uri.path;
     final showHomework = ref.watch(guardianHomeworkTabVisibleProvider);
-    final currentIndex =
-        _tabIndexFromLocation(location, showHomework: showHomework);
+    final currentIndex = _tabIndexFromLocation(
+      location,
+      showHomework: showHomework,
+    );
 
     if (!showHomework && location.startsWith(_homeworkPath)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
