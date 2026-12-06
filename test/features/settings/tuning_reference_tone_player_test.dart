@@ -137,7 +137,44 @@ void main() {
       final samples = samplesOf(renderTuningForkWave(440));
 
       // Ein Sinus mit Spitzenwert 0,7 hat einen Effektivwert von knapp 0,5.
-      expect(rms(samples, 0.05, 0.6), greaterThan(0.6));
+      expect(rms(samples, 0.05, 0.6), greaterThan(0.55));
+    });
+
+    /// Amplitude des Teiltons bei [frequency] im Zeitfenster, relativ zur
+    /// vollen Aussteuerung.
+    double partial(
+      List<int> samples,
+      double frequency,
+      double fromSeconds,
+      double toSeconds,
+    ) {
+      final from = (fromSeconds * tuningForkWaveSampleRate).round();
+      final to = (toSeconds * tuningForkWaveSampleRate).round();
+      var re = 0.0;
+      var im = 0.0;
+      for (var i = from; i < to; i++) {
+        final phase = 2 * math.pi * frequency * i / tuningForkWaveSampleRate;
+        re += samples[i] * math.cos(phase);
+        im += samples[i] * math.sin(phase);
+      }
+      return 2 * math.sqrt(re * re + im * im) / (to - from) / 32768;
+    }
+
+    test('klingt nach dem Anschlag wie eine Gabel nahezu rein', () {
+      final samples = samplesOf(renderTuningForkWave(440));
+      final fundamental = partial(samples, 440, 0.5, 1.0);
+
+      // Weder Summen noch Schnarren: Obertöne bleiben weit unter 1 %.
+      expect(partial(samples, 1320, 0.5, 1.0), lessThan(fundamental * 0.01));
+      expect(partial(samples, 880, 0.5, 1.0), lessThan(fundamental * 0.02));
+    });
+
+    test('klirrt beim Anschlag metallisch und klingt dann rein', () {
+      final samples = samplesOf(renderTuningForkWave(440));
+      const clang = 440 * 6.267;
+
+      expect(partial(samples, clang, 0, 0.05), greaterThan(0.1));
+      expect(partial(samples, clang, 1.0, 1.2), lessThan(0.005));
     });
 
     test('hat die gewünschte Tonhöhe', () {

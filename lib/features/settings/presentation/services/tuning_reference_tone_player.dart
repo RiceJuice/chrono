@@ -382,16 +382,34 @@ const tuningForkWaveSampleRate = 32000;
 /// erreicht.
 const tuningForkWavePeak = 0.985;
 
+/// Pegel der Grundschwingung direkt nach dem Anschlag. Darüber liegt nur das
+/// kurze Klirren, das ein weicher Begrenzer abfängt.
+const _bodyLevel = 0.95;
+
+/// Ab hier begrenzt der Begrenzer weich. Die Grundschwingung bleibt darunter
+/// und damit ein reiner Sinus.
+const _limiterKnee = 0.95;
+
+/// Hörbare Verdichtung der Hüllkurve: Die Gabel klingt länger und kräftiger
+/// nach, ohne ihren reinen Klang zu verlieren.
+const _envelopeCompression = 0.45;
+
+/// Verhältnis der ersten beiden Biegeschwingungen einer Stimmgabel zur
+/// Grundfrequenz. Sie klingen nicht harmonisch, sondern metallisch.
+const _firstClangRatio = 6.267;
+const _secondClangRatio = 17.55;
+
 /// Rendert den Klang einer angeschlagenen Stimmgabel als WAV (16 Bit, mono).
 ///
-/// Neben der Grundschwingung enthält der Klang, was man bei einem festen
-/// Anschlag hört: ein kurzes Klirren der Obertöne und ein Knacken beim
-/// Aufprall. Eine sanfte Sättigung macht den Klang auf kleinen Lautsprechern
-/// deutlich lauter; die Grundschwingung bestimmt weiter die Tonhöhe. Das Abklingen
-/// folgt [tuningForkDecaySeconds].
+/// Wie bei einer echten Gabel ist der Nachklang ein nahezu reiner Sinus. Beim
+/// Anschlag klirren kurz die unharmonischen Biegeschwingungen der Zinken, und
+/// ein weicher, dumpfer Aufprall ist zu hören. Eine leise Oktave gibt dem
+/// Anschlag etwas Körper. Das Abklingen folgt [tuningForkDecaySeconds] und ist
+/// für kleine Lautsprecher etwas verdichtet.
 Uint8List renderTuningForkWave(double frequency) {
   const sampleRate = tuningForkWaveSampleRate;
-  const nyquist = sampleRate / 2;
+  // Teiltöne knapp unter der Nyquistfrequenz klingen verzerrt.
+  const highestPartial = 0.9 * sampleRate / 2;
   final sampleCount =
       sampleRate * TuningReferenceTonePlayer.waveDuration.inSeconds;
   final dataSize = sampleCount * 2;
@@ -414,61 +432,69 @@ Uint8List renderTuningForkWave(double frequency) {
       math.exp(-1 / (sampleRate * seconds));
 
   final cyclesPerSample = 2 * math.pi * frequency / sampleRate;
-  final bodyDecay = decayPerSample(tuningForkDecaySeconds(frequency));
-  final thirdDecay = decayPerSample(tuningForkDecaySeconds(frequency) / 3.4);
-  final clangDecay = decayPerSample(0.040);
-  final overtoneDecay = decayPerSample(0.020);
-  final clickDecay = decayPerSample(0.003);
-  // Das erste Klirren einer Gabel liegt beim 6,27-Fachen der Grundfrequenz.
-  final hasClang = frequency * 6.27 < nyquist;
-  final hasOvertone = frequency * 17.5 < nyquist;
-  final hasThird = frequency * 3 < nyquist;
+  final decaySeconds = tuningForkDecaySeconds(frequency);
+  final bodyDecay = decayPerSample(decaySeconds);
+  final octaveDecay = decayPerSample(decaySeconds / 3);
+  // Tiefe Gabeln klirren länger nach als hohe.
+  final clangSeconds =
+      0.16 * math.pow(440 / frequency, 0.3).clamp(0.5, 2.0).toDouble();
+  final firstClangDecay = decayPerSample(clangSeconds);
+  final secondClangDecay = decayPerSample(0.05);
+  final thudDecay = decayPerSample(0.006);
+  // Der Aufprall klingt dumpf: Rauschen, nur unterhalb von etwa 700 Hz.
+  final thudSmoothing = 1 - math.exp(-2 * math.pi * 700 / sampleRate);
 
   var body = 1.0;
-  var third = 0.10;
-  var clang = hasClang ? 0.075 : 0.0;
-  var overtone = hasOvertone ? 0.0375 : 0.0;
-  var click = 0.10;
+  var octave = frequency * 2 < highestPartial ? 0.06 : 0.0;
+  var firstClang = frequency * _firstClangRatio < highestPartial ? 0.30 : 0.0;
+  var secondClang = frequency * _secondClangRatio < highestPartial ? 0.10 : 0.0;
+  var thud = 1.05;
+  var thudNoise = 0.0;
   var noise = 12345;
 
-  final raw = Float64List(sampleCount);
-  var peak = 0.0;
-  for (var i = 0; i < sampleCount; i++) {
-    final phase = i * cyclesPerSample;
-    final attack = math.min(1.0, i / (sampleRate * 0.002));
-    // Die dritte Harmonische flacht die Spitzen ab und bringt mehr Pegel.
-    var tone = body * math.sin(phase);
-    if (hasThird) tone += third * math.sin(3 * phase);
-    if (hasClang) tone += clang * math.sin(6.27 * phase);
-    if (hasOvertone) tone += overtone * math.sin(17.5 * phase);
-
-    noise = (noise * 1103515245 + 12345) & 0x7fffffff;
-    final knock = click * (noise / 0x3fffffff - 1);
-    final sample = attack * tone + knock;
-    raw[i] = sample;
-    peak = math.max(peak, sample.abs());
-
-    body *= bodyDecay;
-    third *= thirdDecay;
-    clang *= clangDecay;
-    overtone *= overtoneDecay;
-    click *= clickDecay;
-  }
-
-  const drive = 2.0;
-  final driveNorm = _tanh(drive);
-  final scale = peak > 0 ? 1 / peak : 0.0;
+  // Gegen Ende blendet der Klang weich aus, wie eine sanft gedämpfte Gabel.
+  final fadeSamples = sampleRate * 0.6;
   const fullScale = 32767 * tuningForkWavePeak;
   for (var i = 0; i < sampleCount; i++) {
-    final tail = math.min(1.0, (sampleCount - 1 - i) / (sampleRate * 0.18));
-    final shaped = _tanh(drive * raw[i] * scale) / driveNorm;
+    final phase = i * cyclesPerSample;
+    final attack = math.min(1.0, i / (sampleRate * 0.0015));
+    final envelope = math.pow(body, _envelopeCompression).toDouble();
+    var tone = envelope * math.sin(phase);
+    if (octave > 0) tone += octave * math.sin(2 * phase + 0.3);
+    if (firstClang > 0) tone += firstClang * math.sin(_firstClangRatio * phase);
+    if (secondClang > 0) {
+      tone += secondClang * math.sin(_secondClangRatio * phase);
+    }
+
+    noise = (noise * 1103515245 + 12345) & 0x7fffffff;
+    thudNoise += thudSmoothing * ((noise / 0x3fffffff - 1) - thudNoise);
+    final sample = _bodyLevel * (attack * tone + thud * thudNoise);
+
+    final tail = math.min(1.0, (sampleCount - 1 - i) / fadeSamples);
     wave.setInt16(
       44 + 2 * i,
-      (shaped * tail * fullScale).round(),
+      (_softLimit(sample) * tail * fullScale).round(),
       Endian.little,
     );
+
+    body *= bodyDecay;
+    octave *= octaveDecay;
+    firstClang *= firstClangDecay;
+    secondClang *= secondClangDecay;
+    thud *= thudDecay;
   }
   return wave.buffer.asUint8List();
+}
+
+/// Lässt Werte bis [_limiterKnee] unverändert und rundet darüber weich bis
+/// zur vollen Aussteuerung ab.
+double _softLimit(double sample) {
+  final magnitude = sample.abs();
+  if (magnitude <= _limiterKnee) return sample;
+  const headroom = 1 - _limiterKnee;
+  final limited =
+      _limiterKnee + headroom * _tanh((magnitude - _limiterKnee) / headroom);
+  return sample < 0 ? -limited : limited;
 }
 
 double _tanh(double x) {
