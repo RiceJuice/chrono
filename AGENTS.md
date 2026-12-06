@@ -13,6 +13,7 @@
 - Falls kein passender Eintrag existiert, lege die Aufgabe vor Arbeitsbeginn in der Chrono Planungszentrale an.
 - Erfasse auch notwendige Neben- und Folgeaufgaben, die du während der Arbeit erkennst. Prüfe für jede davon zuerst, ob bereits ein passender Eintrag existiert, und lege nur fehlende Aufgaben an.
 - Markiere den zugehörigen Notion-Eintrag erst dann als abgeschlossen beziehungsweise hake ihn ab, wenn die Aufgabe vollständig erledigt ist. Offene Teilaufgaben bleiben offen.
+- Bugs, TODOs oder technische Schulden, die du während der Arbeit außerhalb der eigentlichen Aufgabe entdeckst, behebst du nicht nebenbei. Lege sie stattdessen (nach der Duplikatprüfung) als eigenen Eintrag in der Chrono Planungszentrale an: ein aussagekräftiger Titel, eine kurze Beschreibung des Problems, die betroffenen Dateipfade und eine passende Planungspriorität. Nenne die angelegten Einträge im Abschlussbericht.
 
 ## Code-Stil
 
@@ -24,6 +25,14 @@
 - Verwende auf anderen Plattformen nicht einfach ein generisches Fallback-Design. Auf Android (zum Beispiel Samsung-Geräten) nutze die passenden Material-3-Komponenten beziehungsweise die nativen Android-Elemente (etwa Navigation Bar, Bottom Sheets, Material-Date- und Time-Picker, Dialoge, Snackbars). Entsprechendes gilt für weitere Plattformen wie Web, macOS oder Windows.
 - Halte dabei die Chrono-Markenfarben und das grundlegende Layout bei, richte aber Bedienelemente, Gesten, Übergänge und Systemdialoge nach den Konventionen der jeweiligen Plattform aus.
 - Wähle die Variante zur Laufzeit anhand der Zielplattform (zum Beispiel über `Theme.of(context).platform` oder adaptive Konstruktoren wie `.adaptive`). Falls es für eine Plattform keine sinnvolle native Entsprechung gibt, nutze die nächstliegende plattformtypische Lösung und weise im Abschlussbericht kurz darauf hin.
+
+## Dark Mode, Schriftgröße und Barrierefreiheit
+
+- Prüfe bei jeder sichtbaren UI-Änderung, ob das Ergebnis im hellen und im dunklen Modus gut lesbar ist und ausreichend Kontrast hat.
+- Prüfe, ob das Layout auch bei vergrößerter Systemschrift funktioniert: kein abgeschnittener Text, keine Überläufe, Bedienelemente bleiben erreichbar.
+- Interaktive Elemente und reine Icons brauchen verständliche Semantik-Labels für VoiceOver und TalkBack (zum Beispiel über `Semantics`, `tooltip` oder `semanticLabel`).
+- Nimm Farben aus dem Theme beziehungsweise den Chrono-Farbdefinitionen und schreibe keine festen Farbwerte direkt in Widgets.
+- Nenne im Abschlussbericht kurz, was davon geprüft wurde und was nur am Code und nicht im Simulator geprüft werden konnte.
 
 ## Hot Reload im iOS-Simulator
 
@@ -42,6 +51,15 @@
 - Push den Commit zum konfigurierten GitHub-Upstream, wenn der aktuelle Branch und sein Upstream eindeutig sind und der Push ohne Force-Push möglich ist.
 - Wenn eine Aufgabe vollständig umgesetzt und überprüft ist, pushe sie zusätzlich nach `main`, denn Xcode Cloud baut die App von dort. Hole dafür zuerst den aktuellen Stand von `main`, integriere ihn per Merge in den Arbeitsbranch und pushe dann ohne Force-Push nach `main`. Zwischenstände gehen nicht nach `main`.
 - Führe niemals einen Force-Push aus und ändere oder überschreibe keine vorhandenen Commits. Wenn der Branch detached ist, kein klarer Upstream besteht oder der Push nicht sicher zugeordnet werden kann, erstelle keinen Push und melde kurz, was dafür fehlt.
+
+## Abschlussbericht
+
+- Gliedere jeden Abschlussbericht in dieser Reihenfolge und halte ihn knapp:
+  1. **Geändert:** was sich für Nutzer oder im Code geändert hat.
+  2. **Geprüft:** womit es überprüft wurde (zum Beispiel `flutter analyze`, Tests, Hot Reload, Sichtprüfung im Simulator) und was nicht geprüft werden konnte.
+  3. **Offen:** was noch fehlt oder vom Menschen bestätigt werden muss, inklusive neu angelegter Notion-Einträge.
+  4. **Commits:** Hash und Message jedes Commits sowie, wohin gepusht wurde (Arbeitsbranch, `main`).
+- Lass einen Punkt weg, wenn er nichts enthält, statt „keine“ zu schreiben.
 
 ## TestFlight-Text im Abschlussbericht
 
