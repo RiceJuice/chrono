@@ -19,6 +19,20 @@
 
 - Verwende keine Emojis in Quellcode, Kommentaren oder String-Literalen. Wenn ein Symbol nötig ist, nutze ein vorhandenes Icon oder eine passende Textbeschriftung.
 
+## Codequalität und Automatisierung
+
+- **Generierter Code:** Wenn du eine Datei mit Codegenerierungs-Annotationen (zum Beispiel `@riverpod`) oder einer `part '*.g.dart'`-Direktive änderst, führe anschließend selbst `dart run build_runner build --delete-conflicting-outputs` aus und prüfe, ob die erzeugten Dateien zum Code passen. Committe die erzeugten Dateien zusammen mit der Änderung, aus der sie entstanden sind.
+- **Temporäre Hilfsdateien:** Gib temporären Debug- und Hilfsdateien das Präfix `zz_tmp_`. Lösche deine eigenen temporären Dateien, bevor du die Aufgabe abschließt, und committe sie niemals. Temporäre Dateien, die du nicht selbst angelegt hast, löschst du nicht, sondern erwähnst sie im Abschlussbericht.
+- **Analyzer:** Committe keine Änderung, durch die `flutter analyze` für die geänderten Dateien neue Errors oder Warnings meldet. Behebe Lint-Hinweise, die durch deine Änderung entstehen, sofort. Einfache Fälle darfst du mit `dart fix --apply` beheben, solange es nur deine eigenen Dateien betrifft.
+- **Formatierung:** Formatiere vor dem Commit alle von dir geänderten Dart-Dateien mit `dart format`. Formatiere keine fremden oder unveränderten Dateien, damit Diffs nicht aus reinen Formatierungsänderungen bestehen.
+- **Tests:** Wenn du Geschäftslogik änderst (zum Beispiel Provider, Controller, Repositories, Datums- oder Wiederholungsberechnungen), ergänze oder aktualisiere passende Unit-Tests unter `test/` und führe sie mit `flutter test` aus. Reine UI- und Stilanpassungen sind davon ausgenommen.
+
+## Datenbank: Supabase und PowerSync
+
+- Jede Schemaänderung an der Datenbank erfolgt über eine neue Migrationsdatei unter `supabase/migrations/`. Ändere das Schema nie direkt in der Produktionsdatenbank, ohne dass eine entsprechende Migration im Repository liegt.
+- Wenn eine Tabelle oder Spalte hinzukommt, umbenannt wird oder wegfällt, die die App offline synchronisiert, passe im selben Zug die PowerSync-Konfiguration unter `powersync/` (insbesondere `sync-config.yaml`) und das clientseitige PowerSync-Schema in `lib/core/database/powersync_schema.dart` an.
+- Bearbeite bereits angewendete Migrationen nicht nachträglich, sondern lege für Korrekturen eine neue Migration an.
+
 ## Plattformspezifisches Design
 
 - Chrono soll sich auf jeder Plattform wie eine native App anfühlen. Wenn du auf einer Plattform native Komponenten einsetzt (zum Beispiel Apple-Komponenten wie Cupertino-Widgets, Liquid Glass, native SwiftUI-Sheets oder die native Tab-Bar auf iOS), sieh für jede andere unterstützte Plattform ebenfalls die dort native Entsprechung vor.
