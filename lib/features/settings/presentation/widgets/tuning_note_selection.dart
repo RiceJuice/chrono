@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:chronoapp/features/settings/domain/tuning_note.dart';
+import 'package:chronoapp/features/settings/presentation/widgets/tuning_glass_surface.dart';
 import 'package:flutter/material.dart';
 
 /// Die Glasmarkierung folgt dem Finger über die Stammtöne.
@@ -57,7 +58,7 @@ class _TuningNotePickerState extends State<TuningNotePicker> {
                     left: (position + 0.5) * cellWidth - diameter / 2,
                     width: diameter,
                     height: diameter,
-                    child: const _SelectionGlass(),
+                    child: const _SelectionGlass(circular: true),
                   ),
                 Row(
                   textDirection: TextDirection.ltr,
@@ -262,13 +263,16 @@ class _PitchTile extends StatelessWidget {
 }
 
 class _SelectionGlass extends StatelessWidget {
-  const _SelectionGlass();
+  const _SelectionGlass({this.circular = false});
+
+  final bool circular;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
+    return TuningGlassSurface(
+      circular: circular,
+      fallback: BoxDecoration(
         borderRadius: BorderRadius.circular(28),
         border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.7)),
         gradient: LinearGradient(

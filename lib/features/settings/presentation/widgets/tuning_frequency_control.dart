@@ -1,3 +1,4 @@
+import 'package:chronoapp/features/settings/presentation/widgets/tuning_glass_surface.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -124,8 +125,8 @@ class _TuningFrequencyControlState extends State<TuningFrequencyControl> {
                         child: AnimatedOpacity(
                           opacity: dragging ? 1 : 0,
                           duration: duration,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
+                          child: TuningGlassSurface(
+                            fallback: BoxDecoration(
                               borderRadius: BorderRadius.circular(28),
                               border: Border.all(
                                 color: scheme.outlineVariant.withValues(
