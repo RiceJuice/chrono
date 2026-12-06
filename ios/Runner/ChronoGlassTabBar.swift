@@ -53,12 +53,17 @@ final class ChronoNativeTabBar: NSObject {
     controller?.apply(ChronoTabBarState(args))
   }
 
-  /// Adds the tab bar controller as a child of the window's root view
-  /// controller. Its view goes into the window directly above the root view,
-  /// not into the Flutter view, so Flutter's platform views can never be
-  /// stacked on top of it while modally presented controllers still cover it.
+  /// Puts the tab bar controller's view into the window directly above the
+  /// root view, not into the Flutter view, so Flutter's platform views can
+  /// never be stacked on top of it while modally presented controllers still
+  /// cover it.
+  ///
+  /// The controller is deliberately not a child of the root view controller:
+  /// UIKit requires a child's view to live inside its parent's view and throws
+  /// UIViewControllerHierarchyInconsistency otherwise. As a detached
+  /// controller it gets its appearance callbacks forwarded manually.
   private func install() -> Bool {
-    guard let window = Self.keyWindow, let root = window.rootViewController, let rootView = root.view else {
+    guard let window = Self.keyWindow, let rootView = window.rootViewController?.view else {
       return false
     }
     let send: (String, Any?) -> Void = { [weak channel] method, arguments in
@@ -69,12 +74,12 @@ final class ChronoNativeTabBar: NSObject {
     overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     overlay.tabController = tabController
 
-    root.addChild(tabController)
+    tabController.beginAppearanceTransition(true, animated: false)
     tabController.view.frame = overlay.bounds
     tabController.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     overlay.addSubview(tabController.view)
     window.insertSubview(overlay, aboveSubview: rootView)
-    tabController.didMove(toParent: root)
+    tabController.endAppearanceTransition()
 
     controller = tabController
     self.overlay = overlay
