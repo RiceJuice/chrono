@@ -313,7 +313,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                               _updateCalendarDefaults(diet: value),
                         ),
                       ),
-                    if (gateData.role?.trim() == LoginFlowRoleIds.student)
+                    if (LoginFlowRoleIds.hasMusicLessons(gateData.role))
                       const SettingsMusicLessonsSection(),
                     const SettingsNotificationsSection(),
                     const SettingsSectionLabel(title: 'Darstellung'),

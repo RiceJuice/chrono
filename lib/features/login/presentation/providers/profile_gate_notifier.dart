@@ -243,7 +243,7 @@ class ProfileGateNotifier extends ChangeNotifier {
     GuardianLinkSummary linkSummary,
   ) async {
     final role = _asString(row?['role']);
-    final musicLessons = role == LoginFlowRoleIds.student
+    final musicLessons = LoginFlowRoleIds.hasMusicLessons(role)
         ? await MusicLessonsRepository.loadCached(user.id)
         : null;
 
