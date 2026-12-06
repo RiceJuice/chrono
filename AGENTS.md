@@ -1,5 +1,11 @@
 # Chrono – dauerhafte Arbeitsregeln für Codex
 
+## Vor jeder Aufgabe den aktuellen Git-Stand sicherstellen
+
+- Prüfe vor jeder Aufgabe, ob der aktuelle Arbeitsbranch den neuesten Stand von `main` des konfigurierten Chrono-Upstreams enthält. Rufe dafür die Remote-Referenzen frisch ab; ein früherer Pull oder die Prüfung nur einmal pro Tag genügt nicht.
+- Falls Änderungen fehlen, hole und integriere sie vor Arbeitsbeginn in den aktuellen Arbeitsbranch. Führe die Aufgabe erst aus, wenn der neueste Stand integriert ist.
+- Schütze dabei vorhandene lokale Änderungen. Überschreibe oder verwerfe sie nicht und führe keinen erzwungenen Reset aus. Falls Abruf oder Integration nicht möglich ist oder Konflikte auftreten, kläre zuerst den Zustand und melde das Hindernis, bevor du die Aufgabe bearbeitest.
+
 ## Aufgaben in Notion verwalten
 
 - Prüfe vor Beginn jeder Aufgabe in der Notion **Chrono Planungszentrale**, ob bereits eine gleiche oder ähnliche Aufgabe existiert. Diese Prüfung erfolgt immer vor der Bearbeitung.
@@ -21,7 +27,6 @@
 
 ## Commits und GitHub
 
-- Wenn du an einem Kalendertag die erste Nachricht erhältst, rufe vor jeder Codeänderung den neuesten Stand von `main` vom konfigurierten Upstream ab und integriere ihn in den aktuellen Arbeitsbranch. Beginne erst danach mit Codeänderungen. Falls Abruf oder Integration nicht möglich ist, melde das und kläre den Zustand, bevor du Code änderst.
 - Erstelle regelmäßig einen Commit, sobald eine zusammenhängende, sinnvolle Änderung abgeschlossen und – sofern für die Aufgabe verlangt – überprüft ist. Warte nicht bis zum Ende eines großen Vorhabens, aber erstelle auch keine Commits für einzelne Kleinstschritte.
 - Verwende eine kurze, aussagekräftige Commit-Message im Conventional-Commits-Stil, zum Beispiel `feat(calendar): add event filters` oder `fix(login): handle expired sessions`.
 - Committe ausschließlich Änderungen, die du in der aktuellen Aufgabe selbst vorgenommen hast. Übernimm keine bereits vorhandenen oder fremden Änderungen aus dem Arbeitsverzeichnis; verwende insbesondere nicht pauschal `git add -A`.
