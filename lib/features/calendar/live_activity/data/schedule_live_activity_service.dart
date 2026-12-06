@@ -55,9 +55,13 @@ class ScheduleLiveActivityService {
     if (!supportsLiveActivities) return false;
     if (_initialized) return true;
 
+    // The plugin would otherwise open the Android notification permission
+    // dialog right after sign-in. The onboarding asks for it explicitly on
+    // its "Mitteilungen erlauben" step instead.
     await _plugin.init(
       appGroupId: kLiveActivityAppGroupId,
       urlScheme: kLiveActivityUrlScheme,
+      requestAndroidNotificationPermission: false,
     );
 
     _activitySub = _plugin.activityUpdateStream.listen((update) {
