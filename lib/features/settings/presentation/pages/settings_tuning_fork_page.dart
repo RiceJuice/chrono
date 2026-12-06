@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:chronoapp/core/haptics/app_haptics.dart';
 import 'package:chronoapp/core/widgets/app_glass_back_button.dart';
 import 'package:chronoapp/core/widgets/app_toast.dart';
 import 'package:chronoapp/features/settings/domain/tuning_fork_resonance.dart';
@@ -9,6 +8,7 @@ import 'package:chronoapp/features/settings/domain/tuning_fork_strike_detector.d
 import 'package:chronoapp/features/settings/domain/tuning_note.dart';
 import 'package:chronoapp/features/settings/domain/tuning_pitch_label.dart';
 import 'package:chronoapp/features/settings/presentation/providers/tuning_fork_providers.dart';
+import 'package:chronoapp/features/settings/presentation/services/tuning_fork_haptics.dart';
 import 'package:chronoapp/features/settings/presentation/services/tuning_fork_motion_strikes.dart';
 import 'package:chronoapp/features/settings/presentation/services/tuning_pitch_detector.dart';
 import 'package:chronoapp/features/settings/presentation/services/tuning_pitch_monitor.dart';
@@ -30,6 +30,10 @@ const _motionCurve = Curves.easeOutCubic;
 /// Nach Berührungen ruht die Klopf-Erkennung kurz: Fingertipps und die Haptik
 /// danach erzeugen selbst kleine Stöße.
 const _touchMotionPause = Duration(milliseconds: 400);
+
+/// So lange spürt der Bewegungssensor vor allem die Vibration des Anschlags.
+/// Kürzer als der Abstand zweier schneller Klopfer.
+const _strikeVibrationPause = Duration(milliseconds: 200);
 
 /// Bis die Stimmgabel so leise ist, hört das Mikrofon vor allem sie selbst.
 /// Beim Singen klingt sie danach rasch aus.
@@ -53,6 +57,7 @@ class SettingsTuningForkPage extends ConsumerStatefulWidget {
 class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
     with SingleTickerProviderStateMixin {
   final _resonance = TuningForkResonance();
+  final _haptics = TuningForkHaptics();
   final _frameTime = ValueNotifier<Duration>(Duration.zero);
   late final Duration Function() _now;
   late final Ticker _frames;
@@ -114,6 +119,7 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
       _motionStrikes = TuningForkMotionStrikes(
         samples: samples,
         onStrike: _onMotionStrike,
+        clock: _now,
       );
     }
     final createDetector = ref.read(tuningPitchDetectorFactoryProvider);
@@ -147,7 +153,7 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
   }
 
   void _selectNote(TuningNote note) {
-    unawaited(HapticFeedback.selectionClick());
+    _haptics.noteSelected();
     setState(() {
       _note = note;
       _choosingNote = false;
@@ -164,7 +170,7 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
   void _changePreset(TuningPitchName pitch) {
     if (_choosingNote || pitch.note != _note) return;
     if (pitch == _presetPitch && _customFrequency == null) return;
-    unawaited(HapticFeedback.selectionClick());
+    _haptics.pitchChanged(octaveChanged: pitch.octave != _octave);
     setState(() {
       _octave = pitch.octave;
       _accidental = pitch.accidental;
@@ -175,6 +181,7 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
 
   void _changeFrequency(double frequency) {
     final preset = tuningForkPresetAt(frequency, preferred: _presetPitch);
+    _haptics.frequencyStep(frequency, onPreset: preset != null);
     setState(() {
       _customFrequency = frequency;
       if (preset != null) {
@@ -199,19 +206,14 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
   void _onMotionStrike(TuningForkStrike strike) {
     // Wer gerade das Display berührt, schlägt das Handy nicht an.
     if (!mounted || !_canListenForStrikes || _activePointers > 0) return;
-    unawaited(
-      _strikeFork(
-        level: tuningForkStrikeLevel(strike.intensity),
-        byTouch: false,
-      ),
-    );
+    unawaited(_strikeFork(level: tuningForkStrikeLevel(strike.intensity)));
   }
 
   /// Schlägt die Gabel an, mit voller Stärke oder mit [level] von 0 bis 1.
   ///
   /// Beliebig viele Anschläge dürfen kurz hintereinander folgen: Jeder bringt
   /// neue Schwingungsenergie ein, und der Klang setzt ohne Pause neu ein.
-  Future<void> _strikeFork({double level = 1, bool byTouch = true}) async {
+  Future<void> _strikeFork({double level = 1}) async {
     if (!_isVisible) return;
     final frequency = _frequency;
     final now = _now();
@@ -223,8 +225,11 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
     // Ein deutlich schwächerer Stoß geht im Klang der Gabel unter.
     if (volume == null) return;
 
-    // Beim Anschlagen des Handys spürt man den Stoß selbst.
-    if (byTouch) AppHaptics.medium();
+    // Das ganze Handy vibriert mit der Gabel. Der erste, stärkste Stoß der
+    // Vibration darf keinen weiteren Anschlag auslösen; schwächere danach gehen
+    // im lauten Klang der Gabel unter.
+    _haptics.strike(level: level);
+    _motionStrikes?.suppress(_strikeVibrationPause);
     _pitchMonitor?.drownOut();
     _tailFadeTimer?.cancel();
     _tailFadeTimer = Timer(
@@ -386,6 +391,7 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
     }
 
     _activePointers = 0;
+    _haptics.stop();
     _prepareTimer?.cancel();
     _tailFadeTimer?.cancel();
     if (!_playing) return;
@@ -418,6 +424,7 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
 
   @override
   void dispose() {
+    _haptics.stop();
     _prepareTimer?.cancel();
     _tailFadeTimer?.cancel();
     _lifecycle.dispose();
@@ -733,7 +740,10 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
           duration: duration,
           switchInCurve: _motionCurve,
           child: _choosingNote
-              ? TuningNotePicker(onSelected: _selectNote)
+              ? TuningNotePicker(
+                  onSelected: _selectNote,
+                  onHover: (_) => _haptics.noteHover(),
+                )
               : TuningPitchCarousel(
                   key: ValueKey(_note),
                   pitch: _presetPitch,

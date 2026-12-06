@@ -6,9 +6,12 @@ import 'package:flutter/material.dart';
 
 /// Die Glasmarkierung folgt dem Finger über die Stammtöne.
 class TuningNotePicker extends StatefulWidget {
-  const TuningNotePicker({super.key, required this.onSelected});
+  const TuningNotePicker({super.key, required this.onSelected, this.onHover});
 
   final ValueChanged<TuningNote> onSelected;
+
+  /// Die Markierung gleitet beim Ziehen über einen anderen Stammton.
+  final ValueChanged<TuningNote>? onHover;
 
   @override
   State<TuningNotePicker> createState() => _TuningNotePickerState();
@@ -22,7 +25,11 @@ class _TuningNotePickerState extends State<TuningNotePicker> {
       0.0,
       (TuningNote.values.length - 1).toDouble(),
     );
+    final previous = _position?.round();
     setState(() => _position = position);
+    if (position.round() != previous) {
+      widget.onHover?.call(TuningNote.values[position.round()]);
+    }
   }
 
   void _finishDrag() {
