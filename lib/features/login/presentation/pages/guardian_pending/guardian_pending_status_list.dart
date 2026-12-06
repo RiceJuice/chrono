@@ -41,7 +41,7 @@ class GuardianPendingStatusList extends StatelessWidget {
       children: links
           .map((link) {
             final status = pendingLinkStatus(link);
-            final chipColors = _chipColors(scheme, status);
+            final chipColors = pendingLinkChipColors(scheme, status);
 
             return Padding(
               padding: const EdgeInsets.only(bottom: 10),
@@ -136,24 +136,32 @@ class GuardianPendingStatusList extends StatelessWidget {
           .toList(growable: false),
     );
   }
-
-  ({Color background, Color foreground}) _chipColors(
-    ColorScheme scheme,
-    GuardianPendingLinkStatus status,
-  ) {
-    return switch (status) {
-      GuardianPendingLinkStatus.waiting => (
-        background: scheme.onSurface.withValues(alpha: 0.045),
-        foreground: scheme.onSurface.withValues(alpha: 0.65),
-      ),
-      GuardianPendingLinkStatus.confirmed => (
-        background: scheme.tertiaryContainer.withValues(alpha: 0.8),
-        foreground: scheme.onTertiaryContainer,
-      ),
-      GuardianPendingLinkStatus.rejected => (
-        background: scheme.errorContainer.withValues(alpha: 0.7),
-        foreground: scheme.onErrorContainer,
-      ),
-    };
-  }
 }
+
+/// Farben des Status-Chips. "Bestaetigt" nutzt ein systemnahes Gruen, weil
+/// `tertiaryContainer` im App-Theme keinen lesbaren Vordergrund hat.
+@visibleForTesting
+({Color background, Color foreground}) pendingLinkChipColors(
+  ColorScheme scheme,
+  GuardianPendingLinkStatus status,
+) {
+  final isDark = scheme.brightness == Brightness.dark;
+  return switch (status) {
+    GuardianPendingLinkStatus.waiting => (
+      background: scheme.onSurface.withValues(alpha: 0.045),
+      foreground: scheme.onSurface.withValues(alpha: 0.65),
+    ),
+    GuardianPendingLinkStatus.confirmed => (
+      background: (isDark ? _confirmedGreenDark : _confirmedGreenLight)
+          .withValues(alpha: isDark ? 0.18 : 0.14),
+      foreground: isDark ? _confirmedGreenDark : _confirmedGreenLight,
+    ),
+    GuardianPendingLinkStatus.rejected => (
+      background: scheme.errorContainer.withValues(alpha: 0.7),
+      foreground: scheme.onErrorContainer,
+    ),
+  };
+}
+
+const _confirmedGreenDark = Color(0xFF30D158);
+const _confirmedGreenLight = Color(0xFF1B6E30);
