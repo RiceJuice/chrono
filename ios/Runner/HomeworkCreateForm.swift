@@ -77,6 +77,12 @@ final class HomeworkCreateChannel {
       return
     }
     let sheet = UIHostingController(rootView: content)
+    if let tint = form.tintARGB {
+      sheet.view.tintColor = UIColor(chronoARGB: tint)
+    }
+    if let isDark = form.isDark {
+      sheet.overrideUserInterfaceStyle = isDark ? .dark : .light
+    }
     sheet.modalPresentationStyle = .formSheet
     sheet.preferredContentSize = CGSize(width: 540, height: 610)
     // The explicit cancel action protects the draft and keeps saves atomic.
@@ -108,6 +114,10 @@ private final class HomeworkCreateModel: ObservableObject {
     let id: String
     let name: String
     let nextLesson: String?
+    /// Fachfarbe als ARGB, inklusive individueller Anpassung.
+    let colorARGB: Int?
+    /// Tage mit Unterricht in diesem Fach als yyyymmdd.
+    let lessonDays: Set<Int>
   }
 
   enum Due: Hashable {
@@ -130,6 +140,9 @@ private final class HomeworkCreateModel: ObservableObject {
   @Published var error: String?
   var close: () -> Void = {}
   let allowedDays: ClosedRange<Date>
+  /// Chrono-Akzentfarbe als ARGB fuer Schrift und Symbole.
+  let tintARGB: Int?
+  let isDark: Bool?
 
   private let channel: FlutterMethodChannel
   private var choseSubjectOrDate = false
@@ -142,11 +155,21 @@ private final class HomeworkCreateModel: ObservableObject {
     let lastDay = calendar.date(from: DateComponents(year: year + 5, month: 12, day: 31)) ?? today
     day = today
     allowedDays = today...lastDay
+    tintARGB = (options["tint"] as? NSNumber)?.intValue
+    isDark = options["isDark"] as? Bool
     update(options)
   }
 
+  var selectedSubject: Subject? {
+    subjects.first(where: { $0.id == subjectId })
+  }
+
   var nextLesson: String? {
-    subjects.first(where: { $0.id == subjectId })?.nextLesson
+    selectedSubject?.nextLesson
+  }
+
+  var tint: Color? {
+    tintARGB.map(chronoColor(argb:))
   }
 
   var canSave: Bool {
@@ -163,7 +186,13 @@ private final class HomeworkCreateModel: ObservableObject {
       guard let id = value["id"] as? String, let name = value["name"] as? String else {
         return nil
       }
-      return Subject(id: id, name: name, nextLesson: value["nextLesson"] as? String)
+      return Subject(
+        id: id,
+        name: name,
+        nextLesson: value["nextLesson"] as? String,
+        colorARGB: (value["color"] as? NSNumber)?.intValue,
+        lessonDays: homeworkDayKeys(value["lessonDays"] as? [String] ?? [])
+      )
     }
 
     if !choseSubjectOrDate, subjectId.isEmpty,
@@ -222,6 +251,7 @@ private struct HomeworkCreateForm: View {
 
   var body: some View {
     presentation
+      .accentColor(model.tint)
       .alert(isPresented: Binding(
         get: { model.error != nil },
         set: { if !$0 { model.error = nil } }
@@ -276,14 +306,14 @@ private struct HomeworkCreateForm: View {
         titleField
         #endif
         VStack(alignment: .leading, spacing: 4) {
-          Text("Notizen")
+          Text("Beschreibung")
             .font(.subheadline)
             .foregroundColor(.secondary)
             .accessibilityHidden(true)
           TextEditor(text: $model.notes)
             .font(.body)
             .frame(minHeight: 64, maxHeight: 100)
-            .accessibilityLabel("Notizen, optional")
+            .accessibilityLabel("Beschreibung, optional")
         }
       }
       Section(header: Text("Fach und Fälligkeit")) {
@@ -317,7 +347,7 @@ private struct HomeworkCreateForm: View {
         .pickerStyle(.menu)
 
         if model.due == .customDate {
-          DatePicker("Abgabetag", selection: $model.day, in: model.allowedDays, displayedComponents: .date)
+          dayPicker
         } else if model.due == .nextLesson {
           if model.lessonsLoading {
             ProgressView("Stunde wird gesucht …").font(.footnote)
@@ -334,10 +364,40 @@ private struct HomeworkCreateForm: View {
     .disabled(model.saving)
   }
 
+  /// Platzhalter in derselben Farbe und Deckkraft wie die Beschriftung der
+  /// Beschreibung, damit beide Felder einheitlich wirken.
   private var titleField: some View {
-    TextField("Titel", text: $model.title)
-      .font(.body.weight(.semibold))
-      .accessibilityLabel("Titel")
+    ZStack(alignment: .leading) {
+      if model.title.isEmpty {
+        Text("Titel")
+          .font(.body)
+          .foregroundColor(.secondary)
+          .accessibilityHidden(true)
+      }
+      TextField("", text: $model.title)
+        .font(.body)
+        .accessibilityLabel("Titel")
+    }
+  }
+
+  @ViewBuilder
+  private var dayPicker: some View {
+    #if os(iOS)
+    if #available(iOS 16.0, *) {
+      HomeworkLessonCalendar(
+        day: $model.day,
+        range: model.allowedDays,
+        lessonDays: model.selectedSubject?.lessonDays ?? [],
+        markColor: model.selectedSubject?.colorARGB.map { UIColor(chronoARGB: $0) },
+        tint: model.tintARGB.map { UIColor(chronoARGB: $0) }
+      )
+      .accessibilityLabel("Abgabetag")
+    } else {
+      DatePicker("Abgabetag", selection: $model.day, in: model.allowedDays, displayedComponents: .date)
+    }
+    #else
+    DatePicker("Abgabetag", selection: $model.day, in: model.allowedDays, displayedComponents: .date)
+    #endif
   }
 
   @ViewBuilder
@@ -375,3 +435,165 @@ private struct HomeworkCreateForm: View {
     .disabled(!model.canSave)
   }
 }
+
+/// Wandelt yyyy-MM-dd in einen Tagesschluessel yyyymmdd um.
+func homeworkDayKeys(_ values: [String]) -> Set<Int> {
+  Set(values.compactMap { Int($0.replacingOccurrences(of: "-", with: "")) })
+}
+
+@available(iOS 15.0, macOS 11.0, *)
+func chronoColor(argb: Int) -> Color {
+  Color(
+    .sRGB,
+    red: Double((argb >> 16) & 0xFF) / 255,
+    green: Double((argb >> 8) & 0xFF) / 255,
+    blue: Double(argb & 0xFF) / 255,
+    opacity: 1
+  )
+}
+
+#if os(iOS)
+extension UIColor {
+  convenience init(chronoARGB value: Int) {
+    self.init(
+      red: CGFloat((value >> 16) & 0xFF) / 255,
+      green: CGFloat((value >> 8) & 0xFF) / 255,
+      blue: CGFloat(value & 0xFF) / 255,
+      alpha: 1
+    )
+  }
+}
+
+/// Markiert im Kalender die Unterrichtstage eines Fachs mit einem Punkt in
+/// dessen Farbe.
+@available(iOS 16.0, *)
+final class HomeworkLessonDayDecorator: NSObject, UICalendarViewDelegate {
+  private(set) var lessonDays: Set<Int> = []
+  private(set) var color: UIColor?
+
+  static func key(_ components: DateComponents) -> Int? {
+    guard let year = components.year, let month = components.month, let day = components.day else {
+      return nil
+    }
+    return year * 10_000 + month * 100 + day
+  }
+
+  static func components(_ key: Int) -> DateComponents {
+    DateComponents(
+      calendar: Calendar(identifier: .gregorian),
+      year: key / 10_000,
+      month: key / 100 % 100,
+      day: key % 100
+    )
+  }
+
+  func calendarView(_ calendarView: UICalendarView, decorationFor dateComponents: DateComponents)
+    -> UICalendarView.Decoration? {
+    guard let color, let key = Self.key(dateComponents), lessonDays.contains(key) else { return nil }
+    return .default(color: color, size: .small)
+  }
+
+  func update(_ view: UICalendarView, lessonDays: Set<Int>, color: UIColor?) {
+    let changed = color == self.color
+      ? self.lessonDays.symmetricDifference(lessonDays)
+      : self.lessonDays.union(lessonDays)
+    self.lessonDays = lessonDays
+    self.color = color
+    guard !changed.isEmpty else { return }
+    view.reloadDecorations(forDateComponents: changed.map(Self.components), animated: true)
+  }
+}
+
+@available(iOS 16.0, *)
+private struct HomeworkLessonCalendar: UIViewRepresentable {
+  @Binding var day: Date
+  let range: ClosedRange<Date>
+  let lessonDays: Set<Int>
+  let markColor: UIColor?
+  let tint: UIColor?
+
+  private static let calendar = Calendar(identifier: .gregorian)
+
+  func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+
+  func makeUIView(context: Context) -> UICalendarView {
+    let view = UICalendarView()
+    view.calendar = Self.calendar
+    view.locale = Locale(identifier: "de_DE")
+    view.availableDateRange = DateInterval(start: range.lowerBound, end: range.upperBound)
+    view.delegate = context.coordinator.decorator
+    let selection = UICalendarSelectionSingleDate(delegate: context.coordinator.selection)
+    selection.setSelected(Self.dayComponents(day), animated: false)
+    view.selectionBehavior = selection
+    view.visibleDateComponents = Self.dayComponents(day)
+    view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    context.coordinator.decorator.update(view, lessonDays: lessonDays, color: markColor)
+    return view
+  }
+
+  func updateUIView(_ view: UICalendarView, context: Context) {
+    context.coordinator.parent = self
+    context.coordinator.selection.day = day
+    if let tint { view.tintColor = tint }
+    if let selection = view.selectionBehavior as? UICalendarSelectionSingleDate,
+       selection.selectedDate.flatMap(HomeworkLessonDayDecorator.key) != Self.key(day) {
+      selection.setSelected(Self.dayComponents(day), animated: false)
+    }
+    context.coordinator.decorator.update(view, lessonDays: lessonDays, color: markColor)
+  }
+
+  func sizeThatFits(_ proposal: ProposedViewSize, uiView: UICalendarView, context: Context) -> CGSize? {
+    let width = proposal.width ?? 320
+    let height = uiView.systemLayoutSizeFitting(
+      CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
+      withHorizontalFittingPriority: .required,
+      verticalFittingPriority: .fittingSizeLevel
+    ).height
+    return CGSize(width: width, height: height)
+  }
+
+  static func dayComponents(_ date: Date) -> DateComponents {
+    calendar.dateComponents([.year, .month, .day], from: date)
+  }
+
+  static func key(_ date: Date) -> Int? {
+    HomeworkLessonDayDecorator.key(dayComponents(date))
+  }
+
+  final class Coordinator {
+    var parent: HomeworkLessonCalendar
+    let decorator = HomeworkLessonDayDecorator()
+    lazy var selection = HomeworkDaySelectionHandler(day: parent.day) { [weak self] day in
+      self?.parent.day = day
+    }
+
+    init(parent: HomeworkLessonCalendar) { self.parent = parent }
+  }
+}
+
+/// Uebernimmt einen angetippten Tag. Ein erneuter Tipp auf den gewaehlten Tag
+/// hebt die Auswahl nicht auf, damit immer ein Abgabetag gesetzt bleibt.
+@available(iOS 16.0, *)
+final class HomeworkDaySelectionHandler: NSObject, UICalendarSelectionSingleDateDelegate {
+  private static let calendar = Calendar(identifier: .gregorian)
+  var day: Date
+  private let onSelect: (Date) -> Void
+
+  init(day: Date, onSelect: @escaping (Date) -> Void) {
+    self.day = day
+    self.onSelect = onSelect
+  }
+
+  func dateSelection(_ selection: UICalendarSelectionSingleDate, didSelectDate dateComponents: DateComponents?) {
+    guard let dateComponents,
+          let date = Self.calendar.date(from: DateComponents(
+            year: dateComponents.year, month: dateComponents.month, day: dateComponents.day
+          )) else {
+      selection.setSelected(Self.calendar.dateComponents([.year, .month, .day], from: day), animated: false)
+      return
+    }
+    day = date
+    onSelect(date)
+  }
+}
+#endif

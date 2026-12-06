@@ -1,6 +1,9 @@
 import 'package:chronoapp/core/haptics/app_haptics.dart';
 import 'package:chronoapp/core/theme/theme_tokens.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
+import 'package:chronoapp/features/calendar/domain/models/calendar_subject.dart';
+import 'package:chronoapp/features/calendar/presentation/providers/filter/calendar/calendar_filtered_entries_providers.dart';
+import 'package:chronoapp/features/calendar/presentation/providers/subjects_providers.dart';
 import 'package:chronoapp/features/homework/domain/models/homework_task.dart';
 import 'package:chronoapp/features/homework/presentation/helpers/homework_due_display.dart';
 import 'package:chronoapp/features/homework/presentation/providers/homework_due_providers.dart';
@@ -84,6 +87,20 @@ class HomeworkDueSection extends ConsumerWidget {
                       : today;
                   final last = DateTime(today.year + 5, 12, 31);
                   final platform = Theme.of(context).platform;
+                  final markColor = hasSubject
+                      ? _subjectColor(ref, selectedSubjectId!)
+                      : null;
+                  final markedDays = hasSubject
+                      ? homeworkLessonDayStrings(
+                          entries:
+                              ref
+                                  .read(filteredCalendarAllEntriesProvider)
+                                  .asData
+                                  ?.value ??
+                              const [],
+                          subjectId: selectedSubjectId!,
+                        )
+                      : const <String>[];
                   try {
                     if (platform == TargetPlatform.iOS ||
                         platform == TargetPlatform.android) {
@@ -94,6 +111,11 @@ class HomeworkDueSection extends ConsumerWidget {
                             'initial': formatDay(initial),
                             'minimum': formatDay(today),
                             'maximum': formatDay(last),
+                            'markedDays': markedDays,
+                            'markColor': ?markColor?.toARGB32(),
+                            'tint': homeworkTintColor(context).toARGB32(),
+                            'isDark':
+                                Theme.of(context).brightness == Brightness.dark,
                           });
                       if (context.mounted && result != null) {
                         onDayChanged(DateTime.parse(result));
@@ -242,6 +264,16 @@ class HomeworkDueSection extends ConsumerWidget {
       ],
     );
   }
+}
+
+Color? _subjectColor(WidgetRef ref, String subjectId) {
+  final override = ref.read(subjectAccentOverridesProvider).value?[subjectId];
+  if (override != null) return override;
+  for (final subject
+      in ref.read(subjectsListProvider).value ?? const <CalendarSubject>[]) {
+    if (subject.id == subjectId) return subject.defaultColor;
+  }
+  return null;
 }
 
 class _CompactDueHint extends StatelessWidget {

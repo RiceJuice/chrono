@@ -9,6 +9,7 @@ import 'package:chronoapp/features/homework/presentation/helpers/homework_creati
 import 'package:chronoapp/features/homework/presentation/helpers/homework_due_display.dart';
 import 'package:chronoapp/features/homework/presentation/providers/homework_due_providers.dart';
 import 'package:chronoapp/features/homework/presentation/providers/homework_providers.dart';
+import 'package:chronoapp/features/homework/presentation/widgets/homework_form_shell.dart';
 import 'package:chronoapp/features/homework/presentation/widgets/homework_task_form_sheet.dart';
 import 'package:chronoapp/features/settings/presentation/helpers/guardian_child_permissions.dart';
 import 'package:flutter/foundation.dart';
@@ -32,6 +33,10 @@ abstract final class HomeworkCreateFormSheet {
     final container = ProviderScope.containerOf(context, listen: false);
     final messenger = ScaffoldMessenger.of(context);
     final colors = Theme.of(context).colorScheme;
+    final presentationStyle = {
+      'tint': homeworkTintColor(context).toARGB32(),
+      'isDark': Theme.of(context).brightness == Brightness.dark,
+    };
     final profileId = container.read(effectiveHomeworkProfileIdProvider);
     final notifier = container.read(homeworkTasksProvider.notifier);
     String? createdTaskId;
@@ -101,10 +106,10 @@ abstract final class HomeworkCreateFormSheet {
     );
     AppModalSheetTracker.retainMainNavigationHidden();
     try {
-      await _channel.invokeMethod<void>(
-        'present',
-        container.read(_nativeOptionsProvider),
-      );
+      await _channel.invokeMethod<void>('present', {
+        ...container.read(_nativeOptionsProvider),
+        ...presentationStyle,
+      });
     } on MissingPluginException {
       return false;
     } on PlatformException {
@@ -133,6 +138,9 @@ final _nativeOptionsProvider = Provider<Map<String, Object?>>((ref) {
   final subjects = ref.watch(subjectsListProvider);
   final entries = ref.watch(filteredCalendarAllEntriesProvider);
   final currentSubject = ref.watch(currentSubjectIdProvider);
+  final accentOverrides =
+      ref.watch(subjectAccentOverridesProvider).value ??
+      const <String, Color>{};
   final now = DateTime.now();
   return {
     'currentSubjectId': currentSubject,
@@ -145,6 +153,13 @@ final _nativeOptionsProvider = Provider<Map<String, Object?>>((ref) {
         {
           'id': subject.id,
           'name': subject.name,
+          'color': (accentOverrides[subject.id] ?? subject.defaultColor)
+              .toARGB32(),
+          'lessonDays': homeworkLessonDayStrings(
+            entries: entries.value ?? [],
+            subjectId: subject.id,
+            now: now,
+          ),
           if (pickNextLessonForSubject(
                 entries: entries.value ?? [],
                 subjectId: subject.id,

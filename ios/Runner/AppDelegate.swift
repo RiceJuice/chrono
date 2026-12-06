@@ -75,7 +75,7 @@ import SwiftUI
     }
     let channel = FlutterMethodChannel(name: "chrono/homework_date", binaryMessenger: registrar.messenger())
     channel.setMethodCallHandler { [weak self] call, result in
-      guard call.method == "pickDate", let args = call.arguments as? [String: String] else {
+      guard call.method == "pickDate", let args = call.arguments as? [String: Any] else {
         result(FlutterMethodNotImplemented); return
       }
       guard let root = self?.keyWindow?.rootViewController else {
@@ -332,25 +332,47 @@ private enum LiveActivityTokenReporter {
 }
 
 private final class HomeworkDatePickerController: UIViewController {
-  var arguments: [String: String] = [:]
+  var arguments: [String: Any] = [:]
   var completion: FlutterResult?
   private let picker = UIDatePicker()
+  private var selectedDay = Date()
+  private var calendarHelpers: [NSObject] = []
+  private let calendar = Calendar(identifier: .gregorian)
   private let formatter: DateFormatter = {
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.calendar = Calendar(identifier: .gregorian)
     formatter.dateFormat = "yyyy-MM-dd"
     return formatter
   }()
+  private func date(_ key: String) -> Date? {
+    (arguments[key] as? String).flatMap(formatter.date(from:))
+  }
   override func viewDidLoad() {
     super.viewDidLoad()
     view.backgroundColor = .systemBackground
     isModalInPresentation = true
-    picker.datePickerMode = .date
-    picker.locale = Locale(identifier: "de_DE")
-    picker.preferredDatePickerStyle = .inline
-    picker.minimumDate = arguments["minimum"].flatMap(formatter.date(from:))
-    picker.maximumDate = arguments["maximum"].flatMap(formatter.date(from:))
-    picker.date = arguments["initial"].flatMap(formatter.date(from:)) ?? Date()
+    if let tint = (arguments["tint"] as? NSNumber)?.intValue {
+      view.tintColor = UIColor(chronoARGB: tint)
+    }
+    if let isDark = arguments["isDark"] as? Bool {
+      overrideUserInterfaceStyle = isDark ? .dark : .light
+    }
+    let minimum = date("minimum")
+    let maximum = date("maximum")
+    selectedDay = date("initial") ?? Date()
+    let dayView: UIView
+    if #available(iOS 16.0, *) {
+      dayView = makeCalendar(minimum: minimum, maximum: maximum)
+    } else {
+      picker.datePickerMode = .date
+      picker.locale = Locale(identifier: "de_DE")
+      picker.preferredDatePickerStyle = .inline
+      picker.minimumDate = minimum
+      picker.maximumDate = maximum
+      picker.date = selectedDay
+      dayView = picker
+    }
     let cancel = UIButton(type: .system)
     cancel.setTitle("Abbrechen", for: .normal)
     cancel.addTarget(self, action: #selector(cancelled), for: .touchUpInside)
@@ -363,7 +385,7 @@ private final class HomeworkDatePickerController: UIViewController {
     title.font = .preferredFont(forTextStyle: .headline)
     title.textAlignment = .center
     done.titleLabel?.font = .preferredFont(forTextStyle: .headline)
-    let stack = UIStackView(arrangedSubviews: [buttons, title, picker])
+    let stack = UIStackView(arrangedSubviews: [buttons, title, dayView])
     stack.axis = .vertical
     stack.spacing = 12
     stack.translatesAutoresizingMaskIntoConstraints = false
@@ -384,8 +406,40 @@ private final class HomeworkDatePickerController: UIViewController {
       sheet.prefersGrabberVisible = true
     }
   }
+  @available(iOS 16.0, *)
+  private func makeCalendar(minimum: Date?, maximum: Date?) -> UICalendarView {
+    let calendarView = UICalendarView()
+    calendarView.calendar = calendar
+    calendarView.locale = Locale(identifier: "de_DE")
+    if let minimum, let maximum, minimum <= maximum {
+      calendarView.availableDateRange = DateInterval(start: minimum, end: maximum)
+    }
+    let decorator = HomeworkLessonDayDecorator()
+    let handler = HomeworkDaySelectionHandler(day: selectedDay) { [weak self] day in
+      self?.selectedDay = day
+    }
+    calendarHelpers = [decorator, handler]
+    calendarView.delegate = decorator
+    let dayComponents = calendar.dateComponents([.year, .month, .day], from: selectedDay)
+    let selection = UICalendarSelectionSingleDate(delegate: handler)
+    selection.setSelected(dayComponents, animated: false)
+    calendarView.selectionBehavior = selection
+    calendarView.visibleDateComponents = dayComponents
+    decorator.update(
+      calendarView,
+      lessonDays: homeworkDayKeys(arguments["markedDays"] as? [String] ?? []),
+      color: (arguments["markColor"] as? NSNumber).map { UIColor(chronoARGB: $0.intValue) }
+    )
+    return calendarView
+  }
   @objc private func cancelled() { finish(nil) }
-  @objc private func confirmed() { finish(formatter.string(from: picker.date)) }
+  @objc private func confirmed() {
+    if #available(iOS 16.0, *) {
+      finish(formatter.string(from: selectedDay))
+    } else {
+      finish(formatter.string(from: picker.date))
+    }
+  }
   private func finish(_ value: String?) {
     dismiss(animated: true) { self.completion?(value); self.completion = nil }
   }
