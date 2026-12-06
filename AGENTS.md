@@ -28,6 +28,8 @@
 
 ## Commits und GitHub
 
+- Sobald du gebeten wirst zu committen, prüfe zuerst, ob Merge-Konflikte vorliegen: im Arbeitsverzeichnis (zum Beispiel mit `git status` und `git diff --name-only --diff-filter=U`, inklusive verbliebener Konfliktmarker) sowie gegenüber dem frisch abgerufenen Stand von `main` und dem Upstream des Arbeitsbranches.
+- Liegt ein Konflikt vor, löse ihn sofort und ohne Rückfrage, sodass die Änderungen beider Seiten sinnvoll erhalten bleiben. Prüfe das Ergebnis danach mit `flutter analyze` (und passenden Tests, wo vorhanden) und fahre dann mit dem Commit fort. Melde nur dann, statt selbst zu entscheiden, wenn sich zwei Änderungen inhaltlich ausschließen und keine Lösung beide Absichten erhalten kann.
 - Erstelle regelmäßig einen Commit, sobald eine zusammenhängende, sinnvolle Änderung abgeschlossen und – sofern für die Aufgabe verlangt – überprüft ist. Warte nicht bis zum Ende eines großen Vorhabens, aber erstelle auch keine Commits für einzelne Kleinstschritte.
 - Verwende eine kurze, aussagekräftige Commit-Message im Conventional-Commits-Stil, zum Beispiel `feat(calendar): add event filters` oder `fix(login): handle expired sessions`.
 - Committe ausschließlich Änderungen, die du in der aktuellen Aufgabe selbst vorgenommen hast. Übernimm keine bereits vorhandenen oder fremden Änderungen aus dem Arbeitsverzeichnis; verwende insbesondere nicht pauschal `git add -A`.
