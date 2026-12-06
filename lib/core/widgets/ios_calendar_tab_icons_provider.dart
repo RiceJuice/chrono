@@ -26,7 +26,8 @@ final iosCalendarTabIconsProvider =
     );
 
 class IosCalendarTabIconsNotifier extends Notifier<IosCalendarTabIconSet?> {
-  static const _glyphSize = 17.0;
+  /// Glyphenhöhe des Kalender-Icons in der nativen Tab-Bar.
+  static const glyphSize = 19.0;
   static const _maxAttempts = 6;
 
   bool _loadInFlight = false;
@@ -58,12 +59,12 @@ class IosCalendarTabIconsNotifier extends Notifier<IosCalendarTabIconSet?> {
           DomspatzenIconMetrics.renderTabIconPngBytes(
             devicePixelRatio: devicePixelRatio,
             color: inactiveColor,
-            glyphSize: _glyphSize,
+            glyphSize: glyphSize,
           ),
           DomspatzenIconMetrics.renderTabIconPngBytes(
             devicePixelRatio: devicePixelRatio,
             color: activeColor,
-            glyphSize: _glyphSize,
+            glyphSize: glyphSize,
           ),
         ]);
 
@@ -78,9 +79,7 @@ class IosCalendarTabIconsNotifier extends Notifier<IosCalendarTabIconSet?> {
           return;
         }
 
-        await Future<void>.delayed(
-          Duration(milliseconds: 100 * (attempt + 1)),
-        );
+        await Future<void>.delayed(Duration(milliseconds: 100 * (attempt + 1)));
       }
     } finally {
       _loadInFlight = false;
