@@ -98,7 +98,7 @@ final class HomeworkCreateChannel {
     }
     let sheet = NSWindow(contentViewController: NSHostingController(rootView: content))
     sheet.styleMask = [.titled]
-    sheet.title = "Neue Aufgabe"
+    sheet.title = form.isEditing ? "Aufgabe bearbeiten" : "Neue Aufgabe"
     sheet.setContentSize(NSSize(width: 520, height: 480))
     form.close = { [weak window, weak sheet] in
       if let sheet { window?.endSheet(sheet) }
@@ -143,9 +143,15 @@ private final class HomeworkCreateModel: ObservableObject {
   /// Chrono-Akzentfarbe als ARGB fuer Schrift und Symbole.
   let tintARGB: Int?
   let isDark: Bool?
+  /// Bearbeitet eine vorhandene Aufgabe statt eine neue anzulegen.
+  let isEditing: Bool
 
   private let channel: FlutterMethodChannel
   private var choseSubjectOrDate = false
+  /// Gespeicherte Stunde der bearbeiteten Aufgabe; sie gilt, solange das
+  /// urspruengliche Fach gewaehlt bleibt.
+  private var keptSubjectId: String?
+  private var keptNextLesson: String?
 
   init(options: [String: Any], channel: FlutterMethodChannel) {
     self.channel = channel
@@ -153,10 +159,41 @@ private final class HomeworkCreateModel: ObservableObject {
     let today = calendar.startOfDay(for: Date())
     let year = calendar.component(.year, from: today)
     let lastDay = calendar.date(from: DateComponents(year: year + 5, month: 12, day: 31)) ?? today
-    day = today
-    allowedDays = today...lastDay
     tintARGB = (options["tint"] as? NSNumber)?.intValue
     isDark = options["isDark"] as? Bool
+
+    let edit = options["editTask"] as? [String: Any]
+    isEditing = edit != nil
+    var initialDay = today
+    if let value = edit?["day"] as? String {
+      let formatter = DateFormatter()
+      formatter.locale = Locale(identifier: "en_US_POSIX")
+      formatter.calendar = calendar
+      formatter.dateFormat = "yyyy-MM-dd"
+      if let parsed = formatter.date(from: value) {
+        initialDay = calendar.startOfDay(for: parsed)
+      }
+    }
+    day = initialDay
+    // Ein bereits vergangener Abgabetag bleibt beim Bearbeiten waehlbar.
+    allowedDays = min(today, initialDay)...max(lastDay, initialDay)
+
+    if let edit {
+      title = edit["title"] as? String ?? ""
+      notes = edit["notes"] as? String ?? ""
+      subjectId = edit["subjectId"] as? String ?? ""
+      switch edit["due"] as? String {
+      case "nextLesson" where !subjectId.isEmpty:
+        due = .nextLesson
+        keptSubjectId = subjectId
+        keptNextLesson = edit["nextLesson"] as? String
+      case "nextLesson", "customDate":
+        due = .customDate
+      default:
+        due = .unset
+      }
+      choseSubjectOrDate = true
+    }
     update(options)
   }
 
@@ -165,7 +202,8 @@ private final class HomeworkCreateModel: ObservableObject {
   }
 
   var nextLesson: String? {
-    selectedSubject?.nextLesson
+    if let keptNextLesson, subjectId == keptSubjectId { return keptNextLesson }
+    return selectedSubject?.nextLesson
   }
 
   var tint: Color? {
@@ -249,6 +287,16 @@ private final class HomeworkCreateModel: ObservableObject {
 private struct HomeworkCreateForm: View {
   @ObservedObject var model: HomeworkCreateModel
 
+  /// Blendet die Tastatur aus, damit sie Auswahlmenues und den Kalender
+  /// nicht verdeckt.
+  private func dismissKeyboard() {
+    #if os(iOS)
+    UIApplication.shared.sendAction(
+      #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil
+    )
+    #endif
+  }
+
   var body: some View {
     presentation
       .accentColor(model.tint)
@@ -269,7 +317,7 @@ private struct HomeworkCreateForm: View {
     #if os(iOS)
     NavigationView {
       form
-        .navigationTitle("Neue Aufgabe")
+        .navigationTitle(model.isEditing ? "Aufgabe bearbeiten" : "Neue Aufgabe")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
           ToolbarItem(placement: .cancellationAction) { closeButton }
@@ -317,7 +365,10 @@ private struct HomeworkCreateForm: View {
         }
       }
       Section(header: Text("Fach und Fälligkeit")) {
-        Picker(selection: Binding(get: { model.subjectId }, set: model.selectSubject)) {
+        Picker(selection: Binding(get: { model.subjectId }, set: { id in
+          dismissKeyboard()
+          model.selectSubject(id)
+        })) {
           Text("Kein Fach").tag("")
           ForEach(model.subjects) { subject in
             Text(subject.name).tag(subject.id)
@@ -326,6 +377,7 @@ private struct HomeworkCreateForm: View {
           Label("Fach", systemImage: "book")
         }
         .pickerStyle(.menu)
+        .simultaneousGesture(TapGesture().onEnded { dismissKeyboard() })
 
         if model.subjectsLoading && model.subjects.isEmpty {
           ProgressView("Fächer werden geladen …").font(.footnote)
@@ -335,7 +387,10 @@ private struct HomeworkCreateForm: View {
             .foregroundColor(.secondary)
         }
 
-        Picker(selection: Binding(get: { model.due }, set: model.selectDue)) {
+        Picker(selection: Binding(get: { model.due }, set: { value in
+          dismissKeyboard()
+          model.selectDue(value)
+        })) {
           if model.due == .unset { Text("Auswählen").tag(HomeworkCreateModel.Due.unset) }
           if !model.subjectId.isEmpty {
             Text("Nächste Stunde").tag(HomeworkCreateModel.Due.nextLesson)
@@ -345,6 +400,7 @@ private struct HomeworkCreateForm: View {
           Label("Fällig am", systemImage: "calendar")
         }
         .pickerStyle(.menu)
+        .simultaneousGesture(TapGesture().onEnded { dismissKeyboard() })
 
         if model.due == .customDate {
           dayPicker
@@ -362,6 +418,7 @@ private struct HomeworkCreateForm: View {
       }
     }
     .disabled(model.saving)
+    .modifier(HomeworkKeyboardScrollDismiss())
   }
 
   /// Platzhalter in derselben Farbe und Deckkraft wie die Beschriftung der
@@ -429,10 +486,26 @@ private struct HomeworkCreateForm: View {
       if model.saving {
         ProgressView().controlSize(.small).accessibilityLabel("Wird gespeichert")
       } else {
-        Text("Hinzufügen").fontWeight(.semibold)
+        Text(model.isEditing ? "Fertig" : "Hinzufügen").fontWeight(.semibold)
       }
     }
     .disabled(!model.canSave)
+  }
+}
+
+/// Blendet die Tastatur beim Scrollen des Formulars aus, wo verfuegbar.
+@available(iOS 15.0, macOS 11.0, *)
+private struct HomeworkKeyboardScrollDismiss: ViewModifier {
+  func body(content: Content) -> some View {
+    #if os(iOS)
+    if #available(iOS 16.0, *) {
+      content.scrollDismissesKeyboard(.interactively)
+    } else {
+      content
+    }
+    #else
+    content
+    #endif
   }
 }
 
