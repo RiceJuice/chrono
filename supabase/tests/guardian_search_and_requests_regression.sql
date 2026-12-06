@@ -62,6 +62,26 @@ BEGIN
   IF v_count <> 2 OR v_existing <> 2 THEN
     RAISE EXCEPTION 'Retry must return existing links without duplicates';
   END IF;
+
+  -- Child rejects, guardian asks again: only the rejected link reopens.
+  PERFORM set_config('request.jwt.claim.sub', v_student::text, true);
+  UPDATE public.guardian_child_links g
+  SET status = 'rejected', responded_at = now(),
+      child_share_permissions = '{"school": true}'::jsonb
+  WHERE g.guardian_id = v_guardian AND g.child_id = v_student;
+  PERFORM set_config('request.jwt.claim.sub', v_guardian::text, true);
+  SELECT count(*), count(*) FILTER (WHERE r.was_inserted AND r.status = 'pending')
+  INTO v_count, v_inserted FROM public.request_guardian_links(
+    ARRAY[v_student, v_admin]) r;
+  IF v_count <> 2 OR v_inserted <> 1 THEN
+    RAISE EXCEPTION 'Re-request after rejection must reopen only the rejected link';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.guardian_child_links g
+    WHERE g.guardian_id = v_guardian AND g.child_id = v_student
+      AND g.status = 'pending' AND g.responded_at IS NULL
+      AND g.child_share_permissions = '{}'::jsonb) THEN
+    RAISE EXCEPTION 'Reopened link must be pending with reset permissions';
+  END IF;
   IF EXISTS (SELECT 1 FROM public.request_guardian_links(ARRAY[]::uuid[])) THEN
     RAISE EXCEPTION 'Empty selection must return no links';
   END IF;
@@ -88,4 +108,4 @@ BEGIN
 END;
 $$;
 ROLLBACK;
-SELECT 'guardian search, class filter, bulk insert, retry, and authorization passed; test writes rolled back' AS result;
+SELECT 'guardian search, class filter, bulk insert, retry, re-request after rejection, and authorization passed; test writes rolled back' AS result;
