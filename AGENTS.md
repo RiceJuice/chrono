@@ -18,6 +18,13 @@
 
 - Verwende keine Emojis in Quellcode, Kommentaren oder String-Literalen. Wenn ein Symbol nötig ist, nutze ein vorhandenes Icon oder eine passende Textbeschriftung.
 
+## Plattformspezifisches Design
+
+- Chrono soll sich auf jeder Plattform wie eine native App anfühlen. Wenn du auf einer Plattform native Komponenten einsetzt (zum Beispiel Apple-Komponenten wie Cupertino-Widgets, Liquid Glass, native SwiftUI-Sheets oder die native Tab-Bar auf iOS), sieh für jede andere unterstützte Plattform ebenfalls die dort native Entsprechung vor.
+- Verwende auf anderen Plattformen nicht einfach ein generisches Fallback-Design. Auf Android (zum Beispiel Samsung-Geräten) nutze die passenden Material-3-Komponenten beziehungsweise die nativen Android-Elemente (etwa Navigation Bar, Bottom Sheets, Material-Date- und Time-Picker, Dialoge, Snackbars). Entsprechendes gilt für weitere Plattformen wie Web, macOS oder Windows.
+- Halte dabei die Chrono-Markenfarben und das grundlegende Layout bei, richte aber Bedienelemente, Gesten, Übergänge und Systemdialoge nach den Konventionen der jeweiligen Plattform aus.
+- Wähle die Variante zur Laufzeit anhand der Zielplattform (zum Beispiel über `Theme.of(context).platform` oder adaptive Konstruktoren wie `.adaptive`). Falls es für eine Plattform keine sinnvolle native Entsprechung gibt, nutze die nächstliegende plattformtypische Lösung und weise im Abschlussbericht kurz darauf hin.
+
 ## Hot Reload im iOS-Simulator
 
 - Wenn du Dart-Code der App geändert hast und Chrono in einem iOS-Simulator über eine laufende Flutter-Debug-Sitzung geöffnet ist, führe nach der zusammenhängenden Änderung einen Hot Reload in dieser Sitzung aus.
