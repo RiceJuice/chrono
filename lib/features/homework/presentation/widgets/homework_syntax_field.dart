@@ -24,9 +24,11 @@ class HomeworkSyntaxField extends StatefulWidget {
   final List<HomeworkSyntaxSuggestion> suggestions;
   final List<HomeworkFragment> committedFragments;
   final String activeText;
-  final void Function(List<HomeworkFragment> fragments, String activeText) onChanged;
+  final void Function(List<HomeworkFragment> fragments, String activeText)
+  onChanged;
   final String hintText;
-  final Future<void> Function(String label, String shorthand)? onAddCustomSuggestion;
+  final Future<void> Function(String label, String shorthand)?
+  onAddCustomSuggestion;
   final int contentMinLines;
 
   @override
@@ -173,9 +175,9 @@ class _HomeworkSyntaxFieldState extends State<HomeworkSyntaxField> {
   }
 
   ParsedHomeworkLine get _parsedLine => widget.parser.parse(
-        committedFragments: _controller.fragments,
-        activeText: _controller.text,
-      );
+    committedFragments: _controller.fragments,
+    activeText: _controller.text,
+  );
 
   List<HomeworkSyntaxSuggestion> get _filteredSuggestions {
     return widget.parser.suggestionsForContext(
@@ -209,7 +211,8 @@ class _HomeworkSyntaxFieldState extends State<HomeworkSyntaxField> {
       builder: (context) {
         final primary = _primarySuggestion;
         final showOverlay =
-            primary != null || _parsedLine.context == HomeworkParseContext.start;
+            primary != null ||
+            _parsedLine.context == HomeworkParseContext.start;
         if (!showOverlay) return const SizedBox.shrink();
 
         return Positioned(
@@ -256,11 +259,11 @@ class _HomeworkSyntaxFieldState extends State<HomeworkSyntaxField> {
   List<TextInputFormatter> get _inputFormatters {
     return switch (_parsedLine.context) {
       HomeworkParseContext.afterBook => [
-          FilteringTextInputFormatter.allow(RegExp(r'[\d/ ]')),
-        ],
+        FilteringTextInputFormatter.allow(RegExp(r'[\d/ ]')),
+      ],
       HomeworkParseContext.afterPage => [
-          FilteringTextInputFormatter.allow(RegExp(r'[\d/ ]')),
-        ],
+        FilteringTextInputFormatter.allow(RegExp(r'[\d/ ]')),
+      ],
       _ => const [],
     };
   }
@@ -303,9 +306,9 @@ class _HomeworkSyntaxFieldState extends State<HomeworkSyntaxField> {
             isDense: true,
             contentPadding: EdgeInsets.zero,
             hintText: showHint ? widget.hintText : null,
-            hintStyle: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
+            hintStyle: Theme.of(
+              context,
+            ).textTheme.bodyLarge?.copyWith(color: scheme.onSurfaceVariant),
           ),
           onSubmitted: (_) {
             _tryCommit();

@@ -65,9 +65,9 @@ class HomeworkSuggestionOverlay extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        color: scheme.primary,
-                        fontWeight: FontWeight.w600,
-                      ),
+                    color: scheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 onTap: onAddCustom,
               ),
@@ -82,7 +82,9 @@ class HomeworkSuggestionOverlay extends StatelessWidget {
 class HomeworkAddSuggestionSheet extends StatefulWidget {
   const HomeworkAddSuggestionSheet({super.key});
 
-  static Future<({String label, String shorthand})?> show(BuildContext context) {
+  static Future<({String label, String shorthand})?> show(
+    BuildContext context,
+  ) {
     return showModalBottomSheet<({String label, String shorthand})?>(
       context: context,
       isScrollControlled: true,
@@ -95,7 +97,8 @@ class HomeworkAddSuggestionSheet extends StatefulWidget {
       _HomeworkAddSuggestionSheetState();
 }
 
-class _HomeworkAddSuggestionSheetState extends State<HomeworkAddSuggestionSheet> {
+class _HomeworkAddSuggestionSheetState
+    extends State<HomeworkAddSuggestionSheet> {
   final _labelController = TextEditingController();
   final _shorthandController = TextEditingController();
 
@@ -146,10 +149,7 @@ class _HomeworkAddSuggestionSheetState extends State<HomeworkAddSuggestionSheet>
             onSubmitted: (_) => _submit(),
           ),
           const SizedBox(height: AppSpacing.l),
-          FilledButton(
-            onPressed: _submit,
-            child: const Text('Hinzufügen'),
-          ),
+          FilledButton(onPressed: _submit, child: const Text('Hinzufügen')),
         ],
       ),
     );
@@ -161,7 +161,8 @@ void applySuggestionToLine({
   required List<HomeworkFragment> committedFragments,
   required String activeText,
   required HomeworkSyntaxSuggestion suggestion,
-  required void Function(List<HomeworkFragment> fragments, String activeText) onChanged,
+  required void Function(List<HomeworkFragment> fragments, String activeText)
+  onChanged,
 }) {
   final committed = parser.commitActiveText(
     committedFragments: committedFragments,
@@ -181,7 +182,8 @@ void applySuggestionToLine({
       'online' => HomeworkFragmentKind.online,
       _ => HomeworkFragmentKind.format,
     },
-    canonicalKey: '${suggestion.category}:${suggestion.shorthand.toLowerCase()}',
+    canonicalKey:
+        '${suggestion.category}:${suggestion.shorthand.toLowerCase()}',
     displayText: suggestion.shorthand,
     chipColorKey: suggestion.chipColorKey,
     fields: {'code': suggestion.shorthand},

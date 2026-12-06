@@ -52,10 +52,7 @@ class HomeworkLessonPendingHint extends ConsumerWidget {
         color: scheme.surfaceContainerLow,
         borderRadius: AppSquircle.borderRadius(AppRadius.m),
         border: Border(
-          left: BorderSide(
-            color: accent.withValues(alpha: 0.65),
-            width: 3,
-          ),
+          left: BorderSide(color: accent.withValues(alpha: 0.65), width: 3),
         ),
       ),
       child: Padding(
@@ -84,9 +81,9 @@ class HomeworkLessonPendingHint extends ConsumerWidget {
                   Text(
                     headline,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: headlineColor,
-                          fontWeight: FontWeight.w600,
-                        ),
+                      color: headlineColor,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   if (openTasks.length == 1) ...[
                     const SizedBox(height: AppSpacing.xs),
@@ -136,10 +133,7 @@ class _SingleTaskPreview extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
 
     if (task.fragments.isNotEmpty) {
-      return HomeworkFragmentChipRow(
-        fragments: task.fragments,
-        compact: true,
-      );
+      return HomeworkFragmentChipRow(fragments: task.fragments, compact: true);
     }
 
     final title = task.title.trim();
@@ -150,9 +144,9 @@ class _SingleTaskPreview extends StatelessWidget {
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: scheme.onSurfaceVariant.withValues(alpha: 0.9),
-            fontWeight: FontWeight.w500,
-          ),
+        color: scheme.onSurfaceVariant.withValues(alpha: 0.9),
+        fontWeight: FontWeight.w500,
+      ),
     );
   }
 }

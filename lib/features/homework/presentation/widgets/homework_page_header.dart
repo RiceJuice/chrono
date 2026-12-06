@@ -15,7 +15,12 @@ class HomeworkPageHeader extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(AppSpacing.xl, AppSpacing.s, AppSpacing.s, AppSpacing.s),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.xl,
+        AppSpacing.s,
+        AppSpacing.s,
+        AppSpacing.s,
+      ),
       child: Row(
         children: [
           Expanded(

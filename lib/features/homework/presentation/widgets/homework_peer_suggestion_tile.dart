@@ -60,9 +60,9 @@ class HomeworkPeerSuggestionTile extends StatelessWidget {
                     Text(
                       'Von der Klasse',
                       style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                            color: scheme.tertiary,
-                            fontWeight: FontWeight.w700,
-                          ),
+                        color: scheme.tertiary,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                     if (subject != null) ...[
                       const SizedBox(height: AppSpacing.xs),
@@ -80,8 +80,11 @@ class HomeworkPeerSuggestionTile extends StatelessWidget {
                           Expanded(
                             child: Text(
                               subject!.name,
-                              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                                    color: scheme.onSurface.withValues(alpha: 0.8),
+                              style: Theme.of(context).textTheme.labelMedium
+                                  ?.copyWith(
+                                    color: scheme.onSurface.withValues(
+                                      alpha: 0.8,
+                                    ),
                                     fontWeight: FontWeight.w600,
                                   ),
                             ),
