@@ -12,11 +12,15 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Fügt ausstehende Links in [queue] ein oder entfernt nicht mehr pending Einträge.
+///
+/// Links aus [ignoredIds] (z. B. lokal verwaiste, auf dem Server nicht mehr
+/// offene Anfragen) werden nie in die Warteschlange übernommen.
 @visibleForTesting
 List<GuardianChildLink> mergePendingGuardianLinks(
   List<GuardianChildLink> queue,
-  Iterable<GuardianChildLink> incoming,
-) {
+  Iterable<GuardianChildLink> incoming, {
+  Set<String> ignoredIds = const {},
+}) {
   final merged = List<GuardianChildLink>.from(queue);
   for (final link in incoming) {
     merged.removeWhere((existing) => existing.id == link.id);
@@ -24,6 +28,7 @@ List<GuardianChildLink> mergePendingGuardianLinks(
       merged.add(link);
     }
   }
+  merged.removeWhere((link) => ignoredIds.contains(link.id));
   return merged;
 }
 
@@ -59,6 +64,11 @@ class GuardianLinkBootstrap with WidgetsBindingObserver {
 
   StreamSubscription<List<GuardianChildLink>>? _linksSub;
   final List<GuardianChildLink> _queue = [];
+
+  /// Lokal noch als pending gespeicherte Links, die laut Server nicht mehr
+  /// offen sind. Sie werden für diese App-Sitzung ignoriert.
+  final Set<String> _staleLinkIds = {};
+  bool _processing = false;
   bool _dialogOpen = false;
   int _navigatorRetryCount = 0;
   bool _refreshInFlight = false;
@@ -136,10 +146,7 @@ class GuardianLinkBootstrap with WidgetsBindingObserver {
     if (userId == null) return;
 
     _linksSub ??= _guardianLinks.watchPendingForChild(userId).listen((links) {
-      final merged = mergePendingGuardianLinks(_queue, links);
-      _queue
-        ..clear()
-        ..addAll(merged);
+      _mergeIntoQueue(links);
       unawaited(_processQueue());
     });
     unawaited(_refreshPendingFromRemote());
@@ -162,9 +169,7 @@ class GuardianLinkBootstrap with WidgetsBindingObserver {
     try {
       final pending = await _guardianLinks.loadPendingLinksForChild(userId);
       if (pending.isNotEmpty) {
-        _queue
-          ..clear()
-          ..addAll(mergePendingGuardianLinks(_queue, pending));
+        _mergeIntoQueue(pending);
         _navigatorRetryCount = 0;
       }
       if (_hasWork()) {
@@ -179,9 +184,34 @@ class GuardianLinkBootstrap with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _processQueue() async {
-    if (_dialogOpen) return;
+  void _mergeIntoQueue(Iterable<GuardianChildLink> incoming) {
+    final merged = mergePendingGuardianLinks(
+      _queue,
+      incoming,
+      ignoredIds: _staleLinkIds,
+    );
+    _queue
+      ..clear()
+      ..addAll(merged);
+  }
 
+  void _discardStaleLink(String linkId) {
+    _staleLinkIds.add(linkId);
+    _queue.removeWhere((l) => l.id == linkId);
+    _pushQueue.remove(linkId);
+  }
+
+  Future<void> _processQueue() async {
+    if (_dialogOpen || _processing) return;
+    _processing = true;
+    try {
+      await _processQueueStep();
+    } finally {
+      _processing = false;
+    }
+  }
+
+  Future<void> _processQueueStep() async {
     final context = _navigatorKey.currentContext;
     if (context == null || !context.mounted) {
       if (_hasWork()) {
@@ -211,6 +241,23 @@ class GuardianLinkBootstrap with WidgetsBindingObserver {
 
     link ??= _queue.isNotEmpty ? _queue.first : null;
     if (link == null || !link.isPending) return;
+
+    // Lokale PowerSync-Daten können veraltet sein: nur Anfragen anzeigen, die
+    // auf dem Server noch offen sind. Sonst erscheint der Dialog endlos, weil
+    // eine Antwort auf eine nicht mehr existierende Anfrage immer fehlschlägt.
+    final remoteState = await _guardianLinks.checkLinkRemoteState(link.id);
+    if (remoteState == GuardianLinkRemoteState.gone) {
+      _discardStaleLink(link.id);
+      if (_hasWork()) {
+        unawaited(
+          Future<void>.delayed(
+            const Duration(milliseconds: 300),
+            _processQueue,
+          ),
+        );
+      }
+      return;
+    }
 
     final guardianNameOverride = resolvedPushPayload?.guardianName;
     if (resolvedPushPayload != null) {
