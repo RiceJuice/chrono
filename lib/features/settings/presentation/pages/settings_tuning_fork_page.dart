@@ -93,7 +93,11 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
 
   bool get _isVisible => _appVisible && _routeVisible;
 
+  TuningForkInputMode? get _inputMode =>
+      ref.read(tuningForkInputModeProvider).value;
+
   bool get _canListenForStrikes =>
+      _inputMode == TuningForkInputMode.knocking &&
       !_singing &&
       (_pitchMonitor?.status ?? TuningPitchMonitorStatus.off) ==
           TuningPitchMonitorStatus.off;
@@ -124,8 +128,8 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
       _appVisible = _isForeground(lifecycleState);
     }
     ref.listenManual(
-      tuningForkMotionStrikeEnabledProvider,
-      (_, _) => _syncMotionStrikes(),
+      tuningForkInputModeProvider,
+      (_, _) => _syncInputMode(),
       fireImmediately: true,
     );
   }
@@ -286,16 +290,14 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
     _frameTime.value = _now();
   }
 
-  Future<void> _setMotionStrikes(bool enabled) async {
+  Future<void> _selectInputMode(TuningForkInputMode mode) async {
     unawaited(HapticFeedback.selectionClick());
-    final monitor = _pitchMonitor;
+    if (_inputMode == mode) {
+      _syncInputMode();
+      return;
+    }
     try {
-      await Future.wait([
-        if (enabled && monitor != null) monitor.disable(),
-        ref
-            .read(tuningForkMotionStrikeEnabledProvider.notifier)
-            .setEnabled(enabled),
-      ]);
+      await ref.read(tuningForkInputModeProvider.notifier).setMode(mode);
     } catch (_) {
       if (!mounted) return;
       showAppToast(
@@ -306,17 +308,24 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
     }
   }
 
-  Future<void> _setSinging(bool enabled) async {
+  void _syncInputMode() {
+    _syncMotionStrikes();
     final monitor = _pitchMonitor;
     if (monitor == null) return;
-    unawaited(HapticFeedback.selectionClick());
-    if (!enabled) {
-      await monitor.disable();
+    final shouldSing = _isVisible && _inputMode == TuningForkInputMode.singing;
+    if (shouldSing == monitor.isEnabled) return;
+    if (shouldSing) {
+      unawaited(_startSinging(monitor));
+    } else {
+      unawaited(monitor.disable());
+    }
+  }
+
+  Future<void> _startSinging(TuningPitchMonitor monitor) async {
+    final result = await monitor.enable();
+    if (!mounted || !_isVisible || _inputMode != TuningForkInputMode.singing) {
       return;
     }
-
-    final result = await monitor.enable();
-    if (!mounted) return;
     _fadeOutTailWhileListening();
     final message = switch (result) {
       TuningMicrophoneStart.started => null,
@@ -370,8 +379,7 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
   }
 
   void _syncVisibility() {
-    _syncMotionStrikes();
-    unawaited(_pitchMonitor?.setVisible(_isVisible));
+    _syncInputMode();
     if (_isVisible) {
       _schedulePrepare();
       return;
@@ -392,9 +400,7 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
   void _syncMotionStrikes() {
     final motionStrikes = _motionStrikes;
     if (motionStrikes == null) return;
-    final motionEnabled = ref.read(tuningForkMotionStrikeEnabledProvider).value;
-    final shouldListen =
-        motionEnabled == true && _isVisible && _canListenForStrikes;
+    final shouldListen = _isVisible && _canListenForStrikes;
     if (shouldListen == motionStrikes.isListening) return;
     if (shouldListen) {
       motionStrikes.start();
@@ -432,12 +438,10 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : _motionDuration;
-    final motionPreference = ref
-        .watch(tuningForkMotionStrikeEnabledProvider)
-        .value;
-    final motionEnabled = motionPreference == null
+    final inputMode = ref.watch(tuningForkInputModeProvider).value;
+    final motionEnabled = inputMode == null
         ? null
-        : motionPreference && !_singing;
+        : inputMode == TuningForkInputMode.knocking;
 
     return Listener(
       onPointerDown: _onPointerDown,
@@ -654,7 +658,11 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
                   label: 'Singen',
                   tooltip: 'Tonhöhe beim Singen anzeigen',
                   selected: _singing,
-                  onChanged: _setSinging,
+                  onChanged: (enabled) => _selectInputMode(
+                    enabled
+                        ? TuningForkInputMode.singing
+                        : TuningForkInputMode.off,
+                  ),
                 ),
               if (showMotion)
                 _InputToggle(
@@ -663,7 +671,11 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
                   label: 'Klopfen',
                   tooltip: 'Durch Anschlagen des Handys erklingen lassen',
                   selected: motionEnabled,
-                  onChanged: _setMotionStrikes,
+                  onChanged: (enabled) => _selectInputMode(
+                    enabled
+                        ? TuningForkInputMode.knocking
+                        : TuningForkInputMode.off,
+                  ),
                 ),
             ],
           );

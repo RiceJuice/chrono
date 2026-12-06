@@ -12,25 +12,21 @@ void main() {
     addTearDown(container.dispose);
 
     expect(
-      await container.read(tuningForkMotionStrikeEnabledProvider.future),
-      isTrue,
+      await container.read(tuningForkInputModeProvider.future),
+      TuningForkInputMode.knocking,
     );
   });
 
-  test('das Ausschalten bleibt gespeichert', () async {
-    final first = ProviderContainer();
-    await first.read(tuningForkMotionStrikeEnabledProvider.future);
-    await first
-        .read(tuningForkMotionStrikeEnabledProvider.notifier)
-        .setEnabled(false);
-    expect(first.read(tuningForkMotionStrikeEnabledProvider).value, isFalse);
-    first.dispose();
+  for (final mode in [TuningForkInputMode.singing, TuningForkInputMode.off]) {
+    test('${mode.name} bleibt nach einem Neustart gespeichert', () async {
+      final first = ProviderContainer();
+      await first.read(tuningForkInputModeProvider.notifier).setMode(mode);
+      expect(first.read(tuningForkInputModeProvider).value, mode);
+      first.dispose();
 
-    final restored = ProviderContainer();
-    addTearDown(restored.dispose);
-    expect(
-      await restored.read(tuningForkMotionStrikeEnabledProvider.future),
-      isFalse,
-    );
-  });
+      final restored = ProviderContainer();
+      addTearDown(restored.dispose);
+      expect(await restored.read(tuningForkInputModeProvider.future), mode);
+    });
+  }
 }

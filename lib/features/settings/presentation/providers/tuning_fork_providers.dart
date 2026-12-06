@@ -5,7 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const _motionStrikePreferenceKey = 'tuning_fork_motion_strike_enabled';
+const _inputModePreferenceKey = 'tuning_fork_input_mode';
+const _legacyMotionPreferenceKey = 'tuning_fork_motion_strike_enabled';
 
 /// Bewegungssensor und Mikrofon sind für das Handy gedacht.
 bool get _isPhone =>
@@ -13,31 +14,41 @@ bool get _isPhone =>
     (defaultTargetPlatform == TargetPlatform.iOS ||
         defaultTargetPlatform == TargetPlatform.android);
 
-/// Ob die Stimmgabel auch erklingt, wenn man das Handy anschlägt.
-final tuningForkMotionStrikeEnabledProvider =
-    AsyncNotifierProvider<TuningForkMotionStrikeEnabledNotifier, bool>(
-      TuningForkMotionStrikeEnabledNotifier.new,
+enum TuningForkInputMode { knocking, singing, off }
+
+/// Die zuletzt ausdrücklich gewählte Eingabe, anfangs Klopfen.
+final tuningForkInputModeProvider =
+    AsyncNotifierProvider<TuningForkInputModeNotifier, TuningForkInputMode>(
+      TuningForkInputModeNotifier.new,
     );
 
-class TuningForkMotionStrikeEnabledNotifier extends AsyncNotifier<bool> {
+class TuningForkInputModeNotifier extends AsyncNotifier<TuningForkInputMode> {
+  Future<void> _pendingSave = Future.value();
+
   @override
-  Future<bool> build() async {
+  Future<TuningForkInputMode> build() async {
     final preferences = await SharedPreferences.getInstance();
-    return preferences.getBool(_motionStrikePreferenceKey) ?? true;
+    final stored = preferences.getString(_inputModePreferenceKey);
+    final mode = TuningForkInputMode.values
+        .where((mode) => mode.name == stored)
+        .firstOrNull;
+    return mode ??
+        (preferences.getBool(_legacyMotionPreferenceKey) == false
+            ? TuningForkInputMode.off
+            : TuningForkInputMode.knocking);
   }
 
-  Future<void> setEnabled(bool enabled) async {
-    final previous = state.value;
-    state = AsyncData(enabled);
-    try {
+  Future<void> setMode(TuningForkInputMode mode) {
+    final save = _pendingSave.then((_) async {
+      if (await future == mode) return;
       final preferences = await SharedPreferences.getInstance();
-      if (!await preferences.setBool(_motionStrikePreferenceKey, enabled)) {
+      if (!await preferences.setString(_inputModePreferenceKey, mode.name)) {
         throw StateError('Einstellung konnte nicht gespeichert werden.');
       }
-    } catch (_) {
-      if (previous != null) state = AsyncData(previous);
-      rethrow;
-    }
+      state = AsyncData(mode);
+    });
+    _pendingSave = save.then<void>((_) {}, onError: (Object _) {});
+    return save;
   }
 }
 

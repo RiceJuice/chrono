@@ -18,6 +18,7 @@ import 'tuning_test_fakes.dart';
 
 const _gravity = 9.80665;
 const _motionKey = 'tuning_fork_motion_strike_enabled';
+const _inputModeKey = 'tuning_fork_input_mode';
 
 class _Harness {
   _Harness(this.tester);
@@ -385,7 +386,7 @@ void main() {
     expect(page.sensor.hasListener, isTrue);
     expect(_isSelected(tester, 'Klopfen'), isTrue);
     final preferences = await SharedPreferences.getInstance();
-    expect(preferences.getBool(_motionKey), isTrue);
+    expect(preferences.getString(_inputModeKey), 'knocking');
   });
 
   testWidgets('ein fehlender Sensor blendet den Schalter fürs Klopfen aus', (
@@ -451,6 +452,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(page.detector.stops, 1);
     expect(find.text('Sauber'), findsNothing);
+    expect(_isSelected(tester, 'Klopfen'), isFalse);
+    expect(page.sensor.hasListener, isFalse);
   });
 
   testWidgets('Singen und Klopfen wechseln Mikrofon und Sensor exklusiv', (
@@ -477,6 +480,38 @@ void main() {
     expect(_isSelected(tester, 'Klopfen'), isTrue);
     expect(page.detector.stops, 1);
     expect(page.sensor.hasListener, isTrue);
+  });
+
+  testWidgets('Singen bleibt gewählt, bis Klopfen bewusst eingestellt wird', (
+    tester,
+  ) async {
+    await _pumpPage(tester);
+    await tester.tap(_chip('Singen'));
+    await tester.pumpAndSettle();
+    final preferences = await SharedPreferences.getInstance();
+    final mode = preferences.getString(_inputModeKey);
+    expect(mode, 'singing');
+
+    await tester.pumpWidget(const SizedBox());
+    final reopened = await _pumpPage(
+      tester,
+      preferences: {_inputModeKey: mode!},
+    );
+    expect(_isSelected(tester, 'Singen'), isTrue);
+    expect(_isSelected(tester, 'Klopfen'), isFalse);
+    expect(reopened.sensor.hasListener, isFalse);
+    expect(reopened.detector.starts, 1);
+
+    await tester.tap(_chip('Klopfen'));
+    await tester.pumpAndSettle();
+    expect(_isSelected(tester, 'Klopfen'), isTrue);
+    expect(_isSelected(tester, 'Singen'), isFalse);
+
+    await tester.tap(_chip('Klopfen'));
+    await tester.pumpAndSettle();
+    expect(_isSelected(tester, 'Klopfen'), isFalse);
+    expect(_isSelected(tester, 'Singen'), isFalse);
+    expect(reopened.sensor.hasListener, isFalse);
   });
 
   testWidgets('ohne Mikrofonerlaubnis erscheint ein Hinweis', (tester) async {
