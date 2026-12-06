@@ -113,6 +113,7 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
     _now = ref.read(tuningForkClockProvider);
     _frames = createTicker(_onFrame);
     _tonePlayer = ref.read(tuningReferenceTonePlayerFactoryProvider)();
+    unawaited(_haptics.prepare());
 
     final samples = ref.read(tuningForkAccelerationSourceProvider);
     if (samples != null) {
@@ -228,7 +229,10 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
     // Das ganze Handy vibriert mit der Gabel. Der erste, stärkste Stoß der
     // Vibration darf keinen weiteren Anschlag auslösen; schwächere danach gehen
     // im lauten Klang der Gabel unter.
-    _haptics.strike(level: level);
+    _haptics.strike(
+      level: level,
+      decaySeconds: tuningForkDecaySeconds(frequency),
+    );
     _motionStrikes?.suppress(_strikeVibrationPause);
     _pitchMonitor?.drownOut();
     _tailFadeTimer?.cancel();

@@ -7,6 +7,7 @@ import SwiftUI
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var homeworkCreateChannel: HomeworkCreateChannel?
   private var musicLessonEditorChannel: AnyObject?
+  private var tuningForkHaptics: TuningForkHapticsChannel?
   private var dismissHomeworkUndo: (() -> Void)?
 
   override func application(
@@ -50,6 +51,9 @@ import SwiftUI
           }
           ChronoColorPicker.present(from: root, options: options, result: result)
         }
+    }
+    if let hapticsRegistrar = engineBridge.pluginRegistry.registrar(forPlugin: "ChronoTuningForkHaptics") {
+      tuningForkHaptics = TuningForkHapticsChannel(messenger: hapticsRegistrar.messenger())
     }
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "HomeworkDatePicker") else { return }
     registrar.register(HomeworkContextMenuFactory(messenger: registrar.messenger()),

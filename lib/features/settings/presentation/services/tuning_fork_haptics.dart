@@ -5,21 +5,73 @@ import 'package:flutter/services.dart';
 /// Abstand der Haptikimpulse, während die Gabel nachschwingt.
 const _rumbleInterval = Duration(milliseconds: 40);
 
-/// Kräftige Haptik für die Stimmgabel: Der Anschlag lässt das ganze Handy
-/// vibrieren, und jede Einstellung ist deutlich zu spüren.
+/// Kanal zur nativen Stimmgabel-Haptik (Core Haptics auf iOS).
+const tuningForkHapticsChannel = MethodChannel('chrono/tuning_fork_haptics');
+
+/// Kräftige Haptik für die Stimmgabel: Der Anschlag fühlt sich an wie eine
+/// echte Gabel, und jede Einstellung ist deutlich zu spüren.
 class TuningForkHaptics {
+  TuningForkHaptics({MethodChannel channel = tuningForkHapticsChannel})
+    : _channel = channel;
+
+  final MethodChannel _channel;
   Timer? _rumble;
   Timer? _echo;
 
-  /// Lässt das Handy beim Anschlag kräftig vibrieren und danach abklingend
-  /// nachschwingen. [level] von 0 bis 1 bestimmt die Dauer.
-  void strike({double level = 1}) {
+  /// Ob das Gerät die eigene Stimmgabel-Haptik spielen kann. Bis zur ersten
+  /// Antwort ist das offen.
+  bool? _native;
+
+  /// Startet die Haptik schon vorab, damit der erste Anschlag ohne
+  /// Verzögerung zu spüren ist.
+  Future<void> prepare() async {
+    if (_native == false) return;
+    try {
+      _native = await _channel.invokeMethod<bool>('prepare') ?? false;
+    } on Object {
+      _native = false;
+    }
+  }
+
+  /// Lässt das Handy wie eine angeschlagene Stimmgabel schwingen: ein harter
+  /// Anschlag, danach ein schnelles Schwirren, das ausschwingt.
+  /// [level] von 0 bis 1 ist die Stärke des Anschlags, [decaySeconds] die
+  /// Abklingzeit des Tons.
+  ///
+  /// Ohne eigene Haptik des Geräts folgt eine Folge abklingender Impulse.
+  void strike({double level = 1, double decaySeconds = 1.15}) {
+    final strength = level.clamp(0.0, 1.0).toDouble();
+    if (_native == false) {
+      _strikeFallback(strength);
+      return;
+    }
+    unawaited(_strikeNative(strength, decaySeconds));
+  }
+
+  Future<void> _strikeNative(double level, double decaySeconds) async {
     _rumble?.cancel();
-    final strength = level.clamp(0.0, 1.0);
+    try {
+      final played = await _channel.invokeMethod<bool>('strike', {
+        'level': level,
+        'decaySeconds': decaySeconds,
+      });
+      if (played ?? false) {
+        _native = true;
+        return;
+      }
+    } on Object {
+      // Fehlt die eigene Haptik, übernehmen die Standardimpulse.
+    }
+    _native = false;
+    _strikeFallback(level);
+  }
+
+  void _strikeFallback(double level) {
+    _rumble?.cancel();
     unawaited(HapticFeedback.heavyImpact());
     unawaited(HapticFeedback.vibrate());
 
-    final pulses = (6 + 10 * strength).round();
+    final pulses = (6 + 10 * level).round();
     var pulse = 0;
     _rumble = Timer.periodic(_rumbleInterval, (timer) {
       pulse++;
@@ -75,5 +127,8 @@ class TuningForkHaptics {
     _rumble = null;
     _echo?.cancel();
     _echo = null;
+    if (_native == true) {
+      _channel.invokeMethod<void>('stop').ignore();
+    }
   }
 }
