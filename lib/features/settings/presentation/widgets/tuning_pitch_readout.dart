@@ -3,6 +3,9 @@ import 'package:chronoapp/features/settings/domain/tuning_pitch_reading.dart';
 import 'package:chronoapp/features/settings/presentation/services/tuning_pitch_monitor.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/tuning_accent.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/tuning_accidental_mark.dart';
+import 'package:chronoapp/features/settings/presentation/widgets/tuning_glass_surface.dart';
+import 'package:cupertino_native_better/cupertino_native_better.dart'
+    show CNGlassEffectShape, LiquidGlassConfig, LiquidGlassContainer;
 import 'package:flutter/material.dart';
 
 /// Bereich der Cent-Anzeige links und rechts der Mitte.
@@ -42,26 +45,38 @@ class TuningPitchReadout extends StatelessWidget {
       TuningPitchMonitorStatus.listening => null,
     };
 
+    // Eine Mindesthöhe hält die Anzeige beim Wechsel zwischen Hinweis und
+    // Messung ruhig; größere Schrift darf sie wachsen lassen.
+    final content = ConstrainedBox(
+      constraints: const BoxConstraints(
+        minHeight: 96,
+        minWidth: double.infinity,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+        child: message != null || reading == null
+            ? _Message(message ?? '')
+            : _Reading(reading: reading, target: target),
+      ),
+    );
+
+    if (tuningUsesNativeGlass) {
+      return LiquidGlassContainer(
+        config: const LiquidGlassConfig(
+          shape: CNGlassEffectShape.rect,
+          cornerRadius: 18,
+        ),
+        child: content,
+      );
+    }
+
     return DecoratedBox(
       decoration: BoxDecoration(
         color: scheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.3)),
       ),
-      // Eine Mindesthöhe hält die Anzeige beim Wechsel zwischen Hinweis und
-      // Messung ruhig; größere Schrift darf sie wachsen lassen.
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(
-          minHeight: 96,
-          minWidth: double.infinity,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-          child: message != null || reading == null
-              ? _Message(message ?? '')
-              : _Reading(reading: reading, target: target),
-        ),
-      ),
+      child: content,
     );
   }
 }

@@ -17,8 +17,11 @@ import 'package:chronoapp/features/settings/presentation/widgets/tuning_accent.d
 import 'package:chronoapp/features/settings/presentation/widgets/tuning_fork_effects.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/tuning_fork_model.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/tuning_frequency_control.dart';
+import 'package:chronoapp/features/settings/presentation/widgets/tuning_glass_surface.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/tuning_note_selection.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/tuning_pitch_readout.dart';
+import 'package:cupertino_native_better/cupertino_native_better.dart'
+    show CNButton, CNButtonConfig, CNButtonStyle, CNSymbol;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -538,54 +541,18 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
             button: true,
             label: 'Stimmgabel anschlagen',
             onTap: _strikeFork,
-            child: Material(
-              type: MaterialType.transparency,
-              child: InkWell(
-                excludeFromSemantics: true,
-                customBorder: const CircleBorder(),
-                onTap: _strikeFork,
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween(end: size),
-                  duration: duration,
-                  curve: _motionCurve,
-                  builder: (context, dimension, child) =>
-                      SizedBox.square(dimension: dimension, child: child),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: RadialGradient(
-                        colors: [
-                          scheme.primary.withValues(alpha: 0.14),
-                          scheme.primary.withValues(alpha: 0),
-                        ],
-                      ),
-                    ),
-                    child: Stack(
-                      // Schallwellen reichen über die Bühne hinaus.
-                      clipBehavior: Clip.none,
-                      fit: StackFit.expand,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.all(10),
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: scheme.outlineVariant.withValues(
-                                  alpha: 0.35,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        TuningForkModel(
-                          resonance: _resonance,
-                          time: _frameTime,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+            // Die Gabel steht frei, ohne Kreis und ohne Tipp-Welle dahinter.
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
+              onTap: _strikeFork,
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(end: size),
+                duration: duration,
+                curve: _motionCurve,
+                builder: (context, dimension, child) =>
+                    SizedBox.square(dimension: dimension, child: child),
+                child: TuningForkModel(resonance: _resonance, time: _frameTime),
               ),
             ),
           ),
@@ -645,9 +612,8 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
     required bool? motionEnabled,
   }) {
     final monitor = _pitchMonitor;
-    if (monitor == null && _motionStrikes == null) {
-      return const SizedBox.shrink();
-    }
+    final changeNote = _buildChangeNote(context, duration);
+    if (monitor == null && _motionStrikes == null) return changeNote;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -666,6 +632,8 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
                 _InputToggle(
                   icon: Icons.mic_none_rounded,
                   selectedIcon: Icons.mic_rounded,
+                  symbol: 'mic',
+                  selectedSymbol: 'mic.fill',
                   label: 'Singen',
                   tooltip: 'Tonhöhe beim Singen anzeigen',
                   selected: _singing,
@@ -679,6 +647,8 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
                 _InputToggle(
                   icon: Icons.vibration_rounded,
                   selectedIcon: Icons.vibration_rounded,
+                  symbol: 'iphone.radiowaves.left.and.right',
+                  selectedSymbol: 'iphone.radiowaves.left.and.right',
                   label: 'Klopfen',
                   tooltip: 'Durch Anschlagen des Handys erklingen lassen',
                   selected: motionEnabled,
@@ -691,6 +661,8 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
             ],
           );
         }),
+        // Unter den beiden Schaltern, mittig wie eine umgedrehte Pyramide.
+        changeNote,
         if (monitor != null)
           AnimatedSize(
             duration: duration,
@@ -715,46 +687,58 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
     );
   }
 
+  /// Öffnet wieder die Stammtöne; nur sichtbar, solange ein Ton gewählt ist.
+  Widget _buildChangeNote(BuildContext context, Duration duration) {
+    final scheme = Theme.of(context).colorScheme;
+    final Widget button;
+    if (_choosingNote) {
+      button = const SizedBox(width: double.infinity);
+    } else if (tuningUsesNativeGlass) {
+      button = Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: CNButton(
+          label: 'Ton wechseln',
+          tint: scheme.primary,
+          onPressed: _showNotes,
+          config: CNButtonConfig(
+            shrinkWrap: true,
+            minHeight: 40,
+            labelColor: scheme.onSurface,
+            labelFontWeight: FontWeight.w600,
+          ),
+        ),
+      );
+    } else {
+      button = Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: TextButton(
+          onPressed: _showNotes,
+          child: const Text('Ton wechseln'),
+        ),
+      );
+    }
+    return AnimatedSize(
+      duration: duration,
+      curve: _motionCurve,
+      alignment: Alignment.topCenter,
+      child: button,
+    );
+  }
+
   Widget _buildNotePanel(BuildContext context, Duration duration) {
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Flexible(
-              child: Text(
-                _choosingNote ? 'Grundton wählen' : 'Gewählter Ton',
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
+    return AnimatedSwitcher(
+      duration: duration,
+      switchInCurve: _motionCurve,
+      child: _choosingNote
+          ? TuningNotePicker(
+              onSelected: _selectNote,
+              onHover: (_) => _haptics.noteHover(),
+            )
+          : TuningPitchCarousel(
+              key: ValueKey(_note),
+              pitch: _presetPitch,
+              onSelected: _changePreset,
             ),
-            if (!_choosingNote)
-              TextButton(
-                onPressed: _showNotes,
-                child: const Text('Ton wechseln'),
-              )
-            else
-              const SizedBox(height: 48),
-          ],
-        ),
-        AnimatedSwitcher(
-          duration: duration,
-          switchInCurve: _motionCurve,
-          child: _choosingNote
-              ? TuningNotePicker(
-                  onSelected: _selectNote,
-                  onHover: (_) => _haptics.noteHover(),
-                )
-              : TuningPitchCarousel(
-                  key: ValueKey(_note),
-                  pitch: _presetPitch,
-                  onSelected: _changePreset,
-                ),
-        ),
-      ],
     );
   }
 }
@@ -764,6 +748,8 @@ class _InputToggle extends StatelessWidget {
   const _InputToggle({
     required this.icon,
     required this.selectedIcon,
+    required this.symbol,
+    required this.selectedSymbol,
     required this.label,
     required this.tooltip,
     required this.selected,
@@ -772,6 +758,10 @@ class _InputToggle extends StatelessWidget {
 
   final IconData icon;
   final IconData selectedIcon;
+
+  /// SF-Symbol-Namen für das native Glas auf Apple-Geräten.
+  final String symbol;
+  final String selectedSymbol;
   final String label;
   final String tooltip;
   final bool selected;
@@ -780,6 +770,40 @@ class _InputToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    if (tuningUsesNativeGlass) {
+      final foreground = selected ? tuningOnAccent(scheme) : scheme.onSurface;
+      return Tooltip(
+        message: tooltip,
+        child: Semantics(
+          toggled: selected,
+          child: CNButton(
+            // Beim Stilwechsel verwirft das Plugin die Schriftfarbe; ein
+            // neu angelegter Button zeigt sie wieder wie beim Öffnen.
+            key: ValueKey(selected),
+            // Das Plugin verwirft den Bildabstand beim Anlegen des nativen
+            // Buttons; ein fester Halbgeviert-Leerraum trennt Icon und Text.
+            label: '\u2002$label',
+            icon: CNSymbol(
+              selected ? selectedSymbol : symbol,
+              size: 15,
+              color: foreground,
+            ),
+            tint: scheme.primary,
+            onPressed: () => onChanged(!selected),
+            config: CNButtonConfig(
+              style: selected
+                  ? CNButtonStyle.prominentGlass
+                  : CNButtonStyle.glass,
+              shrinkWrap: true,
+              minHeight: 40,
+              labelColor: foreground,
+              labelFontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      );
+    }
+
     final foreground = selected
         ? tuningOnAccent(scheme)
         : scheme.onSurfaceVariant;

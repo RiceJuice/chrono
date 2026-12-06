@@ -9,6 +9,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show PlatformViewHitTestBehavior;
 import 'package:flutter/services.dart';
 
+/// Ob die Stimmgabel natives Liquid Glass von Apple nutzen kann
+/// (iOS 26 und macOS 26 oder neuer). Sonst zeigen die Bedienelemente ihre
+/// Material-Fassung.
+bool get tuningUsesNativeGlass =>
+    !kIsWeb &&
+    (defaultTargetPlatform == TargetPlatform.iOS ||
+        defaultTargetPlatform == TargetPlatform.macOS) &&
+    PlatformVersion.shouldUseNativeGlass;
+
 /// Dekorative Glasfläche hinter der Frequenzanzeige und der Tonwahl.
 class TuningGlassSurface extends StatelessWidget {
   const TuningGlassSurface({

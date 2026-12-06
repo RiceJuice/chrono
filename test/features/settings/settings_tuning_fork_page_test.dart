@@ -362,7 +362,7 @@ void main() {
     await page.holdPhone();
 
     final gesture = await tester.startGesture(
-      tester.getCenter(find.text('Grundton wählen')),
+      tester.getCenter(find.text('Stimmgabel')),
     );
     await page.holdPhone(knock: true);
     await gesture.up();

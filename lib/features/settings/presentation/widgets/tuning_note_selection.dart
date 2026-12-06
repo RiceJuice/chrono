@@ -60,6 +60,13 @@ class _TuningNotePickerState extends State<TuningNotePicker> {
             child: Stack(
               alignment: Alignment.center,
               children: [
+                // Eine Glasleiste zeigt, dass die Stammtöne antippbar sind.
+                const Positioned.fill(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: _NoteBarGlass(),
+                  ),
+                ),
                 if (position != null)
                   Positioned(
                     left: (position + 0.5) * cellWidth - diameter / 2,
@@ -264,6 +271,22 @@ class _PitchTile extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _NoteBarGlass extends StatelessWidget {
+  const _NoteBarGlass();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return TuningGlassSurface(
+      fallback: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.5)),
       ),
     );
   }
