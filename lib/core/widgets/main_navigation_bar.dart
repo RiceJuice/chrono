@@ -14,11 +14,13 @@ import '../../features/calendar/presentation/widgets/calendar_header/calendar_fi
 import '../../features/calendar/presentation/widgets/search/calendar_search_layer.dart';
 import '../../features/settings/presentation/helpers/guardian_child_permissions.dart';
 import '../haptics/app_haptics.dart';
+import '../time/app_date_time.dart';
 import 'app_hairline_divider.dart';
 import 'app_modal_sheet.dart';
 import 'domspatzen_icon_metrics.dart';
 import 'ios_calendar_tab_icons_provider.dart';
 import 'ios_glass_tab_bar.dart';
+import 'main_tab_reselect.dart';
 
 class MainNavigationBar extends ConsumerStatefulWidget {
   const MainNavigationBar({super.key});
@@ -33,6 +35,8 @@ class _MainNavigationBarState extends ConsumerState<MainNavigationBar> {
   static const _calendarPath = '/calendar';
   static const _homeworkPath = '/homework';
   static const _settingsPath = '/settings';
+
+  static const _todayLabel = 'Heute';
 
   static const _iconLabelSpacingOffset = 5.0;
   static const _materialTabIconSlotSize = 28.0;
@@ -91,10 +95,33 @@ class _MainNavigationBarState extends ConsumerState<MainNavigationBar> {
       ref.read(focusedDayProvider.notifier).update(today);
       return;
     }
+    if (target == location) {
+      ref
+          .read(mainTabReselectProvider.notifier)
+          .reselect(
+            target == _homeworkPath ? MainTab.homework : MainTab.settings,
+          );
+      return;
+    }
     if (target != location) {
       AppHaptics.light();
       context.go(target);
     }
+  }
+
+  /// Richtung zum heutigen Tag, wenn der Kalender-Tab aktiv ist und ein
+  /// anderer Tag gewählt ist; sonst `null` (normales Kalender-Icon).
+  _TodayDirection? _todayDirection({
+    required String location,
+    required bool searchOpen,
+  }) {
+    if (location != _calendarPath || searchOpen) return null;
+    final selected = ref.watch(selectedDayProvider);
+    final today = AppDateTime.todayLocal();
+    if (AppDateTime.isSameLocalDay(selected, today)) return null;
+    return selected.isAfter(today)
+        ? _TodayDirection.backward
+        : _TodayDirection.forward;
   }
 
   Widget _tabIconSlot(Widget icon) {
@@ -131,6 +158,21 @@ class _MainNavigationBarState extends ConsumerState<MainNavigationBar> {
     );
   }
 
+  Widget _buildTodayIcon({
+    required BuildContext context,
+    required _TodayDirection direction,
+    required bool selected,
+    required double glyphSize,
+  }) {
+    return Icon(
+      direction == _TodayDirection.backward
+          ? Icons.arrow_back_rounded
+          : Icons.arrow_forward_rounded,
+      size: glyphSize,
+      color: _tabIconColor(context, selected: selected),
+    );
+  }
+
   Widget _buildHomeworkIcon({
     required BuildContext context,
     required bool selected,
@@ -161,24 +203,50 @@ class _MainNavigationBarState extends ConsumerState<MainNavigationBar> {
     required int currentIndex,
     required bool showHomework,
   }) {
+    final todayDirection = _todayDirection(
+      location: location,
+      searchOpen: ref.watch(calendarSearchOpenProvider),
+    );
     final destinations = <NavigationDestination>[
-      NavigationDestination(
-        icon: _tabIconSlot(
-          _buildCalendarIcon(
-            context: context,
-            selected: false,
-            glyphSize: _materialTabGlyphSize,
+      if (todayDirection != null)
+        NavigationDestination(
+          icon: _tabIconSlot(
+            _buildTodayIcon(
+              context: context,
+              direction: todayDirection,
+              selected: false,
+              glyphSize: _materialTabGlyphSize,
+            ),
           ),
-        ),
-        selectedIcon: _tabIconSlot(
-          _buildCalendarIcon(
-            context: context,
-            selected: true,
-            glyphSize: _materialTabGlyphSize,
+          selectedIcon: _tabIconSlot(
+            _buildTodayIcon(
+              context: context,
+              direction: todayDirection,
+              selected: true,
+              glyphSize: _materialTabGlyphSize,
+            ),
           ),
+          label: _todayLabel,
+          tooltip: 'Zu heute springen',
+        )
+      else
+        NavigationDestination(
+          icon: _tabIconSlot(
+            _buildCalendarIcon(
+              context: context,
+              selected: false,
+              glyphSize: _materialTabGlyphSize,
+            ),
+          ),
+          selectedIcon: _tabIconSlot(
+            _buildCalendarIcon(
+              context: context,
+              selected: true,
+              glyphSize: _materialTabGlyphSize,
+            ),
+          ),
+          label: 'Kalender',
         ),
-        label: 'Kalender',
-      ),
       if (showHomework)
         NavigationDestination(
           icon: _tabIconSlot(
@@ -284,17 +352,29 @@ class _MainNavigationBarState extends ConsumerState<MainNavigationBar> {
     final searchQuery = ref.watch(calendarSearchQueryProvider);
     final searchFocused = ref.watch(calendarSearchInputFocusedProvider);
     final calendarIcon = tabIcons?.inactive;
+    final todayDirection = _todayDirection(
+      location: location,
+      searchOpen: searchOpen,
+    );
 
     final items = <IosGlassTabBarItem>[
-      IosGlassTabBarItem(
-        label: 'Kalender',
-        symbol: 'calendar',
-        image: calendarIcon,
-        imageSize: DomspatzenIconMetrics.assetSizeForGlyph(
-          IosCalendarTabIconsNotifier.glyphSize,
+      if (todayDirection != null)
+        IosGlassTabBarItem(
+          label: _todayLabel,
+          symbol: todayDirection == _TodayDirection.backward
+              ? 'arrow.backward'
+              : 'arrow.forward',
+        )
+      else
+        IosGlassTabBarItem(
+          label: 'Kalender',
+          symbol: 'calendar',
+          image: calendarIcon,
+          imageSize: DomspatzenIconMetrics.assetSizeForGlyph(
+            IosCalendarTabIconsNotifier.glyphSize,
+          ),
+          imageScale: MediaQuery.devicePixelRatioOf(context),
         ),
-        imageScale: MediaQuery.devicePixelRatioOf(context),
-      ),
       if (showHomework)
         const IosGlassTabBarItem(
           label: 'Aufgaben',
@@ -393,3 +473,6 @@ class _MainNavigationBarState extends ConsumerState<MainNavigationBar> {
     );
   }
 }
+
+/// Richtung, in der der heutige Tag vom gewählten Kalendertag aus liegt.
+enum _TodayDirection { backward, forward }

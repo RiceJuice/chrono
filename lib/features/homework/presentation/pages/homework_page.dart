@@ -3,6 +3,7 @@ import 'package:chronoapp/core/haptics/app_haptics.dart';
 import 'package:chronoapp/core/theme/theme_tokens.dart';
 import 'package:chronoapp/core/widgets/app_modal_sheet.dart';
 import 'package:chronoapp/core/widgets/main_shell_scaffold.dart';
+import 'package:chronoapp/core/widgets/main_tab_reselect.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_subject.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/subjects_providers.dart';
 import 'package:chronoapp/features/homework/domain/models/homework_peer_suggestion.dart';
@@ -88,6 +89,10 @@ class HomeworkPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen(mainTabReselectProvider, (_, event) {
+      if (event?.tab != MainTab.homework) return;
+      resetMainTabToRoot(context);
+    });
     final tasksAsync = ref.watch(visibleHomeworkTasksProvider);
     final peerSuggestionsAsync = ref.watch(pendingPeerSuggestionsProvider);
     final readOnly = ref.watch(isGuardianHomeworkReadOnlyProvider);
