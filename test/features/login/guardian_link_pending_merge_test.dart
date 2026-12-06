@@ -70,5 +70,21 @@ void main() {
 
       expect(merged.map((link) => link.id), ['link-remote']);
     });
+
+    test('ignoriert verwaiste Links dauerhaft', () {
+      final existing = [_link(id: 'link-stale', childId: 'child-a')];
+      final incoming = [
+        _link(id: 'link-stale', childId: 'child-a'),
+        _link(id: 'link-2', childId: 'child-a'),
+      ];
+
+      final merged = mergePendingGuardianLinks(
+        existing,
+        incoming,
+        ignoredIds: {'link-stale'},
+      );
+
+      expect(merged.map((link) => link.id), ['link-2']);
+    });
   });
 }

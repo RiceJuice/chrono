@@ -60,4 +60,33 @@ void main() {
       expect(pending, isEmpty);
     });
   });
+
+  group('GuardianLinkRepository.remoteStateForRow', () {
+    test('fehlende Serverzeile gilt als erledigt', () {
+      expect(
+        GuardianLinkRepository.remoteStateForRow(null),
+        GuardianLinkRemoteState.gone,
+      );
+    });
+
+    test('offene Serverzeile bleibt pending', () {
+      expect(
+        GuardianLinkRepository.remoteStateForRow({
+          'id': 'link-1',
+          'status': GuardianLinkStatus.pending,
+        }),
+        GuardianLinkRemoteState.pending,
+      );
+    });
+
+    test('beantwortete Serverzeile gilt als erledigt', () {
+      expect(
+        GuardianLinkRepository.remoteStateForRow({
+          'id': 'link-1',
+          'status': GuardianLinkStatus.rejected,
+        }),
+        GuardianLinkRemoteState.gone,
+      );
+    });
+  });
 }

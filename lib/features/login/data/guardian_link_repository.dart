@@ -20,6 +20,18 @@ class GuardianLinkRepositoryException implements Exception {
   String toString() => message;
 }
 
+/// Ergebnis einer direkten Server-Prüfung einer Verknüpfungsanfrage.
+enum GuardianLinkRemoteState {
+  /// Die Anfrage existiert auf dem Server und ist noch offen.
+  pending,
+
+  /// Die Anfrage existiert auf dem Server nicht (mehr) oder ist beantwortet.
+  gone,
+
+  /// Server nicht erreichbar oder Fehler – Zustand unbekannt.
+  unknown,
+}
+
 class NotifyLinkResult {
   const NotifyLinkResult({
     required this.pushDelivered,
@@ -512,6 +524,35 @@ class GuardianLinkRepository {
 
   Future<GuardianChildLink?> fetchLinkById(String linkId) async {
     return await _fetchLinkRemote(linkId) ?? await _fetchLinkLocal(linkId);
+  }
+
+  /// Prüft direkt am Server, ob eine Anfrage noch offen ist.
+  ///
+  /// Lokal (PowerSync) können verwaiste Pending-Einträge liegen, die auf dem
+  /// Server längst gelöscht oder beantwortet sind. Diese dürfen keinen
+  /// Bestätigungsdialog mehr auslösen.
+  Future<GuardianLinkRemoteState> checkLinkRemoteState(String linkId) async {
+    try {
+      final row = await _supabase
+          .from('guardian_child_links')
+          .select('id, status')
+          .eq('id', linkId)
+          .maybeSingle();
+      return remoteStateForRow(
+        row == null ? null : Map<String, dynamic>.from(row),
+      );
+    } catch (_) {
+      return GuardianLinkRemoteState.unknown;
+    }
+  }
+
+  /// Leitet aus einer Serverzeile (oder deren Fehlen) den Anfragezustand ab.
+  @visibleForTesting
+  static GuardianLinkRemoteState remoteStateForRow(Map<String, dynamic>? row) {
+    if (row == null) return GuardianLinkRemoteState.gone;
+    return row['status'] == GuardianLinkStatus.pending
+        ? GuardianLinkRemoteState.pending
+        : GuardianLinkRemoteState.gone;
   }
 
   Future<NotifyLinkResult> _notifyLinkAction(String linkId, String action) async {
