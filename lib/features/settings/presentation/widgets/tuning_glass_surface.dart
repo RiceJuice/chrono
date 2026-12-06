@@ -49,8 +49,12 @@ class TuningGlassSurface extends StatelessWidget {
     final shape = circular
         ? CNGlassEffectShape.circle
         : CNGlassEffectShape.capsule;
-    if ((isIos || platform == TargetPlatform.macOS) &&
-        PlatformVersion.shouldUseNativeGlass) {
+    final supportsNativeGlass = switch (platform) {
+      TargetPlatform.iOS => PlatformVersion.isIOS26OrLater,
+      TargetPlatform.macOS => PlatformVersion.isMacOS26OrLater,
+      _ => false,
+    };
+    if (supportsNativeGlass) {
       return LiquidGlassContainer(
         config: LiquidGlassConfig(shape: shape),
         child: const SizedBox.expand(),

@@ -45,8 +45,8 @@ void main() {
     expect(find.byType(UiKitView), findsNothing);
     expect(versionRequests, 0);
 
-    // Linux hat keinen von der Bibliothek erkennbaren iOS-Versionsstring.
-    // Die native Versionsabfrage genügt trotzdem zur Auswahl der Plattformansicht.
+    // Widget-Tests laufen auf dem Host. Auch ein Mac mit macOS 26 darf beim
+    // simulierten iOS-Ziel nicht die macOS-Erkennung verwenden.
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(surface);
