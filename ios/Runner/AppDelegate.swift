@@ -9,6 +9,8 @@ import SwiftUI
   private var musicLessonEditorChannel: AnyObject?
   private var tuningForkHaptics: TuningForkHapticsChannel?
   private var dismissHomeworkUndo: (() -> Void)?
+  /// ChronoNativeTabBar (iOS 26+); typed as AnyObject for older deployment targets.
+  private var nativeTabBar: AnyObject?
 
   override func application(
     _ application: UIApplication,
@@ -27,8 +29,8 @@ import SwiftUI
       searchRegistrar.register(ChronoSearchFactory(messenger: searchRegistrar.messenger()), withId: "chrono/native_search")
     }
     if #available(iOS 26.0, *),
-       let tabBarRegistrar = engineBridge.pluginRegistry.registrar(forPlugin: "ChronoGlassTabBar") {
-      tabBarRegistrar.register(ChronoGlassTabBarFactory(messenger: tabBarRegistrar.messenger()), withId: "chrono/glass_tab_bar")
+       let tabBarRegistrar = engineBridge.pluginRegistry.registrar(forPlugin: "ChronoNativeTabBar") {
+      nativeTabBar = ChronoNativeTabBar(messenger: tabBarRegistrar.messenger())
     }
     if let switchRegistrar = engineBridge.pluginRegistry.registrar(forPlugin: "ChronoSettingsSwitch") {
       let messenger = switchRegistrar.messenger()

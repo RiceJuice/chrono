@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:chronoapp/core/haptics/app_haptics.dart';
 import 'package:chronoapp/core/theme/theme_tokens.dart';
@@ -10,6 +11,8 @@ import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/filter/calendar/calendar_filter_options_providers.dart';
 import 'package:chronoapp/core/widgets/app_modal_sheet.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:figma_squircle/figma_squircle.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -33,7 +36,10 @@ import '../widgets/dialogs/event_save_scope_dialog.dart';
 import '../widgets/event_attach_source_panel.dart';
 import '../widgets/event_attach_source_reveal.dart';
 import '../widgets/event_form_attachment_focus_view.dart';
+import '../widgets/event_form_island.dart';
+import '../widgets/event_form_island_row.dart';
 import '../widgets/event_form_modal_header.dart';
+import '../widgets/event_form_style.dart';
 import '../../data/calendar_event_target_resolver.dart';
 import '../widgets/sections/event_audience_section.dart';
 import '../widgets/sections/event_basic_section.dart';
@@ -41,7 +47,6 @@ import '../widgets/sections/event_datetime_section.dart';
 import '../widgets/sections/event_extra_section.dart';
 import '../widgets/sections/event_recurrence_section.dart';
 import '../utils/event_attachment_picker.dart';
-import '../widgets/sections/event_subject_section.dart';
 
 class CalendarEventFormPage extends ConsumerStatefulWidget {
   const CalendarEventFormPage({
@@ -51,10 +56,11 @@ class CalendarEventFormPage extends ConsumerStatefulWidget {
     this.initialDay,
     this.initialFormState,
     this.initialPendingAttachments,
+    this.presentedAsFormSheet = false,
   }) : assert(
-          mode == CalendarEventFormMode.create || sourceEntry != null,
-          'sourceEntry is required in edit mode',
-        );
+         mode == CalendarEventFormMode.create || sourceEntry != null,
+         'sourceEntry is required in edit mode',
+       );
 
   final CalendarEntry? sourceEntry;
   final CalendarEventFormMode mode;
@@ -66,22 +72,23 @@ class CalendarEventFormPage extends ConsumerStatefulWidget {
   final CalendarEventFormState? initialFormState;
   final List<CalendarEventPendingAttachment>? initialPendingAttachments;
 
-  /// Bottom-Sheet mit App-Hintergrund und abgerundeten oberen Ecken.
+  /// iPad/Mac: zentriertes Form-Sheet statt Bottom-Sheet.
+  final bool presentedAsFormSheet;
+
+  /// iPhone: Bottom-Sheet mit abgerundeten oberen Ecken.
+  /// iPad/Mac: zentriertes Form-Sheet wie bei Apple-Apps.
   static Future<void> show(
     BuildContext context, {
     required CalendarEntry sourceEntry,
     CalendarEventFormMode mode = CalendarEventFormMode.edit,
   }) {
-    return AppModalSheet.show<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: false,
-      builder: (sheetContext) {
-        return CalendarEventFormPage(
-          sourceEntry: sourceEntry,
-          mode: mode,
-        );
-      },
+    return _present(
+      context,
+      (formSheet) => CalendarEventFormPage(
+        sourceEntry: sourceEntry,
+        mode: mode,
+        presentedAsFormSheet: formSheet,
+      ),
     );
   }
 
@@ -92,19 +99,59 @@ class CalendarEventFormPage extends ConsumerStatefulWidget {
     CalendarEventFormState? initialFormState,
     List<CalendarEventPendingAttachment>? initialPendingAttachments,
   }) {
-    return AppModalSheet.show<void>(
+    return _present(
+      context,
+      (formSheet) => CalendarEventFormPage(
+        mode: CalendarEventFormMode.create,
+        initialDay: initialDay,
+        initialFormState: initialFormState,
+        initialPendingAttachments: initialPendingAttachments,
+        presentedAsFormSheet: formSheet,
+      ),
+    );
+  }
+
+  static Future<void> _present(
+    BuildContext context,
+    Widget Function(bool formSheet) builder,
+  ) {
+    if (!eventFormUsesFormSheet(context)) {
+      return AppModalSheet.show<void>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: false,
+        backgroundColor: eventFormBackground(context),
+        builder: (_) => builder(false),
+      );
+    }
+
+    AppModalSheetTracker.retainMainNavigationHidden();
+    return showGeneralDialog<void>(
       context: context,
-      isScrollControlled: true,
-      showDragHandle: false,
-      builder: (sheetContext) {
-        return CalendarEventFormPage(
-          mode: CalendarEventFormMode.create,
-          initialDay: initialDay,
-          initialFormState: initialFormState,
-          initialPendingAttachments: initialPendingAttachments,
+      useRootNavigator: true,
+      barrierDismissible: true,
+      barrierLabel: 'Schließen',
+      barrierColor: Colors.black.withValues(alpha: 0.3),
+      transitionDuration: const Duration(milliseconds: 340),
+      pageBuilder: (_, _, _) => _EventFormSheetFrame(child: builder(true)),
+      transitionBuilder: (context, animation, _, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: const Cubic(0.32, 0.72, 0, 1),
+          reverseCurve: Curves.easeInCubic,
+        );
+        return FadeTransition(
+          opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 0.12),
+              end: Offset.zero,
+            ).animate(curved),
+            child: child,
+          ),
         );
       },
-    );
+    ).whenComplete(AppModalSheetTracker.releaseMainNavigationHidden);
   }
 
   @override
@@ -143,14 +190,15 @@ class _CalendarEventFormPageState extends ConsumerState<CalendarEventFormPage> {
   void _resetFormState() {
     _formState = _isCreateMode
         ? (widget.initialFormState ??
-            CalendarEventFormFactory.forCreate(
-              day: widget.initialDay ?? DateTime.now(),
-            ))
+              CalendarEventFormFactory.forCreate(
+                day: widget.initialDay ?? DateTime.now(),
+              ))
         : CalendarEventFormFactory.fromEntry(widget.sourceEntry!);
     _initialFormState = _formState;
     _eventNameController = TextEditingController(text: _formState.eventName);
-    _descriptionController =
-        TextEditingController(text: _formState.description);
+    _descriptionController = TextEditingController(
+      text: _formState.description,
+    );
     _locationController = TextEditingController(text: _formState.location);
     _noteController = TextEditingController(text: _formState.note);
     final restored = widget.initialPendingAttachments;
@@ -169,8 +217,9 @@ class _CalendarEventFormPageState extends ConsumerState<CalendarEventFormPage> {
 
     setState(() => _loadingSeries = true);
     try {
-      final snapshot =
-          await ref.read(calendarEventSeriesReaderProvider).read(seriesId);
+      final snapshot = await ref
+          .read(calendarEventSeriesReaderProvider)
+          .read(seriesId);
       if (!mounted || snapshot == null) return;
       setState(() {
         _formState = _formState.copyWith(
@@ -422,17 +471,16 @@ class _CalendarEventFormPageState extends ConsumerState<CalendarEventFormPage> {
     final hostContext = Navigator.of(context, rootNavigator: true).context;
     final initialDay = widget.initialDay ?? DateTime.now();
     final formSnapshot = _snapshotFromControllers();
-    final pendingSnapshot =
-        List<CalendarEventPendingAttachment>.from(_pendingAttachments);
+    final pendingSnapshot = List<CalendarEventPendingAttachment>.from(
+      _pendingAttachments,
+    );
 
     Navigator.of(context, rootNavigator: true).pop();
 
     await Future<void>.delayed(EventAttachmentPicker.iosSheetDismissDelay);
     if (!hostContext.mounted) return;
 
-    Future<void> reopenForm({
-      List<CalendarEventPendingAttachment>? pending,
-    }) {
+    Future<void> reopenForm({List<CalendarEventPendingAttachment>? pending}) {
       return CalendarEventFormPage.showCreate(
         hostContext,
         initialDay: initialDay,
@@ -455,12 +503,8 @@ class _CalendarEventFormPageState extends ConsumerState<CalendarEventFormPage> {
       }
       await AppHaptics.success();
       if (!hostContext.mounted) return;
-      await reopenForm(
-        pending: [...pendingSnapshot, ...attachments],
-      );
-      _logUpload(
-        'picked ${attachments.length} file(s) (ios sheet dismiss)',
-      );
+      await reopenForm(pending: [...pendingSnapshot, ...attachments]);
+      _logUpload('picked ${attachments.length} file(s) (ios sheet dismiss)');
     } catch (e, stack) {
       await AppHaptics.error();
       _logUpload('pick failed (ios sheet dismiss): $e\n$stack');
@@ -578,18 +622,11 @@ class _CalendarEventFormPageState extends ConsumerState<CalendarEventFormPage> {
     if (_saving) return;
     final snapshot = _snapshotFromControllers();
     final ctrl = _controller();
-    final validation = await ctrl.validate(
-      snapshot,
-      mode: widget.mode,
-    );
+    final validation = await ctrl.validate(snapshot, mode: widget.mode);
     if (!validation.isValid) {
       await AppHaptics.error();
       if (!mounted) return;
-      showAppToast(
-        context,
-        validation.errorMessage!,
-        kind: AppToastKind.error,
-      );
+      showAppToast(context, validation.errorMessage!, kind: AppToastKind.error);
       return;
     }
 
@@ -599,11 +636,7 @@ class _CalendarEventFormPageState extends ConsumerState<CalendarEventFormPage> {
         await ctrl.create(state: snapshot);
         await AppHaptics.success();
         if (!mounted) return;
-        showAppToast(
-          context,
-          'Termin erstellt.',
-          kind: AppToastKind.success,
-        );
+        showAppToast(context, 'Termin erstellt.', kind: AppToastKind.success);
         Navigator.of(context).pop();
         return;
       }
@@ -617,11 +650,7 @@ class _CalendarEventFormPageState extends ConsumerState<CalendarEventFormPage> {
         if (scope == null || !mounted) return;
       }
 
-      await ctrl.save(
-        sourceEntry: sourceEntry,
-        state: snapshot,
-        scope: scope,
-      );
+      await ctrl.save(sourceEntry: sourceEntry, state: snapshot, scope: scope);
 
       final changeSummary = CalendarEventChangeSummary.fromStates(
         before: beforeSave,
@@ -634,17 +663,12 @@ class _CalendarEventFormPageState extends ConsumerState<CalendarEventFormPage> {
         );
         if (broadcast == true && mounted) {
           try {
-            await ref.read(eventBroadcastServiceProvider).notifyChange(
-                  eventId: sourceEntry.id,
-                  summary: changeSummary,
-                );
+            await ref
+                .read(eventBroadcastServiceProvider)
+                .notifyChange(eventId: sourceEntry.id, summary: changeSummary);
           } on EventBroadcastException catch (e) {
             if (mounted) {
-              showAppToast(
-                context,
-                e.message,
-                kind: AppToastKind.error,
-              );
+              showAppToast(context, e.message, kind: AppToastKind.error);
             }
           } catch (e, stack) {
             if (kDebugMode) {
@@ -693,17 +717,15 @@ class _CalendarEventFormPageState extends ConsumerState<CalendarEventFormPage> {
     final isAdmin = ref.watch(isAdminProvider);
 
     final title = widget.mode == CalendarEventFormMode.edit
-        ? 'Bearbeiten'
+        ? 'Termin bearbeiten'
         : _attachmentFocusMode
-            ? 'Anhang'
-            : 'Termin erstellen';
+        ? 'Anhang'
+        : 'Neuer Termin';
 
     final header = EventFormModalHeader(
       title: title,
       saving: _saving,
-      titleAlign: _isCreateMode ? TextAlign.start : TextAlign.center,
-      onAttachMedia:
-          _isCreateMode && !_saving ? _toggleAttachMenu : null,
+      onAttachMedia: _isCreateMode && !_saving ? _toggleAttachMenu : null,
       attachingMedia: _attachingMedia,
       onClose: _onClose,
       onSave: _onHeaderSave,
@@ -725,12 +747,7 @@ class _CalendarEventFormPageState extends ConsumerState<CalendarEventFormPage> {
                       uploading: _saving,
                       onRemove: _saving ? null : _removePendingAttachment,
                     ),
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      child: header,
-                    ),
+                    Positioned(top: 0, left: 0, right: 0, child: header),
                     if (_attachMenuOpen)
                       Positioned(
                         top: 0,
@@ -758,84 +775,26 @@ class _CalendarEventFormPageState extends ConsumerState<CalendarEventFormPage> {
                 onSelected: _onAttachSourceSelected,
               ),
               Expanded(
-                child: ListView(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.l,
-                AppSpacing.m,
-                AppSpacing.l,
-                AppSpacing.xl,
+                child: _buildFormList(
+                  context,
+                  classOptions: classOptions,
+                  isAdmin: isAdmin,
+                ),
               ),
-              children: [
-                      EventBasicSection(
-                        state: _formState,
-                        onChanged: _applyFormState,
-                        eventNameController: _eventNameController,
-                        descriptionController: _descriptionController,
-                        locationController: _locationController,
-                        showRequiredHints: _isCreateMode,
-                      ),
-                      EventSubjectSection(
-                        state: _formState,
-                        onChanged: _applyFormState,
-                      ),
-                      const SizedBox(height: AppSpacing.m),
-                      EventDatetimeSection(
-                        state: _formState,
-                        onChanged: _applyFormState,
-                        showRequiredHint: _isCreateMode,
-                      ),
-                      if (_formState.isRecurringEntry) ...[
-                        const SizedBox(height: AppSpacing.m),
-                        if (_loadingSeries)
-                          const Padding(
-                            padding: EdgeInsets.symmetric(
-                              vertical: AppSpacing.m,
-                            ),
-                            child: Center(child: CircularProgressIndicator()),
-                          )
-                        else
-                          EventRecurrenceSection(
-                            state: _formState,
-                            onChanged: _applyFormState,
-                          ),
-                      ],
-                      const SizedBox(height: AppSpacing.m),
-                      EventAudienceSection(
-                        state: _formState,
-                        onChanged: _applyFormState,
-                        classOptions: classOptions,
-                        showRequiredHint: _isCreateMode,
-                      ),
-                      const SizedBox(height: AppSpacing.m),
-                      EventExtraSection(
-                        state: _formState,
-                        onChanged: _applyFormState,
-                        noteController: _noteController,
-                      ),
-                      if (!_isCreateMode && isAdmin) ...[
-                        const SizedBox(height: AppSpacing.xl),
-                        Center(
-                          child: TextButton.icon(
-                            onPressed: _saving ? null : _onDelete,
-                            icon: Icon(
-                              Icons.delete_outline,
-                              color: Theme.of(context).colorScheme.error,
-                            ),
-                            label: Text(
-                              'Termin löschen',
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.error,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-              ],
-            ),
-          ),
             ],
           );
+
+    final background = eventFormBackground(context);
+    final surface = EventFormTheme(
+      child: AppModalSheetChrome(
+        color: background,
+        constraints: widget.presentedAsFormSheet
+            ? null
+            : appModalEventFormSheetConstraints(context),
+        clipTopCorners: !widget.presentedAsFormSheet,
+        child: SafeArea(top: false, bottom: false, child: formBody),
+      ),
+    );
 
     return PopScope(
       canPop: false,
@@ -843,16 +802,181 @@ class _CalendarEventFormPageState extends ConsumerState<CalendarEventFormPage> {
         if (didPop) return;
         await _onClose();
       },
-      child: Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
+      child: widget.presentedAsFormSheet
+          ? surface
+          : Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.viewInsetsOf(context).bottom,
+              ),
+              child: surface,
+            ),
+    );
+  }
+
+  Widget _buildFormList(
+    BuildContext context, {
+    required List<String> classOptions,
+    required bool isAdmin,
+  }) {
+    const sectionGap = SizedBox(height: AppSpacing.xl + AppSpacing.s);
+    final bottomSafeArea = widget.presentedAsFormSheet
+        ? 0.0
+        : appSheetViewMediaQuery(context).viewPadding.bottom;
+
+    final sections = <Widget>[
+      EventBasicSection(
+        eventNameController: _eventNameController,
+        locationController: _locationController,
+        showRequiredHints: _isCreateMode,
+      ),
+      sectionGap,
+      EventKindSection(state: _formState, onChanged: _applyFormState),
+      sectionGap,
+      EventDatetimeSection(
+        state: _formState,
+        onChanged: _applyFormState,
+        showRequiredHint: _isCreateMode,
+      ),
+      if (_formState.isRecurringEntry) ...[
+        sectionGap,
+        if (_loadingSeries)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: AppSpacing.m),
+            child: Center(child: CircularProgressIndicator.adaptive()),
+          )
+        else
+          EventRecurrenceSection(state: _formState, onChanged: _applyFormState),
+      ],
+      sectionGap,
+      EventAudienceSection(
+        state: _formState,
+        onChanged: _applyFormState,
+        classOptions: classOptions,
+        showRequiredHint: _isCreateMode,
+      ),
+      sectionGap,
+      EventExtraSection(
+        descriptionController: _descriptionController,
+        noteController: _noteController,
+      ),
+      if (!_isCreateMode && isAdmin) ...[
+        sectionGap,
+        _DeleteEventGroup(onDelete: _saving ? null : _onDelete),
+      ],
+    ];
+
+    return ListView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.l,
+        AppSpacing.s,
+        AppSpacing.l,
+        AppSpacing.xl + AppSpacing.l + bottomSafeArea,
+      ),
+      children: [
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: kEventFormMaxContentWidth,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: sections,
+            ),
+          ),
         ),
-        child: AppModalSheetChrome(
-          constraints: appModalEventFormSheetConstraints(context),
-          child: SafeArea(
-            top: false,
-            bottom: false,
-            child: formBody,
+      ],
+    );
+  }
+}
+
+/// Roter Loeschen-Eintrag in eigener Gruppe (wie „Ereignis loeschen").
+class _DeleteEventGroup extends StatelessWidget {
+  const _DeleteEventGroup({required this.onDelete});
+
+  final VoidCallback? onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final destructive = eventFormUsesCupertino(context)
+        ? CupertinoColors.systemRed.resolveFrom(context)
+        : Theme.of(context).colorScheme.error;
+    final enabled = onDelete != null;
+
+    return EventFormIsland(
+      children: [
+        EventFormPressable(
+          onTap: onDelete ?? () {},
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: EventFormIslandRow.minHeight,
+            ),
+            child: Center(
+              child: Text(
+                'Termin löschen',
+                style: eventFormBodyStyle(context).copyWith(
+                  color: enabled
+                      ? destructive
+                      : destructive.withValues(alpha: 0.4),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// iPad/Mac: Formular als zentrierte, rundum abgerundete Karte.
+class _EventFormSheetFrame extends StatelessWidget {
+  const _EventFormSheetFrame({required this.child});
+
+  final Widget child;
+
+  static const double _maxWidth = 620;
+  static const double _maxHeight = 880;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final keyboard = media.viewInsets.bottom;
+    final available =
+        media.size.height -
+        media.viewPadding.top -
+        math.max(media.viewPadding.bottom, keyboard) -
+        AppSpacing.xl * 2;
+    final height = math.min(_maxHeight, math.max(320.0, available));
+
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.only(bottom: keyboard),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: _maxWidth, maxHeight: height),
+            child: SizedBox(
+              width: double.infinity,
+              height: height,
+              child: DecoratedBox(
+                decoration: ShapeDecoration(
+                  shape: AppSquircle.shape(AppRadius.sheet),
+                  shadows: const [
+                    BoxShadow(
+                      color: Color(0x33000000),
+                      blurRadius: 40,
+                      offset: Offset(0, 16),
+                    ),
+                  ],
+                ),
+                child: ClipSmoothRect(
+                  radius: AppSquircle.borderRadius(AppRadius.sheet),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: child,
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -878,10 +1002,7 @@ bool _formStatesEqual(CalendarEventFormState a, CalendarEventFormState b) {
       _seriesEditEquals(a.seriesEdit, b.seriesEdit);
 }
 
-bool _seriesEditEquals(
-  CalendarSeriesEditState? a,
-  CalendarSeriesEditState? b,
-) {
+bool _seriesEditEquals(CalendarSeriesEditState? a, CalendarSeriesEditState? b) {
   if (a == null && b == null) return true;
   if (a == null || b == null) return false;
   return a.frequency == b.frequency &&

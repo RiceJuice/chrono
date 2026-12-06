@@ -17,7 +17,6 @@ import 'package:cupertino_native_better/cupertino_native_better.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:chronoapp/features/homework/presentation/widgets/homework_task_form_sheet.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class HomeworkPage extends ConsumerWidget {
@@ -182,7 +181,7 @@ class HomeworkPage extends ConsumerWidget {
                         key: ValueKey(task.id),
                         onEdit: readOnly
                             ? null
-                            : () => HomeworkTaskFormSheet.show(
+                            : () => HomeworkCreateFormSheet.show(
                                 context,
                                 task: task,
                               ),

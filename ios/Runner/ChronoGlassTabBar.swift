@@ -1,66 +1,42 @@
 import Flutter
-import SwiftUI
 import UIKit
 
-// Native iOS 26 tab bar with a separate Liquid Glass search button.
+// Native iOS 26 tab bar with Apple's own search tab.
 //
-// Normal state: the tab capsule sits on the left, a round glass search button
-// on the right. Tapping the button morphs both glass shapes inside one
-// GlassEffectContainer: the tabs collapse into a circle with the current tab
-// icon, the search button stretches into a search field and the magnifying
-// glass flies to the field's leading corner.
+// The tab bar is a real UITabBarController with a UISearchTab. UIKit draws the
+// Liquid Glass, morphs the search tab into the search field, collapses the
+// other tabs and keeps the field above the keyboard. Nothing of that is
+// rebuilt here.
 //
-// Flutter owns the state (selected tab, search open, query) and pushes it via
-// "update". User interaction is reported back on the same channel.
+// The controller lives in a transparent overlay above the Flutter view. The
+// tab contents are empty; Flutter renders the actual pages underneath. Touches
+// outside the tab bar and the search field pass through to Flutter.
+//
+// Flutter owns the state (selected tab, search open, query, visibility) and
+// pushes it via "update" on the channel "chrono/native_tab_bar". User
+// interaction is reported back on the same channel.
 
 @available(iOS 26.0, *)
-final class ChronoGlassTabBarFactory: NSObject, FlutterPlatformViewFactory {
-  private let messenger: FlutterBinaryMessenger
-
-  init(messenger: FlutterBinaryMessenger) { self.messenger = messenger }
-
-  func createArgsCodec() -> FlutterMessageCodec & NSObjectProtocol {
-    FlutterStandardMessageCodec.sharedInstance()
-  }
-
-  func create(withFrame frame: CGRect, viewIdentifier viewId: Int64, arguments args: Any?) -> FlutterPlatformView {
-    ChronoGlassTabBarPlatformView(frame: frame, id: viewId, args: args, messenger: messenger)
-  }
-}
-
-@available(iOS 26.0, *)
-private final class ChronoGlassTabBarPlatformView: NSObject, FlutterPlatformView {
-  private let model = ChronoGlassTabBarModel()
-  private let host: UIHostingController<ChronoGlassTabBarView>
+final class ChronoNativeTabBar: NSObject {
   private let channel: FlutterMethodChannel
+  private var controller: ChronoTabBarController?
+  private var overlay: ChronoTabBarOverlayView?
 
-  init(frame: CGRect, id: Int64, args: Any?, messenger: FlutterBinaryMessenger) {
-    let channel = FlutterMethodChannel(name: "chrono/glass_tab_bar/\(id)", binaryMessenger: messenger)
-    self.channel = channel
-    let send: (String, Any?) -> Void = { [weak channel] method, arguments in
-      channel?.invokeMethod(method, arguments: arguments)
-    }
-    host = UIHostingController(rootView: ChronoGlassTabBarView(model: model, send: send))
+  init(messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(name: "chrono/native_tab_bar", binaryMessenger: messenger)
     super.init()
-
-    // Flutter positions the view (including above the keyboard). SwiftUI must
-    // neither add safe-area padding nor do its own keyboard avoidance.
-    host.safeAreaRegions = []
-    host.view.frame = frame
-    host.view.backgroundColor = .clear
-    host.view.isOpaque = false
-    host.view.clipsToBounds = false
-
-    apply(args, animated: false)
-
     channel.setMethodCallHandler { [weak self] call, result in
       guard let self else { result(nil); return }
       switch call.method {
       case "update":
-        self.apply(call.arguments, animated: true)
+        guard let args = call.arguments as? [String: Any] else {
+          result(FlutterError(code: "bad_args", message: nil, details: nil))
+          return
+        }
+        self.update(args)
         result(nil)
       case "unfocus":
-        self.model.unfocusRequest &+= 1
+        self.controller?.unfocusSearch()
         result(nil)
       default:
         result(FlutterMethodNotImplemented)
@@ -68,340 +44,389 @@ private final class ChronoGlassTabBarPlatformView: NSObject, FlutterPlatformView
     }
   }
 
-  func view() -> UIView { host.view }
-
-  private func apply(_ arguments: Any?, animated: Bool) {
-    guard let args = arguments as? [String: Any] else { return }
-    if let isDark = args["isDark"] as? Bool {
-      host.overrideUserInterfaceStyle = isDark ? .dark : .light
+  private func update(_ args: [String: Any]) {
+    let visible = args["visible"] as? Bool ?? false
+    if controller == nil {
+      // Install lazily: before the first visible frame there is nothing to show.
+      guard visible, install() else { return }
     }
-    model.apply(args, animated: animated)
+    controller?.apply(ChronoTabBarState(args))
+  }
+
+  /// Puts the tab bar controller's view into the window directly above the
+  /// root view, not into the Flutter view, so Flutter's platform views can
+  /// never be stacked on top of it while modally presented controllers still
+  /// cover it.
+  ///
+  /// The controller is deliberately not a child of the root view controller:
+  /// UIKit requires a child's view to live inside its parent's view and throws
+  /// UIViewControllerHierarchyInconsistency otherwise. As a detached
+  /// controller it gets its appearance callbacks forwarded manually.
+  private func install() -> Bool {
+    guard let window = Self.keyWindow, let rootView = window.rootViewController?.view else {
+      return false
+    }
+    let send: (String, Any?) -> Void = { [weak channel] method, arguments in
+      channel?.invokeMethod(method, arguments: arguments)
+    }
+    let tabController = ChronoTabBarController(send: send)
+    let overlay = ChronoTabBarOverlayView(frame: window.bounds)
+    overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    overlay.tabController = tabController
+
+    tabController.beginAppearanceTransition(true, animated: false)
+    tabController.view.frame = overlay.bounds
+    tabController.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    overlay.addSubview(tabController.view)
+    window.insertSubview(overlay, aboveSubview: rootView)
+    tabController.endAppearanceTransition()
+
+    controller = tabController
+    self.overlay = overlay
+    return true
+  }
+
+  private static var keyWindow: UIWindow? {
+    let windows = UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }
+      .flatMap(\.windows)
+    return windows.first(where: \.isKeyWindow) ?? windows.first
   }
 
   deinit { channel.setMethodCallHandler(nil) }
 }
 
-// MARK: - Model
+// MARK: - State
 
 @available(iOS 26.0, *)
-private final class ChronoGlassTabBarModel: ObservableObject {
+private struct ChronoTabBarState {
   struct Item: Equatable {
     let label: String
     let symbol: String
     let activeSymbol: String
-    let image: UIImage?
+    let imageData: Data?
+    let imageScale: CGFloat
     let imageSize: CGFloat
   }
 
-  @Published var items: [Item] = []
-  @Published var selectedIndex = 0
-  @Published var searchActive = false
-  @Published var text = ""
-  @Published var placeholder = "Suchen"
-  @Published var searchLabel = "Suchen"
-  @Published var filterLabel = "Filter"
-  @Published var tint: Color = .accentColor
-  @Published var focusRequest = 0
-  @Published var unfocusRequest = 0
+  let items: [Item]
+  let selectedIndex: Int
+  let searchActive: Bool
+  let text: String
+  let placeholder: String
+  let searchLabel: String
+  let filterLabel: String
+  let tint: UIColor?
+  let isDark: Bool
+  let visible: Bool
+  let dimmed: Bool
 
-  /// Bytes of the last applied images, so unchanged icons are not decoded again.
-  private var imageBytes: [Data?] = []
+  init(_ args: [String: Any]) {
+    items = (args["items"] as? [[String: Any]] ?? []).map { raw in
+      Item(
+        label: raw["label"] as? String ?? "",
+        symbol: raw["symbol"] as? String ?? "circle",
+        activeSymbol: raw["activeSymbol"] as? String ?? raw["symbol"] as? String ?? "circle",
+        imageData: (raw["image"] as? FlutterStandardTypedData)?.data,
+        imageScale: CGFloat((raw["imageScale"] as? NSNumber)?.doubleValue ?? 3),
+        imageSize: CGFloat((raw["imageSize"] as? NSNumber)?.doubleValue ?? 24)
+      )
+    }
+    selectedIndex = (args["selectedIndex"] as? NSNumber)?.intValue ?? 0
+    searchActive = args["searchActive"] as? Bool ?? false
+    text = args["text"] as? String ?? ""
+    placeholder = args["placeholder"] as? String ?? "Suchen"
+    searchLabel = args["searchLabel"] as? String ?? "Suchen"
+    filterLabel = args["filterLabel"] as? String ?? "Filter"
+    tint = (args["tint"] as? NSNumber).map { UIColor(chronoTabBarARGB: $0.intValue) }
+    isDark = args["isDark"] as? Bool ?? false
+    visible = args["visible"] as? Bool ?? false
+    dimmed = args["dimmed"] as? Bool ?? false
+  }
+}
 
-  var selectedItem: Item? {
-    items.indices.contains(selectedIndex) ? items[selectedIndex] : items.first
+// MARK: - Tab bar controller
+
+@available(iOS 26.0, *)
+private final class ChronoTabBarController: UITabBarController, UITabBarControllerDelegate,
+  UISearchResultsUpdating, UISearchBarDelegate {
+  private let send: (String, Any?) -> Void
+  private let searchController = UISearchController(searchResultsController: nil)
+  private lazy var searchNavigation = makeSearchNavigation()
+  private var regularTabs: [UITab] = []
+  private var searchTab: UISearchTab?
+  private var items: [ChronoTabBarState.Item] = []
+  private var images: [(normal: UIImage?, active: UIImage?)] = []
+
+  /// Index Flutter last confirmed. Only differences are reported back.
+  private var flutterIndex = 0
+  private var lastText = ""
+  /// Set while Flutter's state is applied, so programmatic changes are not
+  /// echoed back as user interaction.
+  private var applying = false
+  private(set) var interactive = false
+
+  init(send: @escaping (String, Any?) -> Void) {
+    self.send = send
+    super.init(nibName: nil, bundle: nil)
   }
 
-  func apply(_ args: [String: Any], animated: Bool) {
-    if let rawItems = args["items"] as? [[String: Any]] {
-      let bytes = rawItems.map { ($0["image"] as? FlutterStandardTypedData)?.data }
-      let newItems = rawItems.enumerated().map { index, raw -> Item in
-        let data = bytes[index]
-        let scale = CGFloat((raw["imageScale"] as? NSNumber)?.doubleValue ?? 3.0)
-        let reuse = index < items.count && index < imageBytes.count && imageBytes[index] == data
-        let image = reuse ? items[index].image : data.flatMap { UIImage(data: $0, scale: scale) }
-        return Item(
-          label: raw["label"] as? String ?? "",
-          symbol: raw["symbol"] as? String ?? "circle",
-          activeSymbol: raw["activeSymbol"] as? String ?? raw["symbol"] as? String ?? "circle",
-          image: image,
-          imageSize: CGFloat((raw["imageSize"] as? NSNumber)?.doubleValue ?? 24)
-        )
-      }
-      imageBytes = bytes
-      if newItems != items { items = newItems }
-    }
-    if let value = args["placeholder"] as? String, value != placeholder { placeholder = value }
-    if let value = args["searchLabel"] as? String, value != searchLabel { searchLabel = value }
-    if let value = args["filterLabel"] as? String, value != filterLabel { filterLabel = value }
-    if let argb = (args["tint"] as? NSNumber)?.intValue {
-      let color = Color(uiColor: Self.color(fromARGB: argb))
-      if color != tint { tint = color }
-    }
-    let nextIndex = (args["selectedIndex"] as? NSNumber)?.intValue ?? selectedIndex
-    let nextSearch = args["searchActive"] as? Bool ?? searchActive
+  required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
 
-    // While the field is in use, the native text is authoritative. Flutter's
-    // echo of the query lags behind fast typing and would drop characters.
-    if let value = args["text"] as? String, value != text, !(searchActive && nextSearch) {
-      text = value
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    delegate = self
+    mode = .tabBar
+    // Always the compact bottom tab bar, also on iPad, like the Flutter tabs.
+    traitOverrides.horizontalSizeClass = .compact
+    view.backgroundColor = .clear
+    view.isOpaque = false
+
+    searchController.searchResultsUpdater = self
+    searchController.obscuresBackgroundDuringPresentation = false
+    searchController.hidesNavigationBarDuringPresentation = false
+    let searchBar = searchController.searchBar
+    searchBar.delegate = self
+    searchBar.autocorrectionType = .no
+    searchBar.returnKeyType = .search
+    searchBar.showsBookmarkButton = true
+    searchBar.setImage(UIImage(systemName: "line.3.horizontal.decrease"), for: .bookmark, state: .normal)
+  }
+
+  // MARK: Apply Flutter state
+
+  func apply(_ state: ChronoTabBarState) {
+    applying = true
+    defer { applying = false }
+
+    overrideUserInterfaceStyle = state.isDark ? .dark : .light
+    if let tint = state.tint, tabBar.tintColor != tint {
+      tabBar.tintColor = tint
+      view.tintColor = tint
     }
-    let change = {
-      self.selectedIndex = nextIndex
-      self.searchActive = nextSearch
+    if state.items != items { rebuildTabs(state.items) }
+    searchTab?.title = state.searchLabel
+    searchController.searchBar.placeholder = state.placeholder
+
+    let index = regularTabs.indices.contains(state.selectedIndex) ? state.selectedIndex : 0
+    flutterIndex = index
+    updateSymbols(selected: index)
+
+    let nativeSearch = searchTab != nil && selectedTab === searchTab
+    if state.searchActive, !nativeSearch, let searchTab {
+      selectedTab = searchTab
+      DispatchQueue.main.async { [weak self] in self?.activateSearchField() }
+    } else if !state.searchActive, nativeSearch {
+      searchController.isActive = false
+      if regularTabs.indices.contains(index) { selectedTab = regularTabs[index] }
+    } else if !state.searchActive, regularTabs.indices.contains(index), selectedTab !== regularTabs[index] {
+      selectedTab = regularTabs[index]
     }
-    let searchChanged = nextSearch != searchActive
-    if nextIndex != selectedIndex || searchChanged {
-      if animated {
-        withAnimation(searchChanged ? ChronoGlassTabBarView.morph : ChronoGlassTabBarView.selection, change)
-      } else {
-        change()
-      }
+
+    // While the field is in use the native text is authoritative; Flutter's
+    // echo lags behind fast typing and would drop characters.
+    let searchBar = searchController.searchBar
+    if !searchBar.isFirstResponder, (searchBar.text ?? "") != state.text {
+      searchBar.text = state.text
+      lastText = state.text
     }
-    if searchChanged {
-      if nextSearch { focusRequest &+= 1 } else { unfocusRequest &+= 1 }
+
+    interactive = state.visible && !state.dimmed
+    tabBar.isUserInteractionEnabled = !state.dimmed
+    if isTabBarHidden == state.visible {
+      if !state.visible { searchController.searchBar.resignFirstResponder() }
+      setTabBarHidden(!state.visible, animated: viewIfLoaded?.window != nil)
+    }
+    let alpha: CGFloat = state.dimmed ? 0.45 : 1
+    if tabBar.alpha != alpha {
+      UIView.animate(withDuration: 0.14) { self.tabBar.alpha = alpha }
     }
   }
 
-  private static func color(fromARGB argb: Int) -> UIColor {
-    UIColor(
+  func unfocusSearch() {
+    searchController.searchBar.resignFirstResponder()
+  }
+
+  private func activateSearchField() {
+    guard selectedTab === searchTab else { return }
+    searchController.isActive = true
+    searchController.searchBar.becomeFirstResponder()
+  }
+
+  private func rebuildTabs(_ newItems: [ChronoTabBarState.Item]) {
+    items = newItems
+    images = newItems.map { item in
+      if let data = item.imageData, let image = Self.templateImage(data, scale: item.imageScale, size: item.imageSize) {
+        return (image, image)
+      }
+      return (UIImage(systemName: item.symbol), UIImage(systemName: item.activeSymbol))
+    }
+    regularTabs = newItems.enumerated().map { index, item in
+      UITab(title: item.label, image: images[index].normal, identifier: "chrono.tab.\(index)") { _ in
+        ChronoClearViewController()
+      }
+    }
+    let search = UISearchTab { [weak self] _ in
+      self?.searchNavigation ?? ChronoClearViewController()
+    }
+    search.automaticallyActivatesSearch = true
+    searchTab = search
+    setTabs(regularTabs + [search], animated: false)
+  }
+
+  private func updateSymbols(selected: Int) {
+    for (index, tab) in regularTabs.enumerated() where images.indices.contains(index) {
+      let image = index == selected ? images[index].active : images[index].normal
+      if tab.image !== image { tab.image = image }
+    }
+  }
+
+  private func makeSearchNavigation() -> UINavigationController {
+    let root = ChronoClearViewController()
+    root.navigationItem.searchController = searchController
+    root.navigationItem.hidesSearchBarWhenScrolling = false
+    root.definesPresentationContext = true
+
+    let navigation = UINavigationController(rootViewController: root)
+    let appearance = UINavigationBarAppearance()
+    appearance.configureWithTransparentBackground()
+    navigation.navigationBar.standardAppearance = appearance
+    navigation.navigationBar.scrollEdgeAppearance = appearance
+    navigation.navigationBar.compactAppearance = appearance
+    navigation.view.backgroundColor = .clear
+    return navigation
+  }
+
+  /// Views that only exist because UIKit needs a content area. Touches on them
+  /// belong to Flutter.
+  func isBackground(_ view: UIView) -> Bool {
+    if view === self.view { return true }
+    if let navigation = searchNavigation.viewIfLoaded, view === navigation { return true }
+    if view.isDescendant(of: searchNavigation.navigationBar) { return true }
+    return children.contains { $0.viewIfLoaded === view }
+      || searchNavigation.viewControllers.contains { $0.viewIfLoaded === view }
+  }
+
+  func ownsInteractiveView(_ view: UIView) -> Bool {
+    view.isDescendant(of: tabBar) || view.isDescendant(of: searchController.searchBar)
+  }
+
+  // MARK: UITabBarControllerDelegate
+
+  func tabBarController(_ tabBarController: UITabBarController, didSelectTab selectedTab: UITab, previousTab: UITab?) {
+    guard !applying else { return }
+    if selectedTab === searchTab {
+      send("searchActivated", nil)
+      return
+    }
+    guard let index = regularTabs.firstIndex(where: { $0 === selectedTab }) else { return }
+    let leftSearch = previousTab != nil && previousTab === searchTab
+    if leftSearch {
+      searchController.isActive = false
+      send("searchDismissed", nil)
+    }
+    updateSymbols(selected: index)
+    // Leaving the search restores the previous tab; only a different tab or a
+    // plain tap on a tab is a navigation.
+    if !leftSearch || index != flutterIndex {
+      send("select", index)
+    }
+  }
+
+  // MARK: Search
+
+  func updateSearchResults(for searchController: UISearchController) {
+    let text = searchController.searchBar.text ?? ""
+    guard text != lastText else { return }
+    lastText = text
+    guard !applying else { return }
+    send("textChanged", text)
+  }
+
+  func searchBarTextDidBeginEditing(_ searchBar: UISearchBar) {
+    send("focusChanged", true)
+  }
+
+  func searchBarTextDidEndEditing(_ searchBar: UISearchBar) {
+    send("focusChanged", false)
+  }
+
+  func searchBarSearchButtonClicked(_ searchBar: UISearchBar) {
+    searchBar.resignFirstResponder()
+    send("submitted", searchBar.text ?? "")
+  }
+
+  func searchBarBookmarkButtonClicked(_ searchBar: UISearchBar) {
+    searchBar.resignFirstResponder()
+    send("filter", nil)
+  }
+
+  // MARK: Helpers
+
+  private static func templateImage(_ data: Data, scale: CGFloat, size: CGFloat) -> UIImage? {
+    guard let source = UIImage(data: data, scale: scale) else { return nil }
+    let box = CGSize(width: size, height: size)
+    let ratio = min(box.width / max(source.size.width, 1), box.height / max(source.size.height, 1))
+    let drawn = CGSize(width: source.size.width * ratio, height: source.size.height * ratio)
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = scale
+    let image = UIGraphicsImageRenderer(size: box, format: format).image { _ in
+      source.draw(in: CGRect(
+        x: (box.width - drawn.width) / 2,
+        y: (box.height - drawn.height) / 2,
+        width: drawn.width,
+        height: drawn.height
+      ))
+    }
+    return image.withRenderingMode(.alwaysTemplate)
+  }
+}
+
+// MARK: - Overlay
+
+@available(iOS 26.0, *)
+private final class ChronoTabBarOverlayView: UIView {
+  weak var tabController: ChronoTabBarController?
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    backgroundColor = .clear
+    isOpaque = false
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
+
+  override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+    guard let controller = tabController, controller.interactive,
+          let hit = super.hitTest(point, with: event), hit !== self else {
+      return nil
+    }
+    if controller.ownsInteractiveView(hit) { return hit }
+    if controller.isBackground(hit) { return nil }
+    // UIKit's private full-screen wrappers (transition and layout containers).
+    let area = hit.bounds.width * hit.bounds.height
+    if area >= bounds.width * bounds.height * 0.5 { return nil }
+    return hit
+  }
+}
+
+@available(iOS 26.0, *)
+private final class ChronoClearViewController: UIViewController {
+  override func loadView() {
+    let view = UIView()
+    view.backgroundColor = .clear
+    view.isOpaque = false
+    self.view = view
+  }
+}
+
+private extension UIColor {
+  convenience init(chronoTabBarARGB argb: Int) {
+    self.init(
       red: CGFloat((argb >> 16) & 0xFF) / 255,
       green: CGFloat((argb >> 8) & 0xFF) / 255,
       blue: CGFloat(argb & 0xFF) / 255,
       alpha: CGFloat((argb >> 24) & 0xFF) / 255
     )
-  }
-}
-
-// MARK: - View
-
-@available(iOS 26.0, *)
-private struct ChronoGlassTabBarView: View {
-  @ObservedObject var model: ChronoGlassTabBarModel
-  let send: (String, Any?) -> Void
-
-  @Namespace private var glassSpace
-  @Namespace private var motionSpace
-  @FocusState private var fieldFocused: Bool
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-  static let morph = Animation.spring(response: 0.46, dampingFraction: 0.84)
-  static let selection = Animation.spring(response: 0.34, dampingFraction: 0.82)
-
-  private enum Metrics {
-    static let barHeight: CGFloat = 62
-    static let searchHeight: CGFloat = 52
-    static let spacing: CGFloat = 12
-    static let sideInset: CGFloat = 21
-    static let tabInset: CGFloat = 4
-    static let symbolSize: CGFloat = 19
-    static let lensSize: CGFloat = 18
-    static let labelSize: CGFloat = 10
-  }
-
-  private enum GlassID: Hashable { case tabs, search }
-
-  var body: some View {
-    GlassEffectContainer(spacing: Metrics.spacing) {
-      HStack(spacing: Metrics.spacing) {
-        if model.searchActive {
-          collapsedTabButton
-          searchField
-        } else {
-          tabCapsule
-          searchButton
-        }
-      }
-    }
-    .padding(.horizontal, Metrics.sideInset)
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .onChange(of: model.focusRequest) { _, _ in focusField() }
-    .onChange(of: model.unfocusRequest) { _, _ in fieldFocused = false }
-    .onChange(of: fieldFocused) { _, focused in send("focusChanged", focused) }
-    .onChange(of: model.text) { _, text in send("textChanged", text) }
-  }
-
-  private var morphAnimation: Animation {
-    reduceMotion ? .easeInOut(duration: 0.2) : Self.morph
-  }
-
-  // MARK: Tabs
-
-  private var tabCapsule: some View {
-    HStack(spacing: 0) {
-      ForEach(Array(model.items.enumerated()), id: \.offset) { index, item in
-        tabButton(item: item, index: index)
-      }
-    }
-    .padding(Metrics.tabInset)
-    .frame(maxWidth: .infinity)
-    .frame(height: Metrics.barHeight)
-    .glassEffect(.regular.interactive(), in: .capsule)
-    .glassEffectID(GlassID.tabs, in: glassSpace)
-  }
-
-  private func tabButton(item: ChronoGlassTabBarModel.Item, index: Int) -> some View {
-    let selected = index == model.selectedIndex
-    return Button {
-      selectTab(index)
-    } label: {
-      VStack(spacing: 2) {
-        tabIcon(item, selected: selected)
-          .frame(height: 26)
-          .matchedGeometryEffect(id: "tab-icon-\(index)", in: motionSpace, isSource: selected)
-        Text(item.label)
-          .font(.system(size: Metrics.labelSize, weight: .semibold))
-          .lineLimit(1)
-          .minimumScaleFactor(0.8)
-      }
-      .foregroundStyle(selected ? AnyShapeStyle(model.tint) : AnyShapeStyle(.primary))
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .background {
-        if selected {
-          Capsule()
-            .fill(Color.primary.opacity(0.08))
-            .matchedGeometryEffect(id: "selection", in: motionSpace)
-        }
-      }
-      .contentShape(Capsule())
-    }
-    .buttonStyle(.plain)
-    .accessibilityLabel(item.label)
-    .accessibilityAddTraits(selected ? [.isSelected] : [])
-  }
-
-  @ViewBuilder
-  private func tabIcon(_ item: ChronoGlassTabBarModel.Item, selected: Bool) -> some View {
-    if let image = item.image {
-      Image(uiImage: image)
-        .renderingMode(.template)
-        .resizable()
-        .scaledToFit()
-        .frame(width: item.imageSize, height: item.imageSize)
-    } else {
-      Image(systemName: selected ? item.activeSymbol : item.symbol)
-        .font(.system(size: Metrics.symbolSize, weight: .medium))
-    }
-  }
-
-  private var searchButton: some View {
-    Button(action: activateSearch) {
-      lens
-        .frame(width: Metrics.barHeight, height: Metrics.barHeight)
-        .contentShape(Circle())
-    }
-    .buttonStyle(.plain)
-    .foregroundStyle(.primary)
-    .glassEffect(.regular.interactive(), in: .circle)
-    .glassEffectID(GlassID.search, in: glassSpace)
-    .accessibilityLabel(model.searchLabel)
-  }
-
-  // MARK: Search
-
-  private var collapsedTabButton: some View {
-    Button(action: dismissSearch) {
-      Group {
-        if let item = model.selectedItem {
-          tabIcon(item, selected: false)
-            .matchedGeometryEffect(id: "tab-icon-\(model.selectedIndex)", in: motionSpace)
-        }
-      }
-      .frame(width: Metrics.searchHeight, height: Metrics.searchHeight)
-      .contentShape(Circle())
-    }
-    .buttonStyle(.plain)
-    .foregroundStyle(.primary)
-    .glassEffect(.regular.interactive(), in: .circle)
-    .glassEffectID(GlassID.tabs, in: glassSpace)
-    .accessibilityLabel(model.selectedItem?.label ?? "")
-    .accessibilityHint("Beendet die Suche")
-  }
-
-  private var searchField: some View {
-    HStack(spacing: 8) {
-      lens
-        .foregroundStyle(.secondary)
-      TextField(model.placeholder, text: $model.text)
-        .font(.system(size: 17))
-        .lineLimit(1)
-        .submitLabel(.search)
-        .autocorrectionDisabled()
-        .focused($fieldFocused)
-        .onSubmit { send("submitted", model.text) }
-        .transition(.opacity)
-      if !model.text.isEmpty {
-        Button {
-          model.text = ""
-        } label: {
-          Image(systemName: "xmark.circle.fill")
-            .font(.system(size: 17))
-            .foregroundStyle(.secondary)
-            .frame(width: 30, height: Metrics.searchHeight)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Suchtext löschen")
-        .transition(.opacity.combined(with: .scale(scale: 0.6)))
-      }
-      Button {
-        fieldFocused = false
-        send("filter", nil)
-      } label: {
-        Image(systemName: "line.3.horizontal.decrease")
-          .font(.system(size: 17, weight: .medium))
-          .foregroundStyle(.secondary)
-          .frame(width: 36, height: Metrics.searchHeight)
-          .contentShape(Rectangle())
-      }
-      .buttonStyle(.plain)
-      .accessibilityLabel(model.filterLabel)
-      .transition(.opacity)
-    }
-    .padding(.leading, 16)
-    .padding(.trailing, 6)
-    .frame(maxWidth: .infinity)
-    .frame(height: Metrics.searchHeight)
-    .contentShape(Capsule())
-    .onTapGesture { fieldFocused = true }
-    .glassEffect(.regular.interactive(), in: .capsule)
-    .glassEffectID(GlassID.search, in: glassSpace)
-    .animation(Self.selection, value: model.text.isEmpty)
-  }
-
-  private var lens: some View {
-    Image(systemName: "magnifyingglass")
-      .font(.system(size: Metrics.lensSize, weight: .medium))
-      .matchedGeometryEffect(id: "lens", in: motionSpace)
-  }
-
-  // MARK: Actions
-
-  private func selectTab(_ index: Int) {
-    if index != model.selectedIndex {
-      withAnimation(Self.selection) { model.selectedIndex = index }
-    }
-    send("select", index)
-  }
-
-  private func activateSearch() {
-    guard !model.searchActive else { return }
-    withAnimation(morphAnimation) { model.searchActive = true }
-    send("searchActivated", nil)
-    focusField()
-  }
-
-  private func dismissSearch() {
-    guard model.searchActive else { return }
-    fieldFocused = false
-    withAnimation(morphAnimation) { model.searchActive = false }
-    send("searchDismissed", nil)
-  }
-
-  private func focusField() {
-    guard model.searchActive else { return }
-    // Let the morph start first, like UISearchTab does before the keyboard.
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-      if model.searchActive { fieldFocused = true }
-    }
   }
 }
