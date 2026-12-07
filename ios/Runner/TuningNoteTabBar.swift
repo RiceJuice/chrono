@@ -38,6 +38,8 @@ private final class TuningNoteTabBarView: NSObject, FlutterPlatformView, UITabBa
   private var items: [UITabBarItem] = []
   private var letterSize = CGSize.zero
   private var hovered: Int?
+  /// Set when UIKit reported a selection during the current touch.
+  private var selectedDuringTouch = false
   /// Vertical shift that centers the letters in the bar, found by measuring.
   private var letterOffset: CGFloat = 0
   private var centeringPasses = 0
@@ -145,6 +147,7 @@ private final class TuningNoteTabBarView: NSObject, FlutterPlatformView, UITabBa
   // MARK: UITabBarDelegate
 
   func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
+    selectedDuringTouch = true
     channel.invokeMethod("selected", arguments: item.tag)
   }
 
@@ -153,16 +156,32 @@ private final class TuningNoteTabBarView: NSObject, FlutterPlatformView, UITabBa
   @objc private func track(_ recognizer: UILongPressGestureRecognizer) {
     switch recognizer.state {
     case .began, .changed:
-      guard !items.isEmpty, tabBar.bounds.width > 0 else { return }
-      let x = recognizer.location(in: tabBar).x
-      let raw = Int(x / tabBar.bounds.width * CGFloat(items.count))
-      let index = min(max(raw, 0), items.count - 1)
-      guard index != hovered else { return }
+      if recognizer.state == .began { selectedDuringTouch = false }
+      guard let index = noteIndex(at: recognizer), index != hovered else { return }
       hovered = index
       channel.invokeMethod("hover", arguments: index)
+    case .ended:
+      hovered = nil
+      // Releasing a drag over the note that is already selected does not make
+      // UIKit report a selection. Report it here once the tab bar has handled
+      // the touch, so the pitches of that note open as for any other note.
+      guard let index = noteIndex(at: recognizer) else { return }
+      DispatchQueue.main.async { [weak self] in
+        guard let self, !self.selectedDuringTouch,
+              let selected = self.tabBar.selectedItem, selected.tag == index else { return }
+        self.selectedDuringTouch = true
+        self.channel.invokeMethod("selected", arguments: index)
+      }
     default:
       hovered = nil
     }
+  }
+
+  private func noteIndex(at recognizer: UIGestureRecognizer) -> Int? {
+    guard !items.isEmpty, tabBar.bounds.width > 0 else { return nil }
+    let x = recognizer.location(in: tabBar).x
+    let raw = Int(x / tabBar.bounds.width * CGFloat(items.count))
+    return min(max(raw, 0), items.count - 1)
   }
 
   func gestureRecognizer(

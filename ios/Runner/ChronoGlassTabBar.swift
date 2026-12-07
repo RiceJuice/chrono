@@ -149,7 +149,7 @@ private struct ChronoTabBarState {
 
 @available(iOS 26.0, *)
 private final class ChronoTabBarController: UITabBarController, UITabBarControllerDelegate,
-  UISearchResultsUpdating, UISearchBarDelegate {
+  UISearchResultsUpdating, UISearchBarDelegate, UISearchControllerDelegate {
   private let send: (String, Any?) -> Void
   private let searchController = UISearchController(searchResultsController: nil)
   private lazy var searchNavigation = makeSearchNavigation()
@@ -165,6 +165,10 @@ private final class ChronoTabBarController: UITabBarController, UITabBarControll
   /// echoed back as user interaction.
   private var applying = false
   private(set) var interactive = false
+  /// Set briefly after the X of the search field: it only ends typing, the
+  /// search tab and its results stay. Only the collapsed tab button on the
+  /// left leaves the search.
+  private var endingSearchInput = false
 
   init(send: @escaping (String, Any?) -> Void) {
     self.send = send
@@ -183,6 +187,7 @@ private final class ChronoTabBarController: UITabBarController, UITabBarControll
     view.isOpaque = false
 
     searchController.searchResultsUpdater = self
+    searchController.delegate = self
     searchController.obscuresBackgroundDuringPresentation = false
     searchController.hidesNavigationBarDuringPresentation = false
     let searchBar = searchController.searchBar
@@ -269,7 +274,9 @@ private final class ChronoTabBarController: UITabBarController, UITabBarControll
     let search = UISearchTab { [weak self] _ in
       self?.searchNavigation ?? ChronoClearViewController()
     }
-    search.automaticallyActivatesSearch = true
+    // Activated by hand in didSelectTab: with automatic activation UIKit
+    // returns to the previous tab when the X ends the search input.
+    search.automaticallyActivatesSearch = false
     searchTab = search
     setTabs(regularTabs + [search], animated: false)
   }
@@ -317,10 +324,18 @@ private final class ChronoTabBarController: UITabBarController, UITabBarControll
     guard !applying else { return }
     if selectedTab === searchTab {
       send("searchActivated", nil)
+      DispatchQueue.main.async { [weak self] in self?.activateSearchField() }
       return
     }
     guard let index = regularTabs.firstIndex(where: { $0 === selectedTab }) else { return }
     let leftSearch = previousTab != nil && previousTab === searchTab
+    if leftSearch, endingSearchInput, let searchTab {
+      // UIKit left the search tab because of the X; stay in the search.
+      applying = true
+      self.selectedTab = searchTab
+      applying = false
+      return
+    }
     if leftSearch {
       searchController.isActive = false
       send("searchDismissed", nil)
@@ -336,6 +351,9 @@ private final class ChronoTabBarController: UITabBarController, UITabBarControll
   // MARK: Search
 
   func updateSearchResults(for searchController: UISearchController) {
+    // UIKit empties the field when the search input ends. The query stays, so
+    // the results remain visible and scrollable.
+    guard searchController.isActive else { return }
     let text = searchController.searchBar.text ?? ""
     guard text != lastText else { return }
     lastText = text
@@ -349,6 +367,22 @@ private final class ChronoTabBarController: UITabBarController, UITabBarControll
 
   func searchBarTextDidEndEditing(_ searchBar: UISearchBar) {
     send("focusChanged", false)
+  }
+
+  func searchBarCancelButtonClicked(_ searchBar: UISearchBar) {
+    endingSearchInput = true
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+      self?.endingSearchInput = false
+    }
+  }
+
+  // MARK: UISearchControllerDelegate
+
+  func didDismissSearchController(_ searchController: UISearchController) {
+    // Restore the query UIKit cleared; Flutter's state wins on the next apply.
+    if (searchController.searchBar.text ?? "") != lastText {
+      searchController.searchBar.text = lastText
+    }
   }
 
   func searchBarSearchButtonClicked(_ searchBar: UISearchBar) {
