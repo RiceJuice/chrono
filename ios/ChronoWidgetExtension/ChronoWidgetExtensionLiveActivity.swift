@@ -284,6 +284,25 @@ private struct CountdownText: View {
   }
 }
 
+/// Restzeit bis [end] in Stunden und Minuten ("2 Std., 8 Min.", "1 Std.",
+/// "45 Min."), die das System ab iOS 18 selbst minutengenau aktualisiert.
+/// Die 59 Sekunden Vorlauf runden auf volle Minuten auf, wie bei einem
+/// Countdown ueblich; nach Ablauf bleibt die Anzeige bei "0 Min." stehen.
+@available(iOSApplicationExtension 18.0, *)
+private func remainingTimeText(
+  until end: Date,
+  style: Date.ComponentsFormatStyle.Style = .abbreviated
+) -> Text {
+  Text(
+    .dateRange(endingAt: end.addingTimeInterval(59)),
+    format: Date.ComponentsFormatStyle(
+      style: style,
+      locale: Locale(identifier: "de_DE"),
+      fields: [.hour, .minute]
+    )
+  )
+}
+
 // MARK: - Stundenplan-Ansichten
 
 @available(iOSApplicationExtension 16.1, *)
@@ -341,7 +360,7 @@ private struct TimetableLockScreenView: View {
           }
         }
         Spacer(minLength: 0)
-        TimetableRemainingView(data: data, width: 60)
+        TimetableRemainingView(data: data, width: 60, showsUnits: true)
       }
       LessonProgressView(data: data)
       HStack(spacing: 6) {
@@ -362,21 +381,50 @@ private struct TimetableLockScreenView: View {
   }
 }
 
-/// "Noch" bzw. "Beginnt in" mit Countdown, rechts ausgerichtet.
+/// "Noch" bzw. "Beginnt in" mit Countdown, rechts ausgerichtet. Mit
+/// [showsUnits] erscheint ab iOS 18 die Restzeit in Stunden und Minuten.
 @available(iOSApplicationExtension 16.1, *)
 private struct TimetableRemainingView: View {
   let data: TimetableLiveData
   let width: CGFloat
+  var showsUnits = false
 
   var body: some View {
     VStack(alignment: .trailing, spacing: 3) {
       Text(data.isPreStart ? "Beginnt in" : "Noch")
         .font(.caption2)
         .foregroundStyle(.secondary)
-      CountdownText(start: data.segmentStart, end: data.segmentEnd)
+      if showsUnits {
+        if #available(iOSApplicationExtension 18.0, *) {
+          unitsText
+        } else {
+          countdown
+        }
+      } else {
+        countdown
+      }
+    }
+    .accessibilityElement(children: .combine)
+  }
+
+  private var countdown: some View {
+    CountdownText(start: data.segmentStart, end: data.segmentEnd)
+      .font(.subheadline.weight(.semibold))
+      .multilineTextAlignment(.trailing)
+      .frame(width: width, alignment: .trailing)
+  }
+
+  @available(iOSApplicationExtension 18.0, *)
+  @ViewBuilder
+  private var unitsText: some View {
+    if data.hasSegment {
+      remainingTimeText(until: data.segmentEnd)
         .font(.subheadline.weight(.semibold))
         .multilineTextAlignment(.trailing)
-        .frame(width: width, alignment: .trailing)
+        .lineLimit(2)
+        .minimumScaleFactor(0.75)
+        .frame(maxWidth: 104, alignment: .trailing)
+        .accessibilityLabel(remainingTimeText(until: data.segmentEnd, style: .wide))
     }
   }
 }
@@ -578,17 +626,17 @@ private struct ScheduleContentView: View {
       }
       if data.hasSegment {
         VStack(spacing: 10) {
-          HStack(spacing: 4) {
+          // Die Uhrzeiten behalten ihre natuerliche Breite, damit die Restzeit
+          // in der Mitte auch als "2 Std., 8 Min." Platz hat.
+          HStack(spacing: 8) {
             Text(formatTime(data.segmentStart))
-              .frame(maxWidth: .infinity, alignment: .leading)
-            (Text("Noch ") + Text(
-              timerInterval: data.segmentStart...data.segmentEnd,
-              countsDown: true,
-              showsHours: false
-            ))
-            .frame(maxWidth: .infinity, alignment: .center)
+              .fixedSize()
+            remainingLabel
+              .lineLimit(1)
+              .minimumScaleFactor(0.7)
+              .frame(maxWidth: .infinity, alignment: .center)
             Text(formatTime(data.segmentEnd))
-              .frame(maxWidth: .infinity, alignment: .trailing)
+              .fixedSize()
           }
           .font(.system(size: layout.timeFontSize).monospacedDigit())
           .foregroundColor(.white)
@@ -604,6 +652,22 @@ private struct ScheduleContentView: View {
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(.horizontal, layout.horizontalPadding)
     .padding(.vertical, layout.verticalPadding)
+  }
+
+  /// "Noch 2 Std., 8 Min." ab iOS 18, sonst "Noch 128:00".
+  @ViewBuilder
+  private var remainingLabel: some View {
+    if #available(iOSApplicationExtension 18.0, *) {
+      (Text("Noch ") + remainingTimeText(until: data.segmentEnd))
+        .accessibilityLabel(
+          Text("Noch ") + remainingTimeText(until: data.segmentEnd, style: .wide))
+    } else {
+      Text("Noch ") + Text(
+        timerInterval: data.segmentStart...data.segmentEnd,
+        countsDown: true,
+        showsHours: false
+      )
+    }
   }
 }
 
