@@ -1,4 +1,5 @@
 import 'package:chronoapp/core/haptics/app_haptics.dart';
+import 'package:chronoapp/core/theme/app_color_schemes.dart';
 import 'package:chronoapp/core/theme/theme_tokens.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_subject.dart';
 import 'package:chronoapp/features/homework/domain/models/homework_task.dart';
@@ -140,12 +141,14 @@ class HomeworkTaskSwipeToDelete extends ConsumerWidget {
                           child: ListTile(
                             leading: Icon(
                               Icons.delete_outline,
-                              color: Theme.of(context).colorScheme.error,
+                              color: Theme.of(context).colorScheme.destructive,
                             ),
                             title: Text(
                               'Löschen',
                               style: TextStyle(
-                                color: Theme.of(context).colorScheme.error,
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.destructive,
                               ),
                             ),
                           ),
@@ -192,13 +195,12 @@ class HomeworkTaskSwipeToDelete extends ConsumerWidget {
 class _DeleteActionBubble extends StatelessWidget {
   const _DeleteActionBubble();
 
-  static const _deleteRed = Color(0xFFE82525);
-
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return DecoratedBox(
       decoration: ShapeDecoration(
-        color: _deleteRed,
+        color: scheme.destructiveFill,
         shape: AppSquircle.shape(AppRadius.pill),
       ),
       child: Padding(
@@ -212,7 +214,7 @@ class _DeleteActionBubble extends StatelessWidget {
             Text(
               'Löschen',
               style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                color: Colors.white,
+                color: scheme.onDestructive,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.15,
               ),
@@ -220,7 +222,7 @@ class _DeleteActionBubble extends StatelessWidget {
             const SizedBox(width: AppSpacing.s),
             Icon(
               PhosphorIcons.trash(PhosphorIconsStyle.bold),
-              color: Colors.white,
+              color: scheme.onDestructive,
               size: 20,
             ),
           ],

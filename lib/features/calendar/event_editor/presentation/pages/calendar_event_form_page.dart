@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:chronoapp/core/haptics/app_haptics.dart';
+import 'package:chronoapp/core/theme/app_color_schemes.dart';
 import 'package:chronoapp/core/theme/theme_tokens.dart';
 import 'package:chronoapp/core/widgets/app_dialog.dart';
 import 'package:chronoapp/core/widgets/app_toast.dart';
@@ -12,7 +13,6 @@ import 'package:chronoapp/features/calendar/presentation/providers/filter/calend
 import 'package:chronoapp/core/widgets/app_modal_sheet.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:figma_squircle/figma_squircle.dart';
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -898,9 +898,7 @@ class _DeleteEventGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final destructive = eventFormUsesCupertino(context)
-        ? CupertinoColors.systemRed.resolveFrom(context)
-        : Theme.of(context).colorScheme.error;
+    final destructive = Theme.of(context).colorScheme.destructive;
     final enabled = onDelete != null;
 
     return EventFormIsland(

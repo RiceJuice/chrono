@@ -16,11 +16,21 @@ class AppColorSchemes {
   static const lightSurfaceContainerLow = Color.fromARGB(255, 235, 235, 235);
   static const lightSurfaceContainer = Color.fromARGB(255, 243, 243, 243);
   static const lightSurfaceContainerHigh = Color.fromARGB(255, 250, 250, 250);
-  static const lightSurfaceContainerHighest = Color.fromARGB(255, 228, 228, 228);
+  static const lightSurfaceContainerHighest = Color.fromARGB(
+    255,
+    228,
+    228,
+    228,
+  );
 
   static const eventCardDark = Color(0xFF111827);
-  // Dark, muted shade of the error red used for filled actions.
+  // Chrono-Rot fuer destruktive Aktionen (Loeschen, Entfernen). Referenz ist
+  // der Button "Konto loeschen". Als Flaeche immer mit [onDestructive].
   static const destructiveFill = Color(0xFF792C3A);
+  static const onDestructive = Color(0xFFFFFFFF);
+  // Hellere Stufe desselben Farbtons fuer Text und Icons auf dunklen
+  // Flaechen; [destructiveFill] haette dort zu wenig Kontrast.
+  static const destructiveOnDark = Color(0xFFCB7181);
   static const toastSuccess = Color(0xFF2E7D32);
   static const toastInfo = Color(0xFF1565C0);
 
@@ -60,4 +70,18 @@ class AppColorSchemes {
       tertiaryContainer: lightSurfaceContainerHighest,
     );
   }
+}
+
+/// Einheitliches Chrono-Rot fuer destruktive Aktionen.
+extension ChronoDestructiveColors on ColorScheme {
+  /// Text- und Iconfarbe fuer Loeschaktionen auf normalen Flaechen.
+  Color get destructive => brightness == Brightness.dark
+      ? AppColorSchemes.destructiveOnDark
+      : AppColorSchemes.destructiveFill;
+
+  /// Flaechenfarbe fuer gefuellte Loeschbuttons.
+  Color get destructiveFill => AppColorSchemes.destructiveFill;
+
+  /// Vordergrund auf [destructiveFill].
+  Color get onDestructive => AppColorSchemes.onDestructive;
 }
