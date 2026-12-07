@@ -61,6 +61,13 @@ import SwiftUI
     if let hapticsRegistrar = engineBridge.pluginRegistry.registrar(forPlugin: "ChronoTuningForkHaptics") {
       tuningForkHaptics = TuningForkHapticsChannel(messenger: hapticsRegistrar.messenger())
     }
+    if #available(iOS 26.0, *),
+       let noteBarRegistrar = engineBridge.pluginRegistry.registrar(forPlugin: "ChronoTuningNoteTabBar") {
+      noteBarRegistrar.register(
+        TuningNoteTabBarFactory(messenger: noteBarRegistrar.messenger()),
+        withId: "chrono/tuning_note_bar"
+      )
+    }
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "HomeworkDatePicker") else { return }
     registrar.register(HomeworkContextMenuFactory(messenger: registrar.messenger()),
                        withId: "chrono/homework_context_menu")

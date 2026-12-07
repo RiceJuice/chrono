@@ -731,6 +731,7 @@ class _SettingsTuningForkPageState extends ConsumerState<SettingsTuningForkPage>
       switchInCurve: _motionCurve,
       child: _choosingNote
           ? TuningNotePicker(
+              selected: _note,
               onSelected: _selectNote,
               onHover: (_) => _haptics.noteHover(),
             )

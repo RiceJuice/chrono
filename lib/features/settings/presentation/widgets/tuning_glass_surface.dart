@@ -18,6 +18,24 @@ bool get tuningUsesNativeGlass =>
         defaultTargetPlatform == TargetPlatform.macOS) &&
     PlatformVersion.shouldUseNativeGlass;
 
+/// Ob iOS selbst Version 26 oder neuer meldet. Ergänzt
+/// [PlatformVersion.isIOS26OrLater], falls der formatierte Versionsstring der
+/// Bibliothek abweicht.
+final Future<bool> tuningIosSupportsNativeGlass = _checkNativeIosVersion();
+
+Future<bool> _checkNativeIosVersion() async {
+  try {
+    final major = await const MethodChannel(
+      'cupertino_native',
+    ).invokeMethod<int>('getMajorOSVersion');
+    return major != null && major >= 26;
+  } on MissingPluginException {
+    return false;
+  } on PlatformException {
+    return false;
+  }
+}
+
 /// Dekorative Glasfläche hinter der Frequenzanzeige und der Tonwahl.
 class TuningGlassSurface extends StatelessWidget {
   const TuningGlassSurface({
@@ -30,20 +48,6 @@ class TuningGlassSurface extends StatelessWidget {
   final bool circular;
 
   static const _viewType = 'CupertinoNativeLiquidGlassContainer';
-  static final _iosSupportsGlass = _checkNativeIosVersion();
-
-  static Future<bool> _checkNativeIosVersion() async {
-    try {
-      final major = await const MethodChannel(
-        'cupertino_native',
-      ).invokeMethod<int>('getMajorOSVersion');
-      return major != null && major >= 26;
-    } on MissingPluginException {
-      return false;
-    } on PlatformException {
-      return false;
-    }
-  }
 
   @override
   Widget build(BuildContext context) =>
@@ -75,7 +79,7 @@ class TuningGlassSurface extends StatelessWidget {
     // entscheidet die direkt von iOS gemeldete Versionsnummer.
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return FutureBuilder<bool>(
-      future: _iosSupportsGlass,
+      future: tuningIosSupportsNativeGlass,
       builder: (context, support) => support.data == true
           ? UiKitView(
               key: ValueKey((shape, isDark)),

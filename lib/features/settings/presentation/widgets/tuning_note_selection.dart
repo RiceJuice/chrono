@@ -2,13 +2,30 @@ import 'dart:math' as math;
 
 import 'package:chronoapp/features/settings/domain/tuning_note.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/tuning_glass_surface.dart';
+import 'package:cupertino_native_better/cupertino_native_better.dart'
+    show PlatformVersion;
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// Die Glasmarkierung folgt dem Finger über die Stammtöne.
+///
+/// Ab iOS 26 ist die Leiste eine echte UIKit-Tab-Bar
+/// (`ios/Runner/TuningNoteTabBar.swift`) mit derselben Liquid-Glass-Linse wie
+/// die untere Navigationsleiste. Sonst zeichnet Flutter die Markierung.
 class TuningNotePicker extends StatefulWidget {
-  const TuningNotePicker({super.key, required this.onSelected, this.onHover});
+  const TuningNotePicker({
+    super.key,
+    required this.onSelected,
+    this.onHover,
+    this.selected,
+  });
 
   final ValueChanged<TuningNote> onSelected;
+
+  /// Zuletzt gewählter Stammton; die native Tab-Bar zeigt ihn als Auswahl.
+  final TuningNote? selected;
 
   /// Die Markierung gleitet beim Ziehen über einen anderen Stammton.
   final ValueChanged<TuningNote>? onHover;
@@ -41,6 +58,24 @@ class _TuningNotePickerState extends State<TuningNotePicker> {
 
   @override
   Widget build(BuildContext context) {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) {
+      return _buildFlutterBar(context);
+    }
+    if (PlatformVersion.isIOS26OrLater) return _buildNativeBar();
+    return FutureBuilder<bool>(
+      future: tuningIosSupportsNativeGlass,
+      builder: (context, support) =>
+          support.data == true ? _buildNativeBar() : _buildFlutterBar(context),
+    );
+  }
+
+  Widget _buildNativeBar() => _NativeNoteTabBar(
+    selected: widget.selected,
+    onSelected: widget.onSelected,
+    onHover: widget.onHover,
+  );
+
+  Widget _buildFlutterBar(BuildContext context) {
     final theme = Theme.of(context);
     return SizedBox(
       height: 64,
@@ -95,6 +130,112 @@ class _TuningNotePickerState extends State<TuningNotePicker> {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// Native Tab-Bar für die Stammtöne (nur iOS 26+).
+///
+/// Die Höhe ist auf die Tonleiste abgestimmt, damit die Glaslinse beim Wischen
+/// genau eine Tonzelle umfasst und nicht die Maße der unteren Tab-Bar erbt.
+class _NativeNoteTabBar extends StatefulWidget {
+  const _NativeNoteTabBar({
+    required this.selected,
+    required this.onSelected,
+    this.onHover,
+  });
+
+  final TuningNote? selected;
+  final ValueChanged<TuningNote> onSelected;
+  final ValueChanged<TuningNote>? onHover;
+
+  @override
+  State<_NativeNoteTabBar> createState() => _NativeNoteTabBarState();
+}
+
+class _NativeNoteTabBarState extends State<_NativeNoteTabBar> {
+  static const _viewType = 'chrono/tuning_note_bar';
+
+  /// Höhe der Glasleiste; sie füllt die 64 Punkte hohe Tonzeile, damit die
+  /// Leiste bei sieben Tönen nicht gestreckt wirkt.
+  static const _barHeight = 64.0;
+
+  MethodChannel? _channel;
+  (int, int, bool)? _lastSent;
+
+  Map<String, Object?> _params(BuildContext context) {
+    final theme = Theme.of(context);
+    return {
+      'labels': [for (final note in TuningNote.values) note.label],
+      'spokenLabels': [
+        for (final note in TuningNote.values) 'Ton ${note.label}',
+      ],
+      'selectedIndex': widget.selected?.index ?? -1,
+      'tint': theme.colorScheme.primary.toARGB32(),
+      'isDark': theme.brightness == Brightness.dark,
+    };
+  }
+
+  (int, int, bool) _signature(Map<String, Object?> params) => (
+    params['selectedIndex']! as int,
+    params['tint']! as int,
+    params['isDark']! as bool,
+  );
+
+  void _created(int id) {
+    _channel = MethodChannel('$_viewType/$id')..setMethodCallHandler(_handle);
+  }
+
+  Future<void> _handle(MethodCall call) async {
+    if (!mounted) return;
+    final index = call.arguments;
+    if (index is! int || index < 0 || index >= TuningNote.values.length) {
+      return;
+    }
+    final note = TuningNote.values[index];
+    switch (call.method) {
+      case 'hover':
+        widget.onHover?.call(note);
+      case 'selected':
+        widget.onSelected(note);
+    }
+  }
+
+  @override
+  void dispose() {
+    _channel?.setMethodCallHandler(null);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final params = _params(context);
+    final signature = _signature(params);
+    final channel = _channel;
+    if (_lastSent == null) {
+      _lastSent = signature;
+    } else if (channel != null && signature != _lastSent) {
+      _lastSent = signature;
+      channel.invokeMethod<void>('update', params);
+    }
+    return SizedBox(
+      height: 64,
+      child: Center(
+        child: SizedBox(
+          height: _barHeight,
+          child: UiKitView(
+            viewType: _viewType,
+            creationParams: params,
+            creationParamsCodec: const StandardMessageCodec(),
+            onPlatformViewCreated: _created,
+            // Die Tab-Bar braucht jeden Wisch selbst, damit die Linse dem
+            // Finger folgt.
+            gestureRecognizers: {
+              Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
+            },
+          ),
+        ),
       ),
     );
   }
