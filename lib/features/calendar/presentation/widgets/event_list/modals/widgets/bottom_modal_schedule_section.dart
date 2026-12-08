@@ -833,8 +833,6 @@ class _ScheduleItemCard extends StatelessWidget {
                             Expanded(
                               child: Text(
                                 location,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
                                 style: locationStyle,
                               ),
                             ),

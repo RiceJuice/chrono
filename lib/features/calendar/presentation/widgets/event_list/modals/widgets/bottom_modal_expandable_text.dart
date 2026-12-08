@@ -2,7 +2,7 @@ import 'package:chronoapp/core/theme/theme_tokens.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
-/// Abschnitt mit Label und Text, der nach [maxCollapsedLines] per „Mehr“
+/// Abschnitt mit Label und Text, der nach [maxCollapsedLines] per „Mehr anzeigen“
 /// inline in der letzten Zeile animiert aufgeklappt wird.
 class BottomModalExpandableTextSection extends StatefulWidget {
   const BottomModalExpandableTextSection({
@@ -27,22 +27,42 @@ class BottomModalExpandableTextSection extends StatefulWidget {
       _BottomModalExpandableTextSectionState();
 }
 
+class _TextEnv {
+  const _TextEnv({
+    required this.textDirection,
+    required this.textScaler,
+    required this.locale,
+    required this.textHeightBehavior,
+    required this.textWidthBasis,
+  });
+
+  final TextDirection textDirection;
+  final TextScaler textScaler;
+  final Locale? locale;
+  final TextHeightBehavior? textHeightBehavior;
+  final TextWidthBasis textWidthBasis;
+}
+
 class _CollapsedLayout {
   const _CollapsedLayout({
     required this.canExpand,
     required this.prefix,
+    this.maxLines,
   });
 
   final bool canExpand;
   final String prefix;
+
+  /// Zeilenlimit der eingeklappten Darstellung (null = unbegrenzt).
+  final int? maxLines;
 }
 
 class _BottomModalExpandableTextSectionState
     extends State<BottomModalExpandableTextSection> {
   static const Duration _kExpandDuration = Duration(milliseconds: 280);
   static const Curve _kExpandCurve = Curves.easeInOutCubic;
-  static const String _kMoreLabel = ' Mehr';
-  static const String _kLessLabel = ' Weniger';
+  static const String _kMoreLabel = ' Mehr anzeigen';
+  static const String _kLessLabel = ' Weniger anzeigen';
 
   bool _expanded = false;
   TapGestureRecognizer? _toggleRecognizer;
@@ -62,7 +82,36 @@ class _BottomModalExpandableTextSectionState
   }
 
   TextStyle _bodyStyle(BuildContext context) {
-    return widget.bodyStyle ?? DefaultTextStyle.of(context).style;
+    // Exakt der Stil, den die Darstellung verwendet: DefaultTextStyle plus
+    // bodyStyle. Messung und Anzeige müssen identisch sein.
+    final base = DefaultTextStyle.of(context).style;
+    final own = widget.bodyStyle;
+    return own == null ? base : base.merge(own);
+  }
+
+  _TextEnv _env(BuildContext context) {
+    final defaults = DefaultTextStyle.of(context);
+    return _TextEnv(
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+      textHeightBehavior:
+          defaults.textHeightBehavior ??
+          DefaultTextHeightBehavior.maybeOf(context),
+      textWidthBasis: defaults.textWidthBasis,
+    );
+  }
+
+  TextPainter _painter(InlineSpan span, _TextEnv env, int? maxLines) {
+    return TextPainter(
+      text: span,
+      textDirection: env.textDirection,
+      textScaler: env.textScaler,
+      locale: env.locale,
+      textHeightBehavior: env.textHeightBehavior,
+      textWidthBasis: env.textWidthBasis,
+      maxLines: maxLines,
+    );
   }
 
   TextStyle _linkStyle(BuildContext context) {
@@ -80,7 +129,8 @@ class _BottomModalExpandableTextSectionState
   }
 
   TapGestureRecognizer _recognizer() {
-    return _toggleRecognizer ??= TapGestureRecognizer()..onTap = _toggleExpanded;
+    return _toggleRecognizer ??= TapGestureRecognizer()
+      ..onTap = _toggleExpanded;
   }
 
   _CollapsedLayout _collapsedLayout({
@@ -94,13 +144,12 @@ class _BottomModalExpandableTextSectionState
 
     final bodyStyle = _bodyStyle(context);
     final linkStyle = _linkStyle(context);
-    final textDirection = Directionality.of(context);
-    final textScaler = MediaQuery.textScalerOf(context);
+    final env = _env(context);
 
-    final fullPainter = TextPainter(
-      text: TextSpan(text: widget.text, style: bodyStyle),
-      textDirection: textDirection,
-      textScaler: textScaler,
+    final fullPainter = _painter(
+      TextSpan(text: widget.text, style: bodyStyle),
+      env,
+      null,
     )..layout(maxWidth: effectiveWidth);
 
     final canExpand =
@@ -110,19 +159,24 @@ class _BottomModalExpandableTextSectionState
       return _CollapsedLayout(canExpand: false, prefix: widget.text);
     }
 
-    return _CollapsedLayout(
-      canExpand: true,
-      prefix: _truncateForInlineAction(
+    // Bei extremer Schrift/Enge passt ggf. nicht einmal ein Zeichen samt Link
+    // in die Standardzeilenzahl; dann bekommt der eingeklappte Text so viele
+    // Zeilen, dass der Link sichtbar bleibt.
+    var lines = widget.maxCollapsedLines;
+    String? prefix;
+    while (prefix == null) {
+      prefix = _truncateForInlineAction(
         text: widget.text,
         suffix: _kMoreLabel,
         bodyStyle: bodyStyle,
         actionStyle: linkStyle,
         maxWidth: effectiveWidth,
-        maxLines: widget.maxCollapsedLines,
-        textDirection: textDirection,
-        textScaler: textScaler,
-      ),
-    );
+        maxLines: lines,
+        env: env,
+      );
+      if (prefix == null) lines++;
+    }
+    return _CollapsedLayout(canExpand: true, prefix: prefix, maxLines: lines);
   }
 
   double _effectiveMaxWidth(BuildContext context, double maxWidth) {
@@ -130,15 +184,14 @@ class _BottomModalExpandableTextSectionState
     return MediaQuery.sizeOf(context).width;
   }
 
-  String _truncateForInlineAction({
+  String? _truncateForInlineAction({
     required String text,
     required String suffix,
     required TextStyle bodyStyle,
     required TextStyle actionStyle,
     required double maxWidth,
     required int maxLines,
-    required TextDirection textDirection,
-    required TextScaler textScaler,
+    required _TextEnv env,
   }) {
     var low = 0;
     var high = text.length;
@@ -151,14 +204,13 @@ class _BottomModalExpandableTextSectionState
         span: TextSpan(
           style: bodyStyle,
           children: [
-            TextSpan(text: candidate),
+            TextSpan(text: '$candidate…'),
             TextSpan(text: suffix, style: actionStyle),
           ],
         ),
         maxWidth: maxWidth,
         maxLines: maxLines,
-        textDirection: textDirection,
-        textScaler: textScaler,
+        env: env,
       )) {
         best = candidate;
         low = mid + 1;
@@ -167,10 +219,7 @@ class _BottomModalExpandableTextSectionState
       }
     }
 
-    if (best.isEmpty && text.isNotEmpty) {
-      return text.substring(0, 1);
-    }
-
+    if (best.isEmpty && text.isNotEmpty) return null;
     return best;
   }
 
@@ -178,16 +227,12 @@ class _BottomModalExpandableTextSectionState
     required InlineSpan span,
     required double maxWidth,
     required int maxLines,
-    required TextDirection textDirection,
-    required TextScaler textScaler,
+    required _TextEnv env,
   }) {
-    final painter = TextPainter(
-      text: span,
-      textDirection: textDirection,
-      textScaler: textScaler,
-    )..layout(maxWidth: maxWidth);
-
-    return painter.computeLineMetrics().length <= maxLines;
+    final painter = _painter(span, env, null)..layout(maxWidth: maxWidth);
+    final fits = painter.computeLineMetrics().length <= maxLines;
+    painter.dispose();
+    return fits;
   }
 
   InlineSpan _buildCollapsedSpan(
@@ -204,7 +249,7 @@ class _BottomModalExpandableTextSectionState
     return TextSpan(
       style: bodyStyle,
       children: [
-        TextSpan(text: layout.prefix),
+        TextSpan(text: '${layout.prefix}…'),
         TextSpan(
           text: _kMoreLabel,
           style: linkStyle,
@@ -240,6 +285,7 @@ class _BottomModalExpandableTextSectionState
           maxWidth: constraints.maxWidth,
         );
 
+        final env = _env(context);
         final label = widget.label?.trim();
         final showLabel = label != null && label.isNotEmpty;
 
@@ -255,12 +301,17 @@ class _BottomModalExpandableTextSectionState
               curve: _kExpandCurve,
               alignment: Alignment.topCenter,
               clipBehavior: Clip.none,
-              child: Text.rich(
-                _expanded
+              child: RichText(
+                text: _expanded
                     ? _buildExpandedSpan(context)
                     : _buildCollapsedSpan(context, collapsedLayout),
                 textAlign: TextAlign.start,
-                maxLines: _expanded ? null : widget.maxCollapsedLines,
+                textDirection: env.textDirection,
+                textScaler: env.textScaler,
+                locale: env.locale,
+                textHeightBehavior: env.textHeightBehavior,
+                textWidthBasis: env.textWidthBasis,
+                maxLines: _expanded ? null : collapsedLayout.maxLines,
               ),
             ),
           ],
