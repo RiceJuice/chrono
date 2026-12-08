@@ -99,7 +99,12 @@ class AppDateTime {
     DateTime value,
   ) {
     final startLocal = localDay(value);
-    final endLocal = startLocal.add(const Duration(days: 1));
+    // Kalendertag-Arithmetik: an Umstelltagen hat der Tag 23 oder 25 Stunden.
+    final endLocal = DateTime(
+      startLocal.year,
+      startLocal.month,
+      startLocal.day + 1,
+    );
     return (startLocal.toUtc(), endLocal.toUtc());
   }
 
