@@ -12,6 +12,8 @@ setup_flutter
 ensure_cocoapods
 
 echo "--- Running Unit Tests ---"
+# Die Datums- und Sommerzeittests setzen die Zeitzone der App voraus.
+export TZ=Europe/Berlin
 run_flutter test
 
 echo "--- Preparing iOS build ---"
