@@ -11,6 +11,7 @@ import 'package:chronoapp/features/calendar/domain/preview/calendar_settings_kin
 import 'package:chronoapp/features/calendar/event_editor/presentation/widgets/admin_edit_button.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/calendar_providers.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/event_schedules_providers.dart';
+import 'package:chronoapp/features/calendar/presentation/providers/meal_alternatives_provider.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/subjects_providers.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/calendar_now_anchor.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/calendar_appearance_bottom_sheet.dart';
@@ -72,6 +73,9 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
   late final AnimationController _morphController;
   late final Animation<double> _morph;
   bool _appearanceActive = false;
+
+  /// Bei Mahlzeiten mit Alternativen: das gerade sichtbare Gericht.
+  CalendarEntry? _visibleMeal;
   CalendarAppearanceBySubject? _subjectAppearance;
   final GlobalKey<CalendarAppearanceSubjectPanelState> _subjectPanelKey =
       GlobalKey();
@@ -196,8 +200,12 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
   Widget _buildSheet(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final t = _morph.value;
+    // Mahlzeiten mit Alternativen: Karten (surface) auf abgesetztem Grund.
+    final mealCarousel =
+        _liveEntry.type == CalendarEntryType.meal &&
+        watchMealAlternatives(ref, _liveEntry).hasMultiple;
     final sheetSurface = Color.lerp(
-      scheme.surface,
+      mealCarousel ? scheme.surfaceContainerHigh : scheme.surface,
       scheme.surfaceContainerHigh,
       t,
     )!;
@@ -253,9 +261,11 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            SingleChildScrollView(
-              child: _buildModalContent(morph),
-            ),
+            if (_liveEntry.type == CalendarEntryType.meal)
+              // Die Mahlzeit scrollt selbst (Karussell der Alternativen).
+              _buildModalContent(morph)
+            else
+              SingleChildScrollView(child: _buildModalContent(morph)),
             const Positioned(
               top: 0,
               left: 0,
@@ -365,7 +375,11 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
     return Positioned(
       top: top,
       right: inset,
-      child: AdminEditButton(entry: _liveEntry),
+      child: AdminEditButton(
+        entry: _liveEntry.type == CalendarEntryType.meal
+            ? (_visibleMeal ?? _liveEntry)
+            : _liveEntry,
+      ),
     );
   }
 
@@ -479,7 +493,13 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
     final entry = _liveEntry;
     return switch (entry.type) {
       CalendarEntryType.lesson => LessonBottomModal(entry: entry),
-      CalendarEntryType.meal => MealBottomModal(entry: entry),
+      CalendarEntryType.meal => MealBottomModal(
+        entry: entry,
+        onVisibleEntryChanged: (visible) {
+          if (visible.id == _visibleMeal?.id) return;
+          setState(() => _visibleMeal = visible);
+        },
+      ),
       CalendarEntryType.event => EventBottomModalHeader(entry: entry),
       CalendarEntryType.breakType => EventBottomModalHeader(entry: entry),
       CalendarEntryType.choir => ChorBottomModal(entry: entry),

@@ -34,6 +34,7 @@ class ChronoPageCarousel extends StatefulWidget {
     this.controller,
     this.viewportFraction = 1.0,
     this.neighborScale = 1.0,
+    this.padEnds = true,
     this.onPageChanged,
     this.showDots = true,
     this.dotsBottomInset = AppSpacing.m,
@@ -67,6 +68,11 @@ class ChronoPageCarousel extends StatefulWidget {
 
   /// Kleinster Skalierungsfaktor der Nachbarseiten (1 = keine Skalierung).
   final double neighborScale;
+
+  /// Bei `false` sitzt die erste Seite bündig links und die letzte bündig
+  /// rechts; die Nachbarseite ragt dann nur auf einer Seite herein. Sinnvoll
+  /// zusammen mit [viewportFraction] unter 1.
+  final bool padEnds;
 
   /// Wird nach dem Seitenwechsel mit dem neuen Index aufgerufen.
   final ValueChanged<int>? onPageChanged;
@@ -217,6 +223,7 @@ class _ChronoPageCarouselState extends State<ChronoPageCarousel> {
 
     Widget pageView = PageView.builder(
       controller: _controller,
+      padEnds: widget.padEnds,
       itemCount: widget.itemCount,
       physics: multiple ? physics : const NeverScrollableScrollPhysics(),
       onPageChanged: _handlePageChanged,
