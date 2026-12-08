@@ -45,6 +45,8 @@ const powersyncSchema = Schema([
       Column.text('image_paths'),
       Column.text('series_id'),
       Column.text('recurrence_id'),
+      // Postgres boolean, von PowerSync als 0/1 geliefert (R16).
+      Column.integer('is_trip'),
     ],
     indexes: [
       Index('calendar_events_start_time', [IndexedColumn('start_time')]),
