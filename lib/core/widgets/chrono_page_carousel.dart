@@ -13,7 +13,7 @@ import 'package:flutter/services.dart';
 ///
 /// Zwei typische Einsatzarten:
 /// - Ganze Modal-Seiten mit Vorschau (Speiseplan-Alternativen):
-///   `viewportFraction: 0.92`, `neighborScale: 0.96`.
+///   `viewportFraction: 0.9`, `neighborScale: 0.96`, `padEnds: false`.
 /// - Volle Seiten ohne Vorschau innerhalb eines Modals (Reise-Ablaufplan):
 ///   `viewportFraction: 1` (Standard), `neighborScale: 1` (Standard).
 ///
@@ -24,7 +24,11 @@ import 'package:flutter/services.dart';
 /// (zum Beispiel den Tages-PageView des Kalenders) weitergereicht würde.
 ///
 /// Seiteninhalte, die unten nicht unter den Punkten verschwinden sollen,
-/// reservieren [kChronoPageCarouselDotsReserve] als Abstand.
+/// reservieren [chronoPageCarouselDotsReserve] als Abstand.
+///
+/// Mit [respectBottomSafeArea] (Standard) liegen die Punkte über dem unteren
+/// Systembereich (Home-Indikator). Der Wert kommt aus der View, weil
+/// Modal-Sheets das untere `MediaQuery`-Padding auf 0 setzen.
 class ChronoPageCarousel extends StatefulWidget {
   const ChronoPageCarousel({
     super.key,
@@ -38,6 +42,7 @@ class ChronoPageCarousel extends StatefulWidget {
     this.onPageChanged,
     this.showDots = true,
     this.dotsBottomInset = AppSpacing.m,
+    this.respectBottomSafeArea = true,
     this.activeDotColor,
     this.haptics = true,
     this.pageLabelBuilder,
@@ -83,6 +88,9 @@ class ChronoPageCarousel extends StatefulWidget {
   /// Abstand der Punkte zum unteren Rand der Komponente.
   final double dotsBottomInset;
 
+  /// Addiert den unteren Systembereich der View zu [dotsBottomInset].
+  final bool respectBottomSafeArea;
+
   /// Farbe der aktiven Seite; Standard ist die Primärfarbe des Themes.
   final Color? activeDotColor;
 
@@ -92,7 +100,9 @@ class ChronoPageCarousel extends StatefulWidget {
   /// Semantik-Wert der Seitenpunkte (Label „Seitenwechsel“); Standard: „Seite x von y“ (x ab 1).
   final String Function(int page, int total)? pageLabelBuilder;
 
-  /// Scroll-Physik; Standard: seitenweises Einrasten ohne Überscroll.
+  /// Scroll-Physik; Standard: Plattform-Verhalten (iOS federt, Android
+  /// begrenzt) mit seitenweisem Einrasten. Horizontale Scroll-Meldungen
+  /// werden ohnehin nicht an äußere Scrollables weitergegeben.
   final ScrollPhysics? physics;
 
   @override
@@ -102,6 +112,18 @@ class ChronoPageCarousel extends StatefulWidget {
 /// Höhe, die Seiteninhalte unten freihalten sollten, damit die schwebenden
 /// Punkte keinen Text überdecken.
 const double kChronoPageCarouselDotsReserve = 52;
+
+double _bottomSafeArea(BuildContext context) =>
+    MediaQueryData.fromView(View.of(context)).viewPadding.bottom;
+
+/// Abstand, den Seiteninhalte unten freihalten sollten:
+/// [kChronoPageCarouselDotsReserve] plus (optional) unterer Systembereich.
+double chronoPageCarouselDotsReserve(
+  BuildContext context, {
+  bool respectBottomSafeArea = true,
+}) =>
+    kChronoPageCarouselDotsReserve +
+    (respectBottomSafeArea ? _bottomSafeArea(context) : 0);
 
 class _ChronoPageCarouselState extends State<ChronoPageCarousel> {
   PageController? _ownedController;
@@ -191,7 +213,12 @@ class _ChronoPageCarouselState extends State<ChronoPageCarousel> {
   }
 
   Widget _buildPage(BuildContext context, int index) {
-    final child = widget.itemBuilder(context, index);
+    // Nur die aktive Seite ist für VoiceOver/TalkBack sichtbar; die
+    // angeschnittene Vorschau bleibt rein visuell.
+    final child = ExcludeSemantics(
+      excluding: index != _current,
+      child: widget.itemBuilder(context, index),
+    );
     if (widget.neighborScale >= 1) return child;
     return AnimatedBuilder(
       animation: _controller,
@@ -217,9 +244,14 @@ class _ChronoPageCarouselState extends State<ChronoPageCarousel> {
   @override
   Widget build(BuildContext context) {
     final multiple = widget.itemCount > 1;
+
+    // Plattform-Standard (iOS federt, Android begrenzt) mit Einrasten. Ohne
+    // eigenen Parent hätte der PageView sonst keine Plattform-Physik.
     final physics =
         widget.physics ??
-        const PageScrollPhysics().applyTo(const ClampingScrollPhysics());
+        const PageScrollPhysics().applyTo(
+          ScrollConfiguration.of(context).getScrollPhysics(context),
+        );
 
     Widget pageView = PageView.builder(
       controller: _controller,
@@ -246,7 +278,9 @@ class _ChronoPageCarouselState extends State<ChronoPageCarousel> {
           Positioned(
             left: 0,
             right: 0,
-            bottom: widget.dotsBottomInset,
+            bottom:
+                widget.dotsBottomInset +
+                (widget.respectBottomSafeArea ? _bottomSafeArea(context) : 0),
             child: Center(child: _buildDots(context)),
           ),
       ],
@@ -297,11 +331,7 @@ class _ChronoPageCarouselState extends State<ChronoPageCarousel> {
                     return Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 4),
                       child: AnimatedContainer(
-                        key: ValueKey(
-                          selected
-                              ? 'chrono_page_dot_active'
-                              : 'chrono_page_dot',
-                        ),
+                        key: ValueKey('chrono_page_dot_$index'),
                         duration: const Duration(milliseconds: 180),
                         width: selected ? 24 : 12,
                         height: 4,

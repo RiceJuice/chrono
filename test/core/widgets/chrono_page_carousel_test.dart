@@ -11,6 +11,8 @@ Widget _host({
   PageController? controller,
   ValueChanged<int>? onPageChanged,
   ThemeData? theme,
+  bool respectBottomSafeArea = true,
+  String Function(int, int)? pageLabelBuilder,
 }) {
   return MaterialApp(
     theme: theme ?? AppTheme.light,
@@ -25,6 +27,8 @@ Widget _host({
           viewportFraction: viewportFraction,
           neighborScale: viewportFraction < 1 ? 0.94 : 1,
           onPageChanged: onPageChanged,
+          respectBottomSafeArea: respectBottomSafeArea,
+          pageLabelBuilder: pageLabelBuilder,
           itemBuilder: (context, index) => Center(child: Text('Seite-$index')),
         ),
       ),
@@ -37,13 +41,21 @@ Finder _pageValue(String value) => find.byWidgetPredicate(
 );
 
 void main() {
-  final dots = find.byKey(const ValueKey('chrono_page_dot'));
-  final activeDot = find.byKey(const ValueKey('chrono_page_dot_active'));
+  final dots = find.byWidgetPredicate((w) {
+    final key = w.key;
+    return key is ValueKey<String> && key.value.startsWith('chrono_page_dot_');
+  });
+  // Aktiver Punkt = breiter Punkt (24 statt 12).
+  Finder dot(int index) => find.byKey(ValueKey('chrono_page_dot_$index'));
+  double dotWidth(WidgetTester tester, int index) =>
+      tester.getSize(dot(index)).width;
 
   testWidgets('ein Punkt je Seite, genau einer aktiv', (tester) async {
     await tester.pumpWidget(_host(count: 3));
-    expect(dots, findsNWidgets(2));
-    expect(activeDot, findsOneWidget);
+    expect(dots, findsNWidgets(3));
+    expect(dotWidth(tester, 0), 24);
+    expect(dotWidth(tester, 1), 12);
+    expect(dotWidth(tester, 2), 12);
   });
 
   testWidgets('bei einer Seite keine Punkte', (tester) async {
@@ -84,22 +96,113 @@ void main() {
     expect(find.text('Seite-1'), findsOneWidget);
   });
 
-  testWidgets('kein Überscroll an der ersten und letzten Seite', (
+  testWidgets('Android: kein Überscroll am Rand, nichts nach außen', (
     tester,
   ) async {
+    var leaked = 0;
     final controller = PageController();
     addTearDown(controller.dispose);
-    await tester.pumpWidget(_host(count: 2, controller: controller));
-    await tester.drag(find.byType(PageView), const Offset(300, 0));
+    await tester.pumpWidget(
+      NotificationListener<ScrollNotification>(
+        onNotification: (_) {
+          leaked++;
+          return false;
+        },
+        child: _host(
+          count: 2,
+          controller: controller,
+          theme: AppTheme.light.copyWith(platform: TargetPlatform.android),
+        ),
+      ),
+    );
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(PageView)),
+    );
+    await gesture.moveBy(const Offset(60, 0));
+    await tester.pump();
+    await gesture.moveBy(const Offset(60, 0));
+    await tester.pump();
+    expect(
+      controller.position.pixels,
+      0,
+      reason: 'Clamping: nie vor der ersten Seite',
+    );
+    await gesture.up();
     await tester.pumpAndSettle();
     expect(controller.page, 0);
+    expect(leaked, 0);
+  });
+
+  testWidgets('iOS: federt am Rand, nichts nach außen', (tester) async {
+    var leaked = 0;
+    final controller = PageController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      NotificationListener<ScrollNotification>(
+        onNotification: (_) {
+          leaked++;
+          return false;
+        },
+        child: _host(
+          count: 2,
+          controller: controller,
+          theme: AppTheme.light.copyWith(platform: TargetPlatform.iOS),
+        ),
+      ),
+    );
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(PageView)),
+    );
+    await gesture.moveBy(const Offset(60, 0));
+    await tester.pump();
+    await gesture.moveBy(const Offset(60, 0));
+    await tester.pump();
+    expect(
+      controller.position.pixels,
+      lessThan(0),
+      reason: 'Federn über den Rand',
+    );
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(controller.page, 0);
+    expect(leaked, 0);
+  });
+
+  testWidgets('nur die aktive Seite ist in der Semantik', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(_host(count: 2, viewportFraction: 0.9));
+    expect(find.text('Seite-1'), findsOneWidget);
+    expect(find.semantics.byLabel('Seite-0'), findsOneWidget);
+    expect(find.semantics.byLabel('Seite-1'), findsNothing);
 
     await tester.fling(find.byType(PageView), const Offset(-300, 0), 1500);
     await tester.pumpAndSettle();
-    expect(controller.page, 1);
-    await tester.fling(find.byType(PageView), const Offset(-300, 0), 1500);
-    await tester.pumpAndSettle();
-    expect(controller.page, 1);
+    expect(find.semantics.byLabel('Seite-0'), findsNothing);
+    expect(find.semantics.byLabel('Seite-1'), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('pageLabelBuilder bestimmt den Semantik-Wert', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      _host(count: 2, pageLabelBuilder: (p, t) => 'Gericht ${p + 1}/$t'),
+    );
+    expect(_pageValue('Gericht 1/2'), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('Punkte liegen über dem unteren Systembereich', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.viewPadding = const FakeViewPadding(bottom: 34);
+    addTearDown(tester.view.resetViewPadding);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final pill = find.byKey(const ValueKey('chrono_page_carousel_dots'));
+
+    await tester.pumpWidget(_host(count: 2));
+    final withInset = tester.getRect(pill).bottom;
+    await tester.pumpWidget(_host(count: 2, respectBottomSafeArea: false));
+    final without = tester.getRect(pill).bottom;
+    expect(without - withInset, 34);
   });
 
   testWidgets('horizontale Scroll-Meldungen werden nicht weitergereicht', (
@@ -142,6 +245,6 @@ void main() {
   testWidgets('dunkles Theme baut ohne Fehler', (tester) async {
     await tester.pumpWidget(_host(count: 2, theme: AppTheme.dark));
     expect(tester.takeException(), isNull);
-    expect(activeDot, findsOneWidget);
+    expect(dotWidth(tester, 0), 24);
   });
 }

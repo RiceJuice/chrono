@@ -24,7 +24,11 @@ class MealAlternatives {
 /// Bestimmt die Alternativen von [anchor] aus allen (ungefilterten)
 /// Mahlzeiten des Tages.
 ///
-/// Gerichte mit unbekannter Ernährung zählen nicht als Alternative. Hat das
+/// Als Alternative gilt jedes weitere Gericht mit bekannter Ernährung im
+/// selben Slot (Tag + Mittag/Abend) – bewusst die breitere Definition: es
+/// müssen nicht genau ein vegetarisches und ein Gericht ohne Einschränkung
+/// sein, auch mehrere Gerichte derselben Ernährung zählen. Gerichte mit
+/// unbekannter Ernährung zählen nicht als Alternative. Hat das
 /// angetippte Gericht selbst keine bekannte Ernährung oder gibt es keine zweite
 /// bekannte Alternative im selben Slot, bleibt es allein.
 ///
