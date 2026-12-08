@@ -6,7 +6,6 @@ import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header
 import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/calendar_day_cell.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/calendar_day_spring_interaction.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/calendar_header_entry_range.dart';
-import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/calendar_multi_day_bar.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/calendar_sliding_day_selection.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/calendar_day_marker_pill.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/calendar_week_layout_tokens.dart';
@@ -170,12 +169,6 @@ class _WeekTimetableMobileDayHeaderState
           data: buildCalendarDayMarkers,
           orElse: () => const <DateTime, CalendarDayMarkerData>{},
         );
-    final multiDayPiecesByDate = ref
-        .watch(filteredCalendarEntriesInLocalRangeProvider(headerRange))
-        .maybeWhen(
-          data: buildMultiDayBarPieces,
-          orElse: () => const <DateTime, List<CalendarMultiDayBarPiece>>{},
-        );
     final breakRangeByDate = ref
         .watch(calendarBreakDaysInLocalRangeProvider(headerRange))
         .maybeWhen(
@@ -219,7 +212,10 @@ class _WeekTimetableMobileDayHeaderState
           Widget buildVacationBarRow() {
             return Row(
               children: List.generate(7, (columnIndex) {
-                final day = AppDateTime.addLocalCalendarDays(monday, columnIndex);
+                final day = AppDateTime.addLocalCalendarDays(
+                  monday,
+                  columnIndex,
+                );
                 final normalizedDay = normalizeCalendarDay(day);
                 final breakSegment = breakRangeByDate[normalizedDay];
 
@@ -237,38 +233,13 @@ class _WeekTimetableMobileDayHeaderState
             );
           }
 
-          // Mehrtägige Balken über der gleitenden Auswahl, ohne Interaktion.
-          Widget buildMultiDayBarRow() {
-            return Row(
-              children: List.generate(7, (columnIndex) {
-                final day = AppDateTime.addLocalCalendarDays(monday, columnIndex);
-                final normalizedDay = normalizeCalendarDay(day);
-                return Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.all(kCalendarDayCellMargin),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      clipBehavior: Clip.none,
-                      children: [
-                        CalendarMultiDayBarLayer(
-                          day: normalizedDay,
-                          pieces:
-                              multiDayPiecesByDate[normalizedDay] ??
-                              const <CalendarMultiDayBarPiece>[],
-                          colorResolver: markerColorResolver,
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              }),
-            );
-          }
-
           Widget buildDayRow({required bool useSlidingSelectionOverlay}) {
             return Row(
               children: List.generate(7, (columnIndex) {
-                final day = AppDateTime.addLocalCalendarDays(monday, columnIndex);
+                final day = AppDateTime.addLocalCalendarDays(
+                  monday,
+                  columnIndex,
+                );
                 final normalizedDay = normalizeCalendarDay(day);
                 final isSelected = isSameDay(highlightDay, day);
                 final isToday = AppDateTime.isTodayLocal(day);
@@ -293,11 +264,6 @@ class _WeekTimetableMobileDayHeaderState
                     : CalendarDayVacationShell(
                         breakRangeSegment: breakSegment,
                         breakRangeColor: vacationRangeColor,
-                        day: normalizedDay,
-                        multiDayPieces:
-                            multiDayPiecesByDate[normalizedDay] ??
-                            const <CalendarMultiDayBarPiece>[],
-                        multiDayColorResolver: markerColorResolver,
                         child: dayCell,
                       );
 
@@ -329,18 +295,18 @@ class _WeekTimetableMobileDayHeaderState
                       height: kCalendarDaysOfWeekHeight,
                       child: Center(
                         child: Transform.translate(
-                          offset: const Offset(
-                            0,
-                            kCalendarWeekdayLabelOffsetY,
-                          ),
+                          offset: const Offset(0, kCalendarWeekdayLabelOffsetY),
                           child: Text(
-                          weekdayFmt.format(day),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                color: scheme.onSurface.withValues(alpha: 0.65),
-                                fontWeight: FontWeight.w600,
-                              ),
+                            weekdayFmt.format(day),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  color: scheme.onSurface.withValues(
+                                    alpha: 0.65,
+                                  ),
+                                  fontWeight: FontWeight.w600,
+                                ),
                           ),
                         ),
                       ),
@@ -363,9 +329,10 @@ class _WeekTimetableMobileDayHeaderState
                             ),
                             itemCount: 7,
                             animate: scrollPreviewDay == null,
-                            child: buildDayRow(useSlidingSelectionOverlay: true),
+                            child: buildDayRow(
+                              useSlidingSelectionOverlay: true,
+                            ),
                           ),
-                          buildMultiDayBarRow(),
                         ],
                       )
                     : buildDayRow(useSlidingSelectionOverlay: false),

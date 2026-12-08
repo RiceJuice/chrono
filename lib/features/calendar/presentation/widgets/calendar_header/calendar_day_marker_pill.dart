@@ -3,9 +3,9 @@ import 'dart:math' as math;
 import 'package:chronoapp/core/database/backend_enums.dart';
 import 'package:chronoapp/core/time/app_date_time.dart';
 import 'package:flutter/material.dart';
+import '../../../domain/calendar_entry_span.dart';
 import '../../../domain/models/calendar_entry.dart';
 import 'calendar_marker_color_palette.dart';
-import 'calendar_multi_day_bar.dart';
 import 'calendar_marker_color_resolver.dart';
 
 export 'calendar_marker_color_palette.dart';
@@ -50,6 +50,21 @@ const _pillContentInset = 1.5;
 /// is null and the mapper sets `endTime == startTime`).
 const _defaultMarkerDuration = Duration(hours: 1);
 
+/// Ob ein Eintrag mehrtägig ist (z. B. Reise) und deshalb pro Tag ein eigenes
+/// Teilstück der Tagespille beisteuert: weder Unterricht, Mahlzeit, Ferien noch
+/// Chorserie.
+bool isCalendarMultiDayBarEntry(CalendarEntry entry) {
+  if (entry.type == CalendarEntryType.lesson ||
+      entry.type == CalendarEntryType.meal ||
+      entry.type == CalendarEntryType.breakType) {
+    return false;
+  }
+  if (entry.type == CalendarEntryType.choir && entry.isRecurringInstance) {
+    return false;
+  }
+  return calendarEntrySpan(entry).isMultiDay;
+}
+
 DateTime normalizeCalendarDay(DateTime day) => AppDateTime.localDay(day);
 
 Map<DateTime, CalendarDayMarkerData> buildCalendarDayMarkers(
@@ -57,6 +72,8 @@ Map<DateTime, CalendarDayMarkerData> buildCalendarDayMarkers(
 ) {
   final rawSegmentsByDay = <DateTime, List<_RawTimelineSegment>>{};
   final idsByDay = <DateTime, Set<String>>{};
+  // Tage mit mindestens einem mehrtägigen Teilstück: Zeitachse 00:00-24:00.
+  final multiDayDays = <DateTime>{};
 
   for (final entry in entries) {
     if (entry.type == CalendarEntryType.lesson ||
@@ -72,9 +89,37 @@ Map<DateTime, CalendarDayMarkerData> buildCalendarDayMarkers(
     if (entry.type == CalendarEntryType.breakType) {
       continue;
     }
-    // Mehrtägige Termine (z. B. Reisen) werden als durchgehender Balken
-    // gezeichnet, siehe [buildMultiDayBarPieces].
+    // Mehrtägige Termine (z. B. Reisen): je Tag ein Teilstück der Pille,
+    // erster Tag ab Abfahrt, mittlere Tage voll, letzter Tag bis Ankunft.
     if (isCalendarMultiDayBarEntry(entry)) {
+      final span = calendarEntrySpan(entry);
+      for (final day in span.days) {
+        final info = calendarEntryDayInfo(entry, day);
+        if (info == null) continue;
+        final startMinute = info.visibleStart
+            .difference(day)
+            .inMinutes
+            .clamp(0, Duration.minutesPerDay)
+            .toInt();
+        final endMinute = info.visibleEnd
+            .difference(day)
+            .inMinutes
+            .clamp(0, Duration.minutesPerDay)
+            .toInt();
+        if (endMinute <= startMinute) continue;
+        rawSegmentsByDay
+            .putIfAbsent(day, () => <_RawTimelineSegment>[])
+            .add(
+              _RawTimelineSegment(
+                type: entry.type,
+                choir: entry.choir,
+                startMinute: startMinute,
+                endMinute: endMinute,
+              ),
+            );
+        idsByDay.putIfAbsent(day, () => <String>{}).add(entry.id);
+        multiDayDays.add(day);
+      }
       continue;
     }
     final start = AppDateTime.toLocal(entry.startTime);
@@ -134,18 +179,19 @@ Map<DateTime, CalendarDayMarkerData> buildCalendarDayMarkers(
         _defaultTimelineStartHour * Duration.minutesPerHour;
     const defaultEndMinute = _defaultTimelineEndHour * Duration.minutesPerHour;
 
+    final hasMultiDay = multiDayDays.contains(day);
     final earliestSegmentStart = mergedSegments.fold<int>(
-      defaultStartMinute,
+      hasMultiDay ? 0 : defaultStartMinute,
       (earliest, segment) => math.min(earliest, segment.startMinute),
     );
     final latestSegmentEnd = mergedSegments.fold<int>(
-      defaultEndMinute,
+      hasMultiDay ? _absoluteTimelineEndMinute : defaultEndMinute,
       (latest, segment) => math.max(latest, segment.endMinute),
     );
 
-    final timelineStartMinute = earliestSegmentStart
-        .clamp(0, _absoluteTimelineEndMinute)
-        .toInt();
+    final timelineStartMinute = hasMultiDay
+        ? 0
+        : earliestSegmentStart.clamp(0, _absoluteTimelineEndMinute).toInt();
     final timelineEndMinute = latestSegmentEnd
         .clamp(timelineStartMinute, _absoluteTimelineEndMinute)
         .toInt();
@@ -220,10 +266,10 @@ List<_RawTimelineSegment> _mergeSegmentsByTypeAndChoir(
   for (final segment in segments) {
     if (segment.endMinute <= segment.startMinute) continue;
     byKey
-        .putIfAbsent(
-          (segment.type, segment.choir),
-          () => <_RawTimelineSegment>[],
-        )
+        .putIfAbsent((
+          segment.type,
+          segment.choir,
+        ), () => <_RawTimelineSegment>[])
         .add(segment);
   }
 
@@ -478,12 +524,8 @@ List<_SegmentLayout> _resolveOverlappingLayouts(
 
     if (allNaturalSmall) {
       final rep = _pickRepresentativeLayout(groupLayouts);
-      var unionLeft = groupLayouts
-          .map((L) => L.left)
-          .reduce(math.min);
-      var unionRight = groupLayouts
-          .map((L) => L.right)
-          .reduce(math.max);
+      var unionLeft = groupLayouts.map((L) => L.left).reduce(math.min);
+      var unionRight = groupLayouts.map((L) => L.right).reduce(math.max);
       var w = unionRight - unionLeft;
       w = math.max(w, _minimumSegmentWidth);
       if (unionLeft + w > maxWidth) {
@@ -528,8 +570,7 @@ List<_SegmentLayout> _buildSegmentLayouts({
   final layouts = <_SegmentLayout>[];
   for (final segment in segments) {
     final naturalLeft = maxWidth * (segment.startMinute / timelineMinutes);
-    final naturalWidth =
-        maxWidth * (segment.durationMinutes / timelineMinutes);
+    final naturalWidth = maxWidth * (segment.durationMinutes / timelineMinutes);
 
     // Always render at least `_minimumSegmentWidth` so very short events
     // stay legible, but never wider than the pill itself.
@@ -559,8 +600,7 @@ List<_SegmentLayout> _buildSegmentLayouts({
   // pair that is close enough so the user perceives them as one shape.
   // Only fuse segments with the same visual identity so side-by-side
   // appointments from the overlap pass are not pulled together again.
-  final byLeft = resolved.toList()
-    ..sort((a, b) => a.left.compareTo(b.left));
+  final byLeft = resolved.toList()..sort((a, b) => a.left.compareTo(b.left));
   for (var i = 0; i < byLeft.length - 1; i++) {
     final left = byLeft[i];
     final right = byLeft[i + 1];
@@ -576,7 +616,8 @@ List<_SegmentLayout> _buildSegmentLayouts({
 
     if (gap > _segmentFusionGap) continue;
 
-    final isSmallEnough = left.width <= _smallSegmentFusionThreshold ||
+    final isSmallEnough =
+        left.width <= _smallSegmentFusionThreshold ||
         right.width <= _smallSegmentFusionThreshold;
     if (!isSmallEnough) continue;
 
