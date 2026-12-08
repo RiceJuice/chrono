@@ -89,10 +89,14 @@ class _TripSwitchRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return MergeSemantics(
-      child: Semantics(
-        label: _label,
-        toggled: value,
+    return Semantics(
+      container: true,
+      label: _label,
+      toggled: value,
+      onTap: () => onChanged(!value),
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: () => onChanged(!value),
         child: Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.l,
@@ -100,13 +104,13 @@ class _TripSwitchRow extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Expanded(
-                child: ExcludeSemantics(
-                  child: Text(_label, style: theme.textTheme.bodyLarge),
-                ),
-              ),
+              Expanded(child: Text(_label, style: theme.textTheme.bodyLarge)),
               const SizedBox(width: AppSpacing.m),
-              Switch.adaptive(value: value, onChanged: onChanged),
+              // Der Schalter selbst nimmt keine eigene Semantik auf; die ganze
+              // Zeile ist das bedienbare Element.
+              IgnorePointer(
+                child: Switch.adaptive(value: value, onChanged: onChanged),
+              ),
             ],
           ),
         ),

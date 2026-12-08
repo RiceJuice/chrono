@@ -1,7 +1,9 @@
 import 'package:chronoapp/core/database/backend_enums.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
 import 'package:chronoapp/features/calendar/event_editor/domain/calendar_event_form_validator.dart';
+import 'package:chronoapp/features/calendar/event_editor/domain/calendar_series_edit_state.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rrule/rrule.dart';
 
 CalendarEventFormValidationResult _validate({
   required DateTime start,
@@ -74,6 +76,39 @@ void main() {
         start: DateTime(2026, 7, 11, 9, 15),
         end: DateTime(2026, 7, 13, 18),
       );
+      expect(r.isValid, isTrue);
+    });
+  });
+
+  group('Serien-Termine', () {
+    CalendarEventFormValidationResult series(DateTime s, DateTime e) {
+      return CalendarEventFormValidator.validate(
+        eventName: 'Probe',
+        startTime: s.toUtc(),
+        endTime: e.toUtc(),
+        type: CalendarEntryType.choir,
+        choir: BackendChoir.giehl,
+        seriesEdit: CalendarSeriesEditState(
+          frequency: Frequency.daily,
+          interval: 1,
+          weekdays: const {},
+          seriesStart: DateTime(2026, 7, 1),
+        ),
+      );
+    }
+
+    test('Einzel-Override mit Beginn 00:00 wird abgelehnt', () {
+      final r = series(DateTime(2026, 7, 12), DateTime(2026, 7, 12, 10));
+      expect(r.isValid, isFalse);
+    });
+
+    test('Einzel-Override unter 30 Minuten wird abgelehnt', () {
+      final r = series(DateTime(2026, 7, 12, 9), DateTime(2026, 7, 12, 9, 10));
+      expect(r.errorMessage, 'Ein Termin muss mindestens 30 Minuten dauern.');
+    });
+
+    test('gültige Serien-Zeit wird akzeptiert', () {
+      final r = series(DateTime(2026, 7, 12, 9), DateTime(2026, 7, 12, 10));
       expect(r.isValid, isTrue);
     });
   });

@@ -1,6 +1,7 @@
 import 'package:rrule/rrule.dart';
 
 import '../../../../core/database/backend_enums.dart';
+import '../../domain/calendar_entry_clock_time.dart';
 import '../../domain/models/calendar_entry.dart';
 import 'calendar_event_form_mode.dart';
 import 'calendar_event_form_state.dart';
@@ -44,10 +45,10 @@ class CalendarEventFormValidator {
 
     // Die Datenbank lehnt Termine und Chor-Termine ohne brauchbare Zeit ab;
     // ein abgelehnter Upload würde die Upload-Warteschlange blockieren.
-    if (seriesEdit == null &&
-        (type == CalendarEntryType.event || type == CalendarEntryType.choir)) {
-      final local = startTime.toLocal();
-      if (local.hour == 0 && local.minute == 0) {
+    // Gilt auch für Serien: „nur dieser Termin“ schreibt eine calendar_events-
+    // Zeile, und der Speicherumfang ist zum Zeitpunkt der Prüfung noch offen.
+    if (type == CalendarEntryType.event || type == CalendarEntryType.choir) {
+      if (!calendarStartHasClockTime(startTime)) {
         return const CalendarEventFormValidationResult(
           errorMessage:
               'Bitte eine Uhrzeit für den Beginn wählen. 00:00 Uhr ist nicht erlaubt.',
