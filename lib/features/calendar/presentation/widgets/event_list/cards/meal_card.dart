@@ -1,8 +1,5 @@
 import 'package:chronoapp/features/calendar/presentation/providers/calendar_accent_overrides_provider.dart';
-import 'package:chronoapp/features/calendar/domain/filter/calendar_meal_diet_filter.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/meal_images_preference_provider.dart';
-import 'package:chronoapp/features/calendar/presentation/providers/meal_vegetarian_status_provider.dart';
-import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/calendar_meal_diet_tag.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/calendar_meal_card_image_strip.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/calendar_meal_period_label.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/text_content.dart';
@@ -20,9 +17,6 @@ class MealCard extends ConsumerWidget {
   final CalendarEntry entry;
   final bool applyPastStyling;
   final bool showTimeColumn;
-
-  /// Tag der Liste (lokal); bestimmt bei Reisen die Zeiten der Zeitspalte.
-  final DateTime? day;
   final bool weekGridCompact;
   final bool? showInlineTimeRange;
   final double? listTileHorizontalPadding;
@@ -36,7 +30,6 @@ class MealCard extends ConsumerWidget {
     required this.entry,
     this.applyPastStyling = false,
     this.showTimeColumn = true,
-    this.day,
     this.weekGridCompact = false,
     this.showInlineTimeRange,
     this.listTileHorizontalPadding,
@@ -65,7 +58,7 @@ class MealCard extends ConsumerWidget {
           borderRadius: BorderRadius.circular(AppRadius.s),
           onTap: () {
             HapticFeedback.heavyImpact();
-            BaseBottomModal.show(context, entry: entry, day: day);
+            BaseBottomModal.show(context, entry: entry);
           },
           child: Ink(
             height: double.infinity,
@@ -94,9 +87,6 @@ class MealCard extends ConsumerWidget {
     }
 
     final rowHorizontalPadding = listTileHorizontalPadding ?? AppSpacing.l;
-    final vegetarianStatus = homeWidgetSnapshot
-        ? MealVegetarianStatus.unknown
-        : watchMealVegetarianStatus(ref, entry);
     final showImageStrip =
         !homeWidgetSnapshot &&
         showMealImages &&
@@ -118,12 +108,6 @@ class MealCard extends ConsumerWidget {
                 secondaryTextColor: style.secondaryTextColor,
                 showInlineTimeRange: showInlineTimeRange ?? !showTimeColumn,
                 descriptionMaxLines: 2,
-                titleSuffix: vegetarianStatus == MealVegetarianStatus.unknown
-                    ? null
-                    : CalendarMealDietTag(
-                        status: vegetarianStatus,
-                        color: style.secondaryTextColor,
-                      ),
               ),
             ),
           ),
@@ -161,7 +145,7 @@ class MealCard extends ConsumerWidget {
         child: InkWell(
           onTap: () {
             HapticFeedback.heavyImpact();
-            BaseBottomModal.show(context, entry: entry, day: day);
+            BaseBottomModal.show(context, entry: entry);
           },
           child: IntrinsicHeight(
             child: Row(
@@ -176,7 +160,6 @@ class MealCard extends ConsumerWidget {
                     ),
                     child: TimeColumn(
                       entry: entry,
-                      day: day,
                       textColor: style.timeTextColor,
                       alignToContentHeight: true,
                       suppressEdgeNudge: modalHeaderPreview,

@@ -24,8 +24,7 @@ class ScheduleLiveActivityDataSource {
       '''
       SELECT DISTINCT event_id
       FROM $kEventSchedulesTable
-      WHERE julianday(start_time) >= julianday(?)
-        AND julianday(start_time) < julianday(?)
+      WHERE start_time >= ? AND start_time < ?
       ''',
       [
         dayStart.toUtc().toIso8601String(),
@@ -46,15 +45,7 @@ class ScheduleLiveActivityDataSource {
              ce.choir, ce.voices
       FROM $kCalendarEventsTable ce
       WHERE ce.type = 'event'
-        AND julianday(ce.start_time) < julianday(?2)
-        AND (
-          julianday(COALESCE(ce.end_time, ce.start_time)) > julianday(?1)
-          OR (
-            julianday(COALESCE(ce.end_time, ce.start_time)) <=
-                julianday(ce.start_time)
-            AND julianday(ce.start_time) >= julianday(?1)
-          )
-        )
+        AND ce.start_time >= ? AND ce.start_time < ?
         AND NOT EXISTS (
           SELECT 1 FROM $kEventSchedulesTable es WHERE es.event_id = ce.id
         )
@@ -113,8 +104,7 @@ class ScheduleLiveActivityDataSource {
       '''
       SELECT id, event_id, start_time
       FROM $kEventSchedulesTable
-      WHERE julianday(start_time) >= julianday(?)
-        AND julianday(start_time) < julianday(?)
+      WHERE start_time >= ? AND start_time < ?
       ORDER BY start_time ASC
       ''',
       [
@@ -157,12 +147,10 @@ class ScheduleLiveActivityDataSource {
   }
 
   Stream<void> watchScheduleChanges() {
-    return _db
-        .watch(
-          'SELECT COUNT(*) AS c FROM $kEventSchedulesTable',
-          triggerOnTables: const {kEventSchedulesTable, kCalendarEventsTable},
-        )
-        .map((_) {});
+    return _db.watch(
+      'SELECT COUNT(*) AS c FROM $kEventSchedulesTable',
+      triggerOnTables: const {kEventSchedulesTable, kCalendarEventsTable},
+    ).map((_) {});
   }
 
   List<EventSchedule> _mapRows(ResultSet rows) {

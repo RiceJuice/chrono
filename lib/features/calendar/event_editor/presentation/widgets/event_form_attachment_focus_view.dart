@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:chronoapp/core/theme/app_color_schemes.dart';
 import 'package:chronoapp/core/theme/theme_tokens.dart';
 import 'package:figma_squircle/figma_squircle.dart';
 import 'package:flutter/material.dart';
@@ -210,7 +211,7 @@ class _PreviewMetaSection extends StatelessWidget {
             TextButton(
               onPressed: () => onRemove!(attachment.id),
               style: TextButton.styleFrom(
-                foregroundColor: scheme.error.withValues(alpha: 0.88),
+                foregroundColor: scheme.destructive,
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpacing.l,
                   vertical: AppSpacing.s,

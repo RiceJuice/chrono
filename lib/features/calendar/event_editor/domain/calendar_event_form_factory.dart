@@ -36,17 +36,13 @@ class CalendarEventFormFactory {
       note: entry.note ?? '',
       startTime: entry.startTime,
       endTime: entry.endTime,
-      choir: entry.choirs.isNotEmpty ? entry.choirs.first : entry.choir,
-      additionalChoirs: entry.choirs.length > 1
-          ? List<BackendChoir>.of(entry.choirs.skip(1))
-          : const <BackendChoir>[],
+      choir: entry.choir,
       voices: List<BackendVoice>.from(entry.voices),
       schoolTrack: entry.schoolTrack,
       className: entry.className,
       diet: entry.diet,
       subjectId: entry.subjectId,
       imagePaths: List<String>.from(entry.imagePaths ?? const <String>[]),
-      isTrip: entry.isTrip,
     );
   }
 }

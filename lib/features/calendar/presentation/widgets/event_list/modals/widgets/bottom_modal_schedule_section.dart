@@ -3,10 +3,7 @@ import 'dart:async';
 import 'package:chronoapp/core/haptics/app_haptics.dart';
 import 'package:chronoapp/core/theme/theme_tokens.dart';
 import 'package:chronoapp/core/time/app_date_time.dart';
-import 'package:chronoapp/core/widgets/chrono_page_carousel.dart';
 import 'package:chronoapp/core/widgets/event_schedule_scroll_coordinator.dart';
-import 'package:chronoapp/features/calendar/domain/schedule_day_pages.dart';
-import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/schedule_day_carousel_dots.dart';
 import 'package:chronoapp/features/calendar/live_activity/presentation/schedule_list_filter_provider.dart';
 import 'package:chronoapp/features/calendar/domain/filter/event_schedule_filter.dart';
 import 'package:chronoapp/features/calendar/domain/models/event_schedule.dart';
@@ -35,9 +32,6 @@ class BottomModalScheduleSection extends ConsumerStatefulWidget {
     this.stickyTitleBlock,
     this.scrollableDetailBlock,
     this.stickyHeaderSurfaceColor,
-    this.dayPages,
-    this.initialDayIndex = 0,
-    this.dayCarouselHandle,
   });
 
   final List<EventSchedule> schedules;
@@ -57,16 +51,6 @@ class BottomModalScheduleSection extends ConsumerStatefulWidget {
 
   /// Sheet-Hintergrund für den gepinnten Block.
   final Color? stickyHeaderSurfaceColor;
-
-  /// Mehrtägige Reise: Punkte je Reisetag. Mit mindestens zwei Tagen (und
-  /// [scrollable]) erscheint der Ablauf als Tageskarussell.
-  final List<ScheduleDayPage>? dayPages;
-
-  /// Startseite des Tageskarussells.
-  final int initialDayIndex;
-
-  /// Meldet das Karussell für die schwebenden Punkte am Sheet-Rand an.
-  final ScheduleDayCarouselHandle? dayCarouselHandle;
 
   @override
   ConsumerState<BottomModalScheduleSection> createState() =>
@@ -95,15 +79,8 @@ class _BottomModalScheduleSectionState
   bool _showScrollUpHint = false;
   bool _scrollHintHasHiddenAbove = false;
 
-  PageController? _dayController;
-  List<DateTime>? _attachedDays;
-
-  bool get _useDayCarousel =>
-      widget.scrollable && (widget.dayPages?.length ?? 0) > 1;
-
-  ScrollController? get _activeScrollController => widget.scrollable
-      ? widget.sheetScrollController
-      : _scheduleScrollController;
+  ScrollController? get _activeScrollController =>
+      widget.scrollable ? widget.sheetScrollController : _scheduleScrollController;
 
   @override
   void initState() {
@@ -114,14 +91,6 @@ class _BottomModalScheduleSectionState
     );
     widget.scrollCoordinator?.onUserScroll = _cancelPendingAnchorJump;
     _attachActiveScrollListener();
-    if (_useDayCarousel) {
-      _dayController = PageController(
-        initialPage: widget.initialDayIndex.clamp(
-          0,
-          widget.dayPages!.length - 1,
-        ),
-      );
-    }
     final persisted = ref.read(scheduleListFilterProvider).value;
     if (persisted != null) {
       _filter = persisted;
@@ -152,11 +121,6 @@ class _BottomModalScheduleSectionState
   @override
   void dispose() {
     _detachActiveScrollListener();
-    final dayController = _dayController;
-    if (dayController != null) {
-      widget.dayCarouselHandle?.detach(dayController);
-      dayController.dispose();
-    }
     _scrollUpHintPulseController.dispose();
     widget.scrollCoordinator?.onUserScroll = null;
     if (!widget.scrollable) {
@@ -211,7 +175,8 @@ class _BottomModalScheduleSectionState
     _userAdjustedScheduleScroll = true;
   }
 
-  bool _shouldContinueAnchorJump() => mounted && !_userAdjustedScheduleScroll;
+  bool _shouldContinueAnchorJump() =>
+      mounted && !_userAdjustedScheduleScroll;
 
   void _tryScheduleInitialAnchorJump() {
     if (!mounted || !widget.scrollable || widget.schedules.isEmpty) return;
@@ -222,7 +187,10 @@ class _BottomModalScheduleSectionState
     _scheduleInitialScrollToNowAnchor(anchorIndex);
   }
 
-  bool _isVisible(EventSchedule schedule, EventScheduleListFilter filter) {
+  bool _isVisible(
+    EventSchedule schedule,
+    EventScheduleListFilter filter,
+  ) {
     if (filter == EventScheduleListFilter.all) return true;
     final filters = ref.read(calendarFiltersProvider);
     return eventScheduleMatchesUserProfile(
@@ -317,10 +285,9 @@ class _BottomModalScheduleSectionState
         : AppSpacing.s;
     final visibleSchedules = _filterVisibleSchedules;
     final visibleCount = visibleSchedules.length;
-    final anchorScheduleIndex = widget.scrollable && !_useDayCarousel
+    final anchorScheduleIndex = widget.scrollable
         ? _anchorScheduleIndex(visibleSchedules)
         : null;
-    if (_useDayCarousel) _syncDayCarouselHandle();
     _scrollHintHasHiddenAbove =
         anchorScheduleIndex != null && anchorScheduleIndex > 0;
 
@@ -355,7 +322,9 @@ class _BottomModalScheduleSectionState
       return SliverMainAxisGroup(
         slivers: [
           if (widget.stickyImages != null)
-            EventModalCollapsingImageHeaderSliver(child: widget.stickyImages!),
+            EventModalCollapsingImageHeaderSliver(
+              child: widget.stickyImages!,
+            ),
           if (widget.stickyTitleBlock != null)
             EventModalStickyHeaderSliver(
               backgroundColor: widget.stickyHeaderSurfaceColor!,
@@ -368,7 +337,7 @@ class _BottomModalScheduleSectionState
             allowChildOverflow: true,
             child: _buildStickyAblaufHeader(header),
           ),
-          _buildScheduleBody(
+          _buildScheduleSliverList(
             gap: gap,
             anchorScheduleIndex: anchorScheduleIndex,
             visibleCount: visibleCount,
@@ -387,7 +356,9 @@ class _BottomModalScheduleSectionState
           child: Padding(
             padding: EdgeInsets.fromLTRB(
               EventBottomModalTypography.contentHorizontal,
-              widget.eventLayout ? EventBottomModalTypography.gapSection : 0,
+              widget.eventLayout
+                  ? EventBottomModalTypography.gapSection
+                  : 0,
               EventBottomModalTypography.contentHorizontal,
               0,
             ),
@@ -405,7 +376,7 @@ class _BottomModalScheduleSectionState
             ),
           ),
         ),
-        _buildScheduleBody(
+        _buildScheduleSliverList(
           gap: gap,
           anchorScheduleIndex: anchorScheduleIndex,
           visibleCount: visibleCount,
@@ -414,135 +385,6 @@ class _BottomModalScheduleSectionState
           child: SizedBox(height: EventBottomModalTypography.contentBottom),
         ),
       ],
-    );
-  }
-
-  void _syncDayCarouselHandle() {
-    final controller = _dayController;
-    final handle = widget.dayCarouselHandle;
-    if (controller == null || handle == null) return;
-    final days = _attachedDays ??= [for (final p in widget.dayPages!) p.day];
-    handle.attach(controller, days);
-  }
-
-  Widget _buildScheduleBody({
-    required double gap,
-    required int? anchorScheduleIndex,
-    required int visibleCount,
-    bool includeTopPadding = true,
-  }) {
-    if (_useDayCarousel) return _buildDayCarouselSliver(gap: gap);
-    return _buildScheduleSliverList(
-      gap: gap,
-      anchorScheduleIndex: anchorScheduleIndex,
-      visibleCount: visibleCount,
-      includeTopPadding: includeTopPadding,
-    );
-  }
-
-  /// Tageskarussell als Box im Sheet-Scroll.
-  ///
-  /// Der Ablauf bleibt Teil des vertikalen Sheet-Scrolls (Kopf, Bilder und
-  /// Schließen-Geste unverändert). Damit jede Seite eine sinnvolle Höhe hat,
-  /// bekommt das Karussell die Höhe der größten Seite: unsichtbare, aber
-  /// mitgemessene Kopien aller Seiten bestimmen die Stack-Größe, das
-  /// [ChronoPageCarousel] füllt sie. Kein verschachtelter vertikaler Scroll,
-  /// daher keine Konflikte mit dem Sheet; Filterwechsel animieren Kopien und
-  /// sichtbare Seite gleich.
-  Widget _buildDayCarouselSliver({required double gap}) {
-    final pages = widget.dayPages!;
-    final controller = _dayController!;
-    return SliverToBoxAdapter(
-      child: Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Stack(
-          children: [
-            for (var i = 0; i < pages.length; i++)
-              Visibility(
-                visible: false,
-                maintainSize: true,
-                maintainState: true,
-                maintainAnimation: true,
-                child: _buildDayPage(i, gap),
-              ),
-            Positioned.fill(
-              child: ChronoPageCarousel(
-                controller: controller,
-                itemCount: pages.length,
-                showDots: false,
-                itemBuilder: (context, index) => _buildDayPage(index, gap),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDayPage(int index, double gap) {
-    final scheme = Theme.of(context).colorScheme;
-    final pages = widget.dayPages!;
-    final page = pages[index];
-    final all = widget.schedules;
-    final hasVisible = page.schedules.any((s) => _isVisible(s, _filter));
-    final titleStyle = EventBottomModalTypography.bodyStyle(
-      scheme,
-    ).copyWith(color: scheme.onSurfaceVariant, fontWeight: FontWeight.w600);
-
-    return Padding(
-      key: ValueKey('schedule-day-page-$index'),
-      padding: EdgeInsets.fromLTRB(
-        EventBottomModalTypography.contentHorizontal,
-        0,
-        EventBottomModalTypography.contentHorizontal,
-        chronoPageCarouselDotsReserve(context),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(
-              bottom: EventBottomModalTypography.gapLabelBody,
-            ),
-            child: Text(
-              '${AppDateTime.formatLocalFullWeekdayDate(page.day)} '
-              '· Tag ${index + 1} von ${pages.length}',
-              style: titleStyle,
-            ),
-          ),
-          for (var i = 0; i < page.schedules.length; i++)
-            Builder(
-              builder: (context) {
-                final schedule = page.schedules[i];
-                final globalIndex = all.indexWhere((s) => s.id == schedule.id);
-                final next = globalIndex >= 0 && globalIndex + 1 < all.length
-                    ? all[globalIndex + 1]
-                    : null;
-                return _buildScheduleRow(
-                  schedule: schedule,
-                  nextSchedule: next,
-                  gapAfter: gap,
-                  isLast: i == page.schedules.length - 1,
-                );
-              },
-            ),
-          if (page.schedules.isEmpty)
-            Text(
-              'Keine Punkte an diesem Tag.',
-              style: EventBottomModalTypography.bodyStyle(
-                scheme,
-              ).copyWith(color: scheme.onSurfaceVariant),
-            )
-          else if (!hasVisible)
-            Text(
-              'Keine Termine für dein Profil.',
-              style: EventBottomModalTypography.bodyStyle(
-                scheme,
-              ).copyWith(color: scheme.onSurfaceVariant),
-            ),
-        ],
-      ),
     );
   }
 
@@ -589,7 +431,8 @@ class _BottomModalScheduleSectionState
     bool includeTopPadding = true,
   }) {
     final scheme = Theme.of(context).colorScheme;
-    final hasLeadGap = anchorScheduleIndex != null && anchorScheduleIndex > 0;
+    final hasLeadGap =
+        anchorScheduleIndex != null && anchorScheduleIndex > 0;
     final showEmptyMine =
         _filter == EventScheduleListFilter.mine && visibleCount == 0;
     final anchorExtra = anchorScheduleIndex != null ? 1 : 0;
@@ -600,79 +443,81 @@ class _BottomModalScheduleSectionState
       padding: EdgeInsets.only(top: includeTopPadding ? 8 : 0),
       sliver: SliverList(
         delegate: SliverChildBuilderDelegate(
-          (context, index) {
-            if (showEmptyMine && index == 0) {
-              return Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  EventBottomModalTypography.contentHorizontal,
-                  8,
-                  EventBottomModalTypography.contentHorizontal,
-                  0,
-                ),
-                child: Text(
-                  'Keine Termine für dein Profil.',
-                  style: EventBottomModalTypography.bodyStyle(
-                    scheme,
-                  ).copyWith(color: scheme.onSurfaceVariant),
-                ),
-              );
-            }
-
-            final listOffset = showEmptyMine ? 1 : 0;
-            final builderIndex = index - listOffset;
-
-            if (anchorScheduleIndex != null &&
-                builderIndex == anchorScheduleIndex) {
-              return Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: EventBottomModalTypography.contentHorizontal,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (hasLeadGap)
-                      const SizedBox(
-                        height:
-                            EventBottomModalTypography.scheduleNowAnchorLeadGap,
-                      ),
-                    SizedBox(key: _nowAnchorKey, height: 1),
-                  ],
-                ),
-              );
-            }
-
-            final scheduleIndex =
-                anchorScheduleIndex != null &&
-                    builderIndex > anchorScheduleIndex
-                ? builderIndex - 1
-                : builderIndex;
-
-            return RepaintBoundary(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: EventBottomModalTypography.contentHorizontal,
-                ),
-                child: _buildScheduleRow(
-                  schedule: widget.schedules[scheduleIndex],
-                  nextSchedule: scheduleIndex + 1 < widget.schedules.length
-                      ? widget.schedules[scheduleIndex + 1]
-                      : null,
-                  gapAfter: gap,
-                  isLast: scheduleIndex == widget.schedules.length - 1,
+        (context, index) {
+          if (showEmptyMine && index == 0) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(
+                EventBottomModalTypography.contentHorizontal,
+                8,
+                EventBottomModalTypography.contentHorizontal,
+                0,
+              ),
+              child: Text(
+                'Keine Termine für dein Profil.',
+                style: EventBottomModalTypography.bodyStyle(scheme).copyWith(
+                  color: scheme.onSurfaceVariant,
                 ),
               ),
             );
-          },
-          childCount: itemCount,
-          addAutomaticKeepAlives: false,
-          addRepaintBoundaries: false,
-        ),
+          }
+
+          final listOffset = showEmptyMine ? 1 : 0;
+          final builderIndex = index - listOffset;
+
+          if (anchorScheduleIndex != null &&
+              builderIndex == anchorScheduleIndex) {
+            return Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: EventBottomModalTypography.contentHorizontal,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (hasLeadGap)
+                    const SizedBox(
+                      height:
+                          EventBottomModalTypography.scheduleNowAnchorLeadGap,
+                    ),
+                  SizedBox(key: _nowAnchorKey, height: 1),
+                ],
+              ),
+            );
+          }
+
+          final scheduleIndex = anchorScheduleIndex != null &&
+                  builderIndex > anchorScheduleIndex
+              ? builderIndex - 1
+              : builderIndex;
+
+          return RepaintBoundary(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: EventBottomModalTypography.contentHorizontal,
+              ),
+              child: _buildScheduleRow(
+                schedule: widget.schedules[scheduleIndex],
+                nextSchedule: scheduleIndex + 1 < widget.schedules.length
+                    ? widget.schedules[scheduleIndex + 1]
+                    : null,
+                gapAfter: gap,
+                isLast: scheduleIndex == widget.schedules.length - 1,
+              ),
+            ),
+          );
+        },
+        childCount: itemCount,
+        addAutomaticKeepAlives: false,
+        addRepaintBoundaries: false,
+      ),
       ),
     );
   }
 
-  Widget _buildStaticList({required double gap, required int visibleCount}) {
+  Widget _buildStaticList({
+    required double gap,
+    required int visibleCount,
+  }) {
     final scheme = Theme.of(context).colorScheme;
 
     return AnimatedSize(
@@ -703,9 +548,9 @@ class _BottomModalScheduleSectionState
               padding: const EdgeInsets.only(top: AppSpacing.s),
               child: Text(
                 'Keine Termine für dein Profil.',
-                style: EventBottomModalTypography.bodyStyle(
-                  scheme,
-                ).copyWith(color: scheme.onSurfaceVariant),
+                style: EventBottomModalTypography.bodyStyle(scheme).copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
             ),
         ],
@@ -760,8 +605,8 @@ class _ScheduleSectionHeader extends StatelessWidget {
           style: eventLayout
               ? EventBottomModalTypography.scheduleSectionLabel(scheme)
               : Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
+                    color: scheme.onSurfaceVariant,
+                  ),
         ),
         if (showFilterChips) ...[
           const Spacer(),
@@ -889,7 +734,14 @@ class _ScheduleItemCard extends StatelessWidget {
   final bool eventLayout;
   final bool applyPastStyling;
 
-  String _formatTimeRange() => scheduleTimeRangeLabel(schedule, nextSchedule);
+  String _formatTimeRange() {
+    final start = AppDateTime.formatLocalHourMinute(schedule.startTime);
+    if (schedule.endTime != null) {
+      return '$start – ${AppDateTime.formatLocalHourMinute(schedule.endTime!)}';
+    }
+    // Ohne eingetragene Endzeit nur die Startzeit zeigen.
+    return start;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -897,13 +749,8 @@ class _ScheduleItemCard extends StatelessWidget {
     final scheme = theme.colorScheme;
     final description = (schedule.description ?? '').trim();
     final location = (schedule.location ?? '').trim();
-    final mutedColor = scheme.onSurface.withValues(
-      alpha: AppOpacity.secondaryContent,
-    );
-    final isPast = CalendarNowAnchor.scheduleIsPast(
-      schedule,
-      next: nextSchedule,
-    );
+    final mutedColor = scheme.onSurface.withValues(alpha: AppOpacity.secondaryContent);
+    final isPast = CalendarNowAnchor.scheduleIsPast(schedule, next: nextSchedule);
     final usePastStyle = applyPastStyling && isPast;
 
     if (eventLayout) {
@@ -918,23 +765,19 @@ class _ScheduleItemCard extends StatelessWidget {
           ? CalendarPresentationTheme.pastMutedTextColor(context)
           : scheme.onSurface.withValues(alpha: 0.54);
 
-      final titleStyle = EventBottomModalTypography.scheduleCardTitleStyle(
+      final titleStyle = EventBottomModalTypography.scheduleCardTitleStyle(scheme)
+          .copyWith(color: primaryTextColor);
+      final bodyStyle = EventBottomModalTypography.scheduleCardBodyStyle(scheme)
+          .copyWith(color: primaryTextColor);
+      final timeStyle = EventBottomModalTypography.scheduleCardTimeStyle(scheme)
+          .copyWith(color: secondaryTextColor);
+      final locationStyle = EventBottomModalTypography.scheduleCardLocationStyle(
         scheme,
-      ).copyWith(color: primaryTextColor);
-      final bodyStyle = EventBottomModalTypography.scheduleCardBodyStyle(
-        scheme,
-      ).copyWith(color: primaryTextColor);
-      final timeStyle = EventBottomModalTypography.scheduleCardTimeStyle(
-        scheme,
-      ).copyWith(color: secondaryTextColor);
-      final locationStyle =
-          EventBottomModalTypography.scheduleCardLocationStyle(scheme).copyWith(
-            color: usePastStyle
-                ? CalendarPresentationTheme.pastMutedTextColor(context)
-                : EventBottomModalTypography.scheduleCardLocationStyle(
-                    scheme,
-                  ).color,
-          );
+      ).copyWith(
+        color: usePastStyle
+            ? CalendarPresentationTheme.pastMutedTextColor(context)
+            : EventBottomModalTypography.scheduleCardLocationStyle(scheme).color,
+      );
       final locationColor = locationStyle.color!;
 
       return ClipSmoothRect(
@@ -957,8 +800,7 @@ class _ScheduleItemCard extends StatelessWidget {
                     Text(schedule.title, style: titleStyle),
                     if (description.isNotEmpty) ...[
                       const SizedBox(
-                        height:
-                            EventBottomModalTypography.scheduleCardTitleBodyGap,
+                        height: EventBottomModalTypography.scheduleCardTitleBodyGap,
                       ),
                       Text(description, style: bodyStyle),
                     ],
@@ -987,7 +829,12 @@ class _ScheduleItemCard extends StatelessWidget {
                             ),
                             const SizedBox(width: AppSpacing.xs),
                             Expanded(
-                              child: Text(location, style: locationStyle),
+                              child: Text(
+                                location,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: locationStyle,
+                              ),
                             ),
                           ],
                         ),

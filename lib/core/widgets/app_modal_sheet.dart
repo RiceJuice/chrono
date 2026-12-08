@@ -117,16 +117,12 @@ double appSheetHeightBelowSystemUi(BuildContext context) {
 
 /// Aufgaben-Formular — volle Höhe unter der Statusleiste für genug Scrollraum.
 BoxConstraints appModalHomeworkFormSheetConstraints(BuildContext context) {
-  return BoxConstraints.tightFor(
-    height: appSheetHeightBelowSystemUi(context),
-  );
+  return BoxConstraints.tightFor(height: appSheetHeightBelowSystemUi(context));
 }
 
 /// Termin-Formular (Erstellen & Bearbeiten).
 BoxConstraints appModalEventFormSheetConstraints(BuildContext context) {
-  return BoxConstraints.tightFor(
-    height: appSheetHeightBelowSystemUi(context),
-  );
+  return BoxConstraints.tightFor(height: appSheetHeightBelowSystemUi(context));
 }
 
 /// Einheitliche Konfiguration für alle App-Modals / Bottom-Sheets.
@@ -140,9 +136,12 @@ abstract final class AppModalSheet {
     AnimationStyle? sheetAnimationStyle,
     Color? barrierColor,
     Color? backgroundColor,
+    bool isDismissible = true,
+    bool enableDrag = true,
   }) {
     final theme = Theme.of(context);
-    final sheetBg = backgroundColor ??
+    final sheetBg =
+        backgroundColor ??
         theme.bottomSheetTheme.modalBackgroundColor ??
         theme.bottomSheetTheme.backgroundColor ??
         theme.colorScheme.surfaceContainer;
@@ -156,6 +155,8 @@ abstract final class AppModalSheet {
       useRootNavigator: true,
       useSafeArea: false,
       showDragHandle: showDragHandle,
+      isDismissible: isDismissible,
+      enableDrag: enableDrag,
       backgroundColor: sheetBg,
       barrierColor: barrierColor,
       sheetAnimationStyle: sheetAnimationStyle ?? kAppModalSheetMotion,
@@ -188,7 +189,8 @@ class AppModalSheetChrome extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final bg = color ??
+    final bg =
+        color ??
         theme.bottomSheetTheme.modalBackgroundColor ??
         theme.colorScheme.surfaceContainer;
 

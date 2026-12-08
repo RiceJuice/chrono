@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Auswählbare Akzentfarben für den Block-Color-Picker im Kalender-Erscheinungs-
-/// Bottom-Sheet. Eine zentrale Konstante, damit die Palette an einer Stelle
-/// gepflegt werden kann.
+/// Vorgegebene Akzentfarben für Fächer und Kalenderkategorien.
 const List<Color> kCalendarAccentPickerColors = <Color>[
   Color(0xFFEF5350),
   Color(0xFFE93609),

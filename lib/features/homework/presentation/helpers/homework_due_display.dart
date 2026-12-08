@@ -1,4 +1,3 @@
-import 'package:chronoapp/core/time/app_clock.dart';
 import 'package:chronoapp/core/time/app_date_time.dart';
 import 'package:chronoapp/features/calendar/event_editor/presentation/widgets/pickers/event_date_time_pickers.dart';
 import 'package:chronoapp/features/homework/domain/models/homework_task.dart';
@@ -34,7 +33,7 @@ DateTime homeworkTaskDueDeadline(HomeworkTask task) {
 
 bool isHomeworkTaskPastDue({required HomeworkTask task, DateTime? now}) {
   if (task.dueAt == null) return false;
-  final clock = AppDateTime.toLocal(now ?? AppClock.now());
+  final clock = AppDateTime.toLocal(now ?? DateTime.now());
   return !clock.isBefore(homeworkTaskDueDeadline(task));
 }
 
@@ -53,6 +52,6 @@ List<HomeworkTask> visibleHomeworkTasks(
 
 bool isHomeworkTaskOverdue({required HomeworkTask task, DateTime? now}) {
   if (task.isCompleted || task.dueAt == null) return false;
-  final clock = AppDateTime.toLocal(now ?? AppClock.now());
+  final clock = AppDateTime.toLocal(now ?? DateTime.now());
   return task.dueAt!.isBefore(clock);
 }

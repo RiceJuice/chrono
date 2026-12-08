@@ -1,4 +1,3 @@
-import 'package:chronoapp/core/time/app_clock.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
 import 'package:chronoapp/features/homework/domain/models/homework_task.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/filter/calendar/calendar_filtered_entries_providers.dart';
@@ -12,7 +11,6 @@ final nextLessonForSubjectProvider =
         return const AsyncData(null);
       }
 
-      ref.watch(appClockProvider);
       final entriesAsync = ref.watch(filteredCalendarAllEntriesProvider);
       return entriesAsync.when(
         loading: () => const AsyncLoading(),

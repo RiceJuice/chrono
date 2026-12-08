@@ -17,6 +17,7 @@ import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header
 import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/calendar_search_overlay.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/calendar_search_ui_metrics.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/calendar_week_layout_tokens.dart';
+import 'package:cupertino_native_better/cupertino_native_better.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/event_list.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/week_schedule_view.dart';
 import 'package:flutter/foundation.dart';
@@ -30,8 +31,6 @@ import 'package:chronoapp/features/settings/presentation/providers/settings_prof
 
 import '../widgets/calendar_header/calendar_header.dart';
 import '../widgets/calendar_header/calendar_view_mode_overlay.dart';
-import '../widgets/calendar_header/study/calendar_month_navigation.dart';
-import '../widgets/calendar_header/study/calendar_month_picker_overlay.dart';
 import '../widgets/guardian_calendar_privacy_gate.dart';
 
 class CalendarPage extends ConsumerStatefulWidget {
@@ -78,7 +77,6 @@ class _CalendarPageState extends ConsumerState<CalendarPage>
 
   void _openViewModeOverlay() {
     HapticFeedback.mediumImpact();
-    ref.read(calendarMonthPickerOpenProvider.notifier).set(isOpen: false);
     ref.read(calendarViewModeOverlayOpenProvider.notifier).set(isOpen: true);
   }
 
@@ -118,8 +116,16 @@ class _CalendarPageState extends ConsumerState<CalendarPage>
     ref.read(calendarSearchOpenProvider.notifier).open();
   }
 
-  VoidCallback get _appBarSearchHandler =>
-      _useInlineCalendarSearch ? _openSearch : _openShellSearch;
+  /// Auf iOS 26+ sitzt die Suche als Liquid-Glass-Button in der Tab-Bar.
+  /// Im Smartphone-Querformat ist die Tab-Bar ausgeblendet, dann bleibt die
+  /// Lupe im Header.
+  VoidCallback? get _appBarSearchHandler {
+    if (_useInlineCalendarSearch) return _openSearch;
+    final searchInTabBar =
+        PlatformVersion.shouldUseNativeGlass &&
+        !calendarUsePhoneLandscapeChrome(context);
+    return searchInTabBar ? null : _openShellSearch;
+  }
 
   Future<void> _openSearchFilters() async {
     HapticFeedback.heavyImpact();
@@ -579,8 +585,6 @@ class _CalendarPageState extends ConsumerState<CalendarPage>
         onClose: _closeViewModeOverlay,
         onSelected: _onCalendarViewModeChanged,
       ),
-      // Studienversion R01a-A: Monats- und Jahresauswahl unter dem Titel.
-      _buildStudyMonthPicker(),
     ];
 
     if (_useInlineCalendarSearch) {
@@ -601,26 +605,3 @@ class _CalendarPageState extends ConsumerState<CalendarPage>
 }
 
 enum _CalendarBodySurface { calendar, search }
-
-extension on _CalendarPageState {
-  /// Studienversion R01a-A: Monatsmenü unter dem Monatstitel.
-  Widget _buildStudyMonthPicker() {
-    void close() =>
-        ref.read(calendarMonthPickerOpenProvider.notifier).set(isOpen: false);
-    final selectedDay = ref.watch(selectedDayProvider);
-    return CalendarMonthPickerOverlay(
-      isOpen: ref.watch(calendarMonthPickerOpenProvider),
-      displayedMonth: DateTime(selectedDay.year, selectedDay.month),
-      today: AppDateTime.todayLocal(),
-      onClose: close,
-      onMonthSelected: (year, month) {
-        close();
-        selectCalendarDay(ref, dayInMonthKeepingDay(selectedDay, year, month));
-      },
-      onTodaySelected: () {
-        close();
-        selectCalendarDay(ref, AppDateTime.todayLocal());
-      },
-    );
-  }
-}

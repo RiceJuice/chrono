@@ -6,7 +6,6 @@ import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header
 import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/calendar_day_cell.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/calendar_day_spring_interaction.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/calendar_header_entry_range.dart';
-import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/calendar_multi_day_bar.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/calendar_sliding_day_selection.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/calendar_day_marker_pill.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/calendar_week_layout_tokens.dart';
@@ -170,12 +169,6 @@ class _WeekTimetableMobileDayHeaderState
           data: buildCalendarDayMarkers,
           orElse: () => const <DateTime, CalendarDayMarkerData>{},
         );
-    final multiDayPiecesByDate = ref
-        .watch(filteredCalendarEntriesInLocalRangeProvider(headerRange))
-        .maybeWhen(
-          data: buildMultiDayBarPieces,
-          orElse: () => const <DateTime, List<CalendarMultiDayBarPiece>>{},
-        );
     final breakRangeByDate = ref
         .watch(calendarBreakDaysInLocalRangeProvider(headerRange))
         .maybeWhen(
@@ -237,34 +230,6 @@ class _WeekTimetableMobileDayHeaderState
             );
           }
 
-          // Mehrtägige Balken über der gleitenden Auswahl, ohne Interaktion.
-          Widget buildMultiDayBarRow() {
-            return Row(
-              children: List.generate(7, (columnIndex) {
-                final day = AppDateTime.addLocalCalendarDays(monday, columnIndex);
-                final normalizedDay = normalizeCalendarDay(day);
-                return Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.all(kCalendarDayCellMargin),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      clipBehavior: Clip.none,
-                      children: [
-                        CalendarMultiDayBarLayer(
-                          day: normalizedDay,
-                          pieces:
-                              multiDayPiecesByDate[normalizedDay] ??
-                              const <CalendarMultiDayBarPiece>[],
-                          colorResolver: markerColorResolver,
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              }),
-            );
-          }
-
           Widget buildDayRow({required bool useSlidingSelectionOverlay}) {
             return Row(
               children: List.generate(7, (columnIndex) {
@@ -293,11 +258,6 @@ class _WeekTimetableMobileDayHeaderState
                     : CalendarDayVacationShell(
                         breakRangeSegment: breakSegment,
                         breakRangeColor: vacationRangeColor,
-                        day: normalizedDay,
-                        multiDayPieces:
-                            multiDayPiecesByDate[normalizedDay] ??
-                            const <CalendarMultiDayBarPiece>[],
-                        multiDayColorResolver: markerColorResolver,
                         child: dayCell,
                       );
 
@@ -365,7 +325,6 @@ class _WeekTimetableMobileDayHeaderState
                             animate: scrollPreviewDay == null,
                             child: buildDayRow(useSlidingSelectionOverlay: true),
                           ),
-                          buildMultiDayBarRow(),
                         ],
                       )
                     : buildDayRow(useSlidingSelectionOverlay: false),

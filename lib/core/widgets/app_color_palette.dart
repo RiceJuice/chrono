@@ -1,0 +1,455 @@
+import 'package:chronoapp/core/preferences/custom_colors.dart';
+import 'package:chronoapp/core/widgets/app_apply_button.dart';
+import 'package:chronoapp/core/widgets/app_dialog.dart';
+import 'package:chronoapp/core/widgets/app_modal_sheet.dart';
+import 'package:chronoapp/core/widgets/app_toast.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_colorpicker/flutter_colorpicker.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+class AppColorPalette extends ConsumerStatefulWidget {
+  const AppColorPalette({
+    super.key,
+    required this.presets,
+    required this.initialColor,
+    required this.selectedCustomColor,
+    required this.dimension,
+    required this.spacing,
+    required this.shape,
+    required this.onColorChanged,
+    required this.canReset,
+    required this.onResetColor,
+  });
+
+  final List<Widget> presets;
+  final Color initialColor;
+  final Color? selectedCustomColor;
+  final double dimension;
+  final double spacing;
+  final OutlinedBorder shape;
+  final ValueChanged<Color>? onColorChanged;
+  final bool canReset;
+  final Future<void> Function() onResetColor;
+
+  @override
+  ConsumerState<AppColorPalette> createState() => _AppColorPaletteState();
+}
+
+class _AppColorPaletteState extends ConsumerState<AppColorPalette> {
+  static const _nativePicker = MethodChannel('chrono/color_picker');
+  int? _armedColor;
+  bool _picking = false;
+  bool _removing = false;
+
+  @override
+  void didUpdateWidget(covariant AppColorPalette oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_armedColor != widget.selectedCustomColor?.toARGB32()) {
+      _armedColor = null;
+    }
+  }
+
+  Future<void> _addColor() async {
+    if (_picking) return;
+    final onChanged = widget.onColorChanged;
+    setState(() {
+      _armedColor = null;
+      _picking = true;
+    });
+    try {
+      final color = await _pickColor();
+      if (!mounted || color == null) return;
+      onChanged?.call(color);
+      await ref.read(customColorsProvider.notifier).add(color);
+    } catch (_) {
+      if (mounted) {
+        showAppToast(
+          context,
+          'Farbe konnte nicht gespeichert werden.',
+          kind: AppToastKind.error,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
+  Future<Color?> _pickColor() async {
+    final initialColor = widget.initialColor;
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+      final theme = Theme.of(context);
+      final isDark = theme.brightness == Brightness.dark;
+      final tint = isDark
+          ? theme.colorScheme.primary
+          : theme.colorScheme.secondary;
+      try {
+        final argb = await _nativePicker.invokeMethod<int>('pickAndConfirm', {
+          'color': initialColor.toARGB32(),
+          'tint': tint.toARGB32(),
+          'isDark': isDark,
+        });
+        return argb == null ? null : Color(argb);
+      } on MissingPluginException {
+        // An older iOS build can still use the Flutter picker.
+      } on PlatformException {
+        // Use the Flutter picker if UIKit could not present its picker.
+      }
+    }
+    if (!mounted) return null;
+    return AppModalSheet.show<Color>(
+      context: context,
+      builder: (_) => _CustomColorSheet(initialColor),
+    );
+  }
+
+  Future<void> _confirmRemoval(int color) async {
+    final isSelected =
+        widget.canReset && widget.selectedCustomColor?.toARGB32() == color;
+    final confirmed = await showAppConfirmDialog(
+      context: context,
+      title: 'Eigene Farbe löschen?',
+      message: isSelected
+          ? 'Für diese Auswahl wird die Standardfarbe verwendet.'
+          : null,
+      content: Padding(
+        padding: EdgeInsets.only(top: isSelected ? 0 : 12),
+        child: _ColorPreview(Color(color)),
+      ),
+      confirmLabel: 'Löschen',
+      confirmRole: AppDialogActionRole.destructive,
+    );
+    if (mounted && confirmed) await _removeColor(color);
+  }
+
+  void _tapColor(int color, ValueChanged<Color> onChanged) {
+    if (_armedColor == color) {
+      HapticFeedback.mediumImpact();
+      _removeColor(color);
+    } else if (widget.selectedCustomColor?.toARGB32() == color) {
+      setState(() => _armedColor = color);
+    } else {
+      if (_armedColor != null) setState(() => _armedColor = null);
+      onChanged(Color(color));
+    }
+  }
+
+  Future<void> _removeColor(int color) async {
+    if (_removing) return;
+    setState(() {
+      _armedColor = null;
+      _removing = true;
+    });
+    try {
+      await _removeSavedColor(color);
+    } finally {
+      if (mounted) setState(() => _removing = false);
+    }
+  }
+
+  Future<void> _removeSavedColor(int color) async {
+    try {
+      await ref.read(customColorsProvider.notifier).remove(color);
+    } catch (_) {
+      if (mounted) {
+        showAppToast(
+          context,
+          'Farbe konnte nicht gelöscht werden.',
+          kind: AppToastKind.error,
+        );
+      }
+      return;
+    }
+    if (!mounted ||
+        !widget.canReset ||
+        widget.selectedCustomColor?.toARGB32() != color) {
+      return;
+    }
+    await _resetColor();
+  }
+
+  Future<void> _resetColor() async {
+    if (_armedColor != null) setState(() => _armedColor = null);
+    try {
+      await widget.onResetColor();
+    } catch (_) {
+      if (mounted) {
+        showAppToast(
+          context,
+          'Standardfarbe konnte nicht übernommen werden.',
+          kind: AppToastKind.error,
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ref.watch(customColorsProvider).value ?? const <int>[];
+    final scheme = Theme.of(context).colorScheme;
+    final onChanged = _picking || _removing ? null : widget.onColorChanged;
+    final selected = widget.selectedCustomColor?.toARGB32();
+    final customTiles = [
+      for (final color in colors)
+        _PaletteTile(
+          key: ValueKey(color),
+          label: _armedColor == color
+              ? 'Farbe ${_hex(color)} löschen'
+              : 'Eigene Farbe ${_hex(color)}',
+          dimension: widget.dimension,
+          shape: widget.shape,
+          background: Color(color),
+          icon: _armedColor == color
+              ? Icons.delete_outline_rounded
+              : selected == color
+              ? Icons.check_rounded
+              : null,
+          selected: selected == color,
+          hint: _armedColor == color
+              ? null
+              : selected == color
+              ? 'Erneut tippen zeigt die Löschoption'
+              : 'Zum Löschen gedrückt halten',
+          onPressed: onChanged == null
+              ? null
+              : () => _tapColor(color, onChanged),
+          onRemove: onChanged == null ? null : () => _confirmRemoval(color),
+        ),
+      _PaletteTile(
+        label: 'Eigene Farbe hinzufügen',
+        dimension: widget.dimension,
+        shape: widget.shape,
+        background: scheme.surfaceContainerHighest,
+        icon: Icons.add,
+        onPressed: onChanged == null ? null : _addColor,
+      ),
+    ];
+
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: widget.spacing,
+      runSpacing: widget.spacing,
+      children: [
+        ...widget.presets.take(widget.presets.length - 1),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: widget.spacing,
+          children: [widget.presets.last, customTiles.first],
+        ),
+        ...customTiles.skip(1),
+        _PaletteTile(
+          label: 'Auf Standardfarbe zurücksetzen',
+          dimension: widget.dimension,
+          shape: widget.shape,
+          background: scheme.surfaceContainerHighest,
+          icon: Icons.restart_alt_rounded,
+          onPressed: onChanged != null && widget.canReset ? _resetColor : null,
+        ),
+      ],
+    );
+  }
+
+  String _hex(int color) =>
+      '#${(color & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
+}
+
+class _PaletteTile extends StatelessWidget {
+  const _PaletteTile({
+    super.key,
+    required this.label,
+    required this.dimension,
+    required this.shape,
+    required this.background,
+    required this.icon,
+    required this.onPressed,
+    this.onRemove,
+    this.hint,
+    this.selected = false,
+  });
+
+  final String label;
+  final double dimension;
+  final OutlinedBorder shape;
+  final Color background;
+  final IconData? icon;
+  final VoidCallback? onPressed;
+  final VoidCallback? onRemove;
+  final String? hint;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final foreground =
+        ThemeData.estimateBrightnessForColor(background) == Brightness.dark
+        ? Colors.white
+        : Colors.black87;
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      enabled: onPressed != null,
+      hint: onRemove == null ? null : hint,
+      child: Tooltip(
+        message: label,
+        triggerMode: onRemove == null ? null : TooltipTriggerMode.manual,
+        child: SizedBox.square(
+          dimension: dimension,
+          child: Material(
+            color: background,
+            shape: shape.copyWith(
+              side: BorderSide(color: scheme.outlineVariant),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              customBorder: shape,
+              onTap: onPressed,
+              onLongPress: onRemove,
+              onSecondaryTap: onRemove,
+              child: Icon(
+                icon,
+                color: onPressed == null
+                    ? foreground.withValues(alpha: 0.4)
+                    : foreground,
+                size: dimension * 0.55,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ColorPreview extends StatelessWidget {
+  const _ColorPreview(this.color);
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: color,
+        border: Border.all(color: Theme.of(context).colorScheme.outline),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: const SizedBox.square(dimension: 32),
+    );
+  }
+}
+
+class _CustomColorSheet extends StatefulWidget {
+  const _CustomColorSheet(this.initialColor);
+
+  final Color initialColor;
+
+  @override
+  State<_CustomColorSheet> createState() => _CustomColorSheetState();
+}
+
+class _CustomColorSheetState extends State<_CustomColorSheet> {
+  late HSVColor _color = HSVColor.fromColor(widget.initialColor.withAlpha(255));
+
+  void _updateColor(HSVColor color) => setState(() => _color = color);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = _color.toColor();
+
+    return AppModalSheetChrome(
+      constraints: BoxConstraints(
+        maxHeight: appSheetHeightBelowSystemUi(context),
+      ),
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            24,
+            20,
+            24,
+            20 + appSheetViewMediaQuery(context).viewPadding.bottom,
+          ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 320),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Eigene Farbe hinzufügen',
+                    style: theme.textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 16),
+                  // The wheel's selection handle extends beyond its edge.
+                  Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 200),
+                      child: AspectRatio(
+                        aspectRatio: 1,
+                        child: Semantics(
+                          label: 'Farbkreis für Farbton und Sättigung',
+                          child: ColorPickerArea(
+                            _color.withValue(1),
+                            (color) =>
+                                _updateColor(color.withValue(_color.value)),
+                            PaletteType.hueWheel,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      _ColorPreview(color),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Helligkeit',
+                              style: theme.textTheme.labelLarge,
+                            ),
+                            Semantics(
+                              label: 'Helligkeit',
+                              child: Slider(
+                                value: _color.value,
+                                onChanged: (value) =>
+                                    _updateColor(_color.withValue(value)),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  OverflowBar(
+                    alignment: MainAxisAlignment.end,
+                    overflowAlignment: OverflowBarAlignment.end,
+                    spacing: 8,
+                    overflowSpacing: 8,
+                    children: [
+                      AppApplyButton.cancel(
+                        onPressed: () => Navigator.pop(context),
+                      ),
+                      AppApplyButton(
+                        label: 'Hinzufügen',
+                        onPressed: () => Navigator.pop(context, color),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -24,9 +24,7 @@ class _ActivePicker {
 
   @override
   bool operator ==(Object other) {
-    return other is _ActivePicker &&
-        other.field == field &&
-        other.type == type;
+    return other is _ActivePicker && other.field == field && other.type == type;
   }
 
   @override
@@ -74,15 +72,15 @@ class _EventDatetimeSectionState extends State<EventDatetimeSection> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final island = EventFormIsland(
+      header: widget.showRequiredHint ? 'Zeitraum (Pflicht)' : 'Zeitraum',
       children: [
         Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _ExpandableDatetimeBlock(
-              label: widget.timeOnly ? 'Beginn (Uhrzeit)' : 'Beginn',
+              label: 'Beginn',
               value: widget.state.startTime,
               showDatePicker: !widget.timeOnly,
               isDateActive: _isActive(_DatetimeField.start, _PickerType.date),
@@ -133,11 +131,11 @@ class _EventDatetimeSectionState extends State<EventDatetimeSection> {
               ),
             ),
             const Padding(
-              padding: EdgeInsets.symmetric(horizontal: AppSpacing.l),
+              padding: EdgeInsets.only(left: AppSpacing.l),
               child: AppHairlineDivider.horizontal(),
             ),
             _ExpandableDatetimeBlock(
-              label: widget.timeOnly ? 'Ende (Uhrzeit)' : 'Ende',
+              label: 'Ende',
               value: widget.state.endTime,
               showDatePicker: !widget.timeOnly,
               isDateActive: _isActive(_DatetimeField.end, _PickerType.date),
@@ -158,14 +156,14 @@ class _EventDatetimeSectionState extends State<EventDatetimeSection> {
                     minute: local.minute,
                   );
                   if (!newEnd.isAfter(widget.state.startTime)) {
-                    newEnd =
-                        widget.state.startTime.add(const Duration(hours: 1));
+                    newEnd = widget.state.startTime.add(
+                      const Duration(hours: 1),
+                    );
                   }
                   widget.onChanged(widget.state.copyWith(endTime: newEnd));
                 },
-                onTimeChanged: (picked) => widget.onChanged(
-                  widget.state.copyWith(endTime: picked),
-                ),
+                onTimeChanged: (picked) =>
+                    widget.onChanged(widget.state.copyWith(endTime: picked)),
               ),
             ),
           ],
@@ -173,23 +171,7 @@ class _EventDatetimeSectionState extends State<EventDatetimeSection> {
       ],
     );
 
-    if (!widget.showRequiredHint) return island;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: AppSpacing.s),
-          child: Text(
-            'Uhrzeiten (Pflicht)',
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-          ),
-        ),
-        island,
-      ],
-    );
+    return island;
   }
 
   Widget? _buildExpandedPicker({
@@ -202,15 +184,11 @@ class _EventDatetimeSectionState extends State<EventDatetimeSection> {
     final active = _activePicker;
     if (active == null || active.field != field) return null;
 
-    final scheme = Theme.of(context).colorScheme;
     final dayAnchor = AppDateTime.localDay(value);
 
     Widget picker;
     if (active.type == _PickerType.date && showDatePicker) {
-      picker = EventInlineDatePicker(
-        value: value,
-        onChanged: onDateChanged,
-      );
+      picker = EventInlineDatePicker(value: value, onChanged: onDateChanged);
     } else if (active.type == _PickerType.time) {
       picker = EventInlineTimePicker(
         value: value,
@@ -221,10 +199,7 @@ class _EventDatetimeSectionState extends State<EventDatetimeSection> {
       return null;
     }
 
-    return ColoredBox(
-      color: scheme.surfaceContainerHigh,
-      child: picker,
-    );
+    return picker;
   }
 }
 
@@ -251,7 +226,7 @@ class _ExpandableDatetimeBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dateLabel = EventDateTimePickers.formatDate(value);
+    final dateLabel = EventDateTimePickers.formatDateShort(value);
     final timeLabel = AppDateTime.formatLocalHourMinute(value);
     final isExpanded = expandedPicker != null;
 
@@ -261,23 +236,29 @@ class _ExpandableDatetimeBlock extends StatelessWidget {
       children: [
         EventFormIslandRow(
           label: label,
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (showDatePicker) ...[
+          // Schmale Displays / grosse Schrift: Pills verkleinern statt
+          // ueberlaufen.
+          trailing: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerRight,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (showDatePicker) ...[
+                  EventPickerPill(
+                    label: dateLabel,
+                    isActive: isDateActive,
+                    onTap: onToggleDate,
+                  ),
+                  const SizedBox(width: AppSpacing.s),
+                ],
                 EventPickerPill(
-                  label: dateLabel,
-                  isActive: isDateActive,
-                  onTap: onToggleDate,
+                  label: timeLabel,
+                  isActive: isTimeActive,
+                  onTap: onToggleTime,
                 ),
-                const SizedBox(width: AppSpacing.s),
               ],
-              EventPickerPill(
-                label: timeLabel,
-                isActive: isTimeActive,
-                onTap: onToggleTime,
-              ),
-            ],
+            ),
           ),
         ),
         AnimatedSize(

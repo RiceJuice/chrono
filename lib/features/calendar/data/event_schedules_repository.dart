@@ -26,33 +26,6 @@ class EventSchedulesRepository {
         .map(_mapRows);
   }
 
-  /// IDs aller Termine mit mindestens einem Ablaufplan-Eintrag.
-  ///
-  /// Studienversion R13: eine gebündelte Abfrage für die Tagesliste statt
-  /// eines Streams je Karte; nutzt den Index auf `event_id`.
-  Stream<Set<String>> watchEventIdsWithSchedules() {
-    return _db
-        .watch(
-          '''
-          SELECT DISTINCT event_id
-          FROM $kEventSchedulesTable
-          WHERE event_id IS NOT NULL AND event_id != ''
-          ''',
-          triggerOnTables: const {kEventSchedulesTable},
-        )
-        .map(eventIdsFromRows);
-  }
-
-  /// Liest die Spalte `event_id` aus [rows]; leere Werte entfallen.
-  static Set<String> eventIdsFromRows(Iterable<Map<String, Object?>> rows) {
-    final ids = <String>{};
-    for (final row in rows) {
-      final id = row['event_id'];
-      if (id is String && id.isNotEmpty) ids.add(id);
-    }
-    return ids;
-  }
-
   List<EventSchedule> _mapRows(ResultSet rows) {
     final out = <EventSchedule>[];
     for (final row in rows) {

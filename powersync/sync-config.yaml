@@ -27,8 +27,7 @@ streams:
         diet,
         image_paths,
         series_id,
-        recurrence_id,
-        is_trip
+        recurrence_id
       FROM calendar_events
 
   appointments_calendar_series:

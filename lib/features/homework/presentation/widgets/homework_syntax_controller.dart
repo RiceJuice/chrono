@@ -16,7 +16,8 @@ class HomeworkSyntaxController extends TextEditingController {
 
   List<HomeworkFragment> _fragments;
 
-  List<HomeworkFragment> get fragments => List<HomeworkFragment>.unmodifiable(_fragments);
+  List<HomeworkFragment> get fragments =>
+      List<HomeworkFragment>.unmodifiable(_fragments);
 
   void updateDocument({
     required List<HomeworkFragment> fragments,

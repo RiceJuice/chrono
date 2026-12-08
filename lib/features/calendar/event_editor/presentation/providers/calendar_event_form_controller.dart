@@ -40,7 +40,6 @@ class CalendarEventFormController {
         endTime: state.endTime,
         seriesEdit: state.seriesEdit,
         mode: mode,
-        type: state.type,
         choir: state.choir,
         voices: state.voices,
         schoolTrack: state.schoolTrack,

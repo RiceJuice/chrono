@@ -1,7 +1,11 @@
-import 'package:chronoapp/core/theme/theme_tokens.dart';
 import 'package:flutter/material.dart';
 
-/// Pill-förmiger Auswahl-Button auf [surfaceContainerHighest].
+import '../event_form_style.dart';
+
+/// Datum-/Uhrzeit-Schaltflaeche wie in der Apple-Kalender-App.
+///
+/// Graue Fuellung; ist der zugehoerige Picker offen, wird der Text in der
+/// Akzentfarbe dargestellt.
 class EventPickerPill extends StatelessWidget {
   const EventPickerPill({
     super.key,
@@ -14,30 +18,33 @@ class EventPickerPill extends StatelessWidget {
   final VoidCallback onTap;
   final bool isActive;
 
+  static const double _radius = 8;
+
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final theme = Theme.of(context);
-    final bg = isActive ? scheme.primary : scheme.surfaceContainerHighest;
-    final fg = isActive ? scheme.onPrimary : scheme.onSurface;
+    final fg = isActive ? eventFormTint(context) : eventFormLabel(context);
 
-    return Material(
-      color: bg,
-      borderRadius: BorderRadius.circular(AppRadius.pill),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadius.pill),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.m,
-            vertical: AppSpacing.s,
-          ),
-          child: Text(
-            label,
-            style: theme.textTheme.labelLarge?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: fg,
+    return Semantics(
+      button: true,
+      selected: isActive,
+      child: Material(
+        color: eventFormFill(context),
+        borderRadius: BorderRadius.circular(_radius),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          splashFactory: eventFormUsesCupertino(context)
+              ? NoSplash.splashFactory
+              : null,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+            child: AnimatedDefaultTextStyle(
+              duration: const Duration(milliseconds: 160),
+              style: eventFormBodyStyle(context).copyWith(
+                color: fg,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+              child: Text(label, maxLines: 1),
             ),
           ),
         ),

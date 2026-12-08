@@ -1,5 +1,4 @@
 import 'package:chronoapp/core/auth/auth_user_id_provider.dart';
-import 'package:chronoapp/core/time/app_clock.dart';
 import 'package:chronoapp/core/database/database_provider.dart';
 import 'package:chronoapp/core/time/app_date_time.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
@@ -131,7 +130,6 @@ final homeworkPeerDismissalsProvider =
 
 final pendingPeerSuggestionsProvider =
     Provider<AsyncValue<List<HomeworkPeerSuggestion>>>((ref) {
-  ref.watch(appClockProvider);
   final today = AppDateTime.todayLocal();
   final profileId = ref.watch(effectiveHomeworkProfileIdProvider);
   if (profileId == null || profileId.isEmpty) {
@@ -182,7 +180,6 @@ class HandledPeerSuggestionKeysNotifier extends Notifier<Set<String>> {
 }
 
 final currentLessonProvider = Provider<AsyncValue<CalendarEntry?>>((ref) {
-  ref.watch(appClockProvider);
   final today = AppDateTime.todayLocal();
   final entries = ref.watch(filteredCalendarEntriesForDayProvider(today));
   return entries.whenData((list) => pickCurrentLesson(entries: list));
@@ -197,16 +194,10 @@ final homeworkTasksProvider =
   HomeworkTasksNotifier.new,
 );
 
-/// Uhr der Hausaufgabenliste: jede Minute und sofort bei neuer Studienzeit.
-final homeworkListClockProvider = StreamProvider<DateTime>((ref) {
-  ref.watch(appClockProvider);
-  return _homeworkListClockTicks();
+final homeworkListClockProvider = StreamProvider<DateTime>((ref) async* {
+  yield DateTime.now();
+  yield* Stream.periodic(const Duration(minutes: 1), (_) => DateTime.now());
 });
-
-Stream<DateTime> _homeworkListClockTicks() async* {
-  yield AppClock.now();
-  yield* Stream.periodic(const Duration(minutes: 1), (_) => AppClock.now());
-}
 
 final visibleHomeworkTasksProvider = Provider<AsyncValue<List<HomeworkTask>>>(
   (ref) {

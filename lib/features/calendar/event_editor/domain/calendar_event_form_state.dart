@@ -12,7 +12,6 @@ class CalendarEventFormState {
     required this.startTime,
     required this.endTime,
     this.choir = BackendChoir.unknown,
-    this.additionalChoirs = const <BackendChoir>[],
     this.voices = const <BackendVoice>[],
     this.schoolTrack = BackendSchoolTrack.unknown,
     this.className,
@@ -20,7 +19,6 @@ class CalendarEventFormState {
     this.seriesEdit,
     this.subjectId,
     this.imagePaths = const <String>[],
-    this.isTrip = false,
   });
 
   String eventName;
@@ -31,10 +29,6 @@ class CalendarEventFormState {
   DateTime startTime;
   DateTime endTime;
   BackendChoir choir;
-
-  /// Weitere Chöre des Termins neben [choir]. Die Auswahl bearbeitet nur
-  /// [choir]; diese Chöre bleiben beim Speichern erhalten.
-  final List<BackendChoir> additionalChoirs;
   List<BackendVoice> voices;
   BackendSchoolTrack schoolTrack;
   String? className;
@@ -48,26 +42,6 @@ class CalendarEventFormState {
 
   /// Supabase-Storage-Pfade im Bucket [calendar_images].
   final List<String> imagePaths;
-
-  /// Konzert- oder Reisetermin (`is_trip`), nur für Typ [CalendarEntryType.event].
-  final bool isTrip;
-
-  /// [choir] gefolgt von [additionalChoirs], ohne Unbekannte und Duplikate.
-  List<BackendChoir> get allChoirs {
-    final out = <BackendChoir>[];
-    for (final c in [choir, ...additionalChoirs]) {
-      if (c != BackendChoir.unknown && !out.contains(c)) out.add(c);
-    }
-    return out;
-  }
-
-  /// Hinweistext zu weiteren Chören, die die Auswahl nicht anzeigt.
-  String? get additionalChoirsHint {
-    final others = allChoirs.where((c) => c != choir).toList();
-    if (others.isEmpty) return null;
-    final labels = others.map((c) => c.displayLabel).join(', ');
-    return 'Weitere Chöre: $labels (bleiben erhalten)';
-  }
 
   bool get isRecurringEntry => seriesEdit != null;
 
@@ -101,7 +75,6 @@ class CalendarEventFormState {
     DateTime? startTime,
     DateTime? endTime,
     BackendChoir? choir,
-    List<BackendChoir>? additionalChoirs,
     List<BackendVoice>? voices,
     BackendSchoolTrack? schoolTrack,
     String? className,
@@ -109,7 +82,6 @@ class CalendarEventFormState {
     CalendarSeriesEditState? seriesEdit,
     String? subjectId,
     List<String>? imagePaths,
-    bool? isTrip,
     bool clearClassName = false,
     bool clearSeriesEdit = false,
     bool clearSubjectId = false,
@@ -123,7 +95,6 @@ class CalendarEventFormState {
       startTime: startTime ?? this.startTime,
       endTime: endTime ?? this.endTime,
       choir: choir ?? this.choir,
-      additionalChoirs: additionalChoirs ?? this.additionalChoirs,
       voices: voices ?? this.voices,
       schoolTrack: schoolTrack ?? this.schoolTrack,
       className: clearClassName ? null : (className ?? this.className),
@@ -131,7 +102,6 @@ class CalendarEventFormState {
       seriesEdit: clearSeriesEdit ? null : (seriesEdit ?? this.seriesEdit),
       subjectId: clearSubjectId ? null : (subjectId ?? this.subjectId),
       imagePaths: imagePaths ?? this.imagePaths,
-      isTrip: isTrip ?? this.isTrip,
     );
   }
 }
