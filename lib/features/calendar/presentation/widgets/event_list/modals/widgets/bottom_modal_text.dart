@@ -1,4 +1,5 @@
 import 'package:chronoapp/core/time/app_date_time.dart';
+import 'package:chronoapp/features/calendar/domain/calendar_entry_time_rows.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/calendar_accent_overrides_provider.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/event_schedules_providers.dart';
@@ -16,10 +17,7 @@ import 'package:chronoapp/features/calendar/presentation/widgets/event_list/moda
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-enum BottomModalTextLayout {
-  standard,
-  event,
-}
+enum BottomModalTextLayout { standard, event }
 
 /// Welcher Abschnitt des Event-Textblocks gerendert wird (Sliver-Layout).
 enum BottomModalEventTextPart {
@@ -183,7 +181,9 @@ class _EventBottomModalTextContent extends ConsumerWidget {
                 );
               },
               loading: () => const Padding(
-                padding: EdgeInsets.only(top: EventBottomModalTypography.gapSection),
+                padding: EdgeInsets.only(
+                  top: EventBottomModalTypography.gapSection,
+                ),
                 child: SizedBox(
                   height: 40,
                   child: Center(
@@ -228,8 +228,15 @@ class _EventInlineInfoSection extends StatelessWidget {
   }
 
   String _formatTimeRange() {
-    return '${AppDateTime.formatLocalHourMinute(startTime)} – '
-        '${AppDateTime.formatLocalHourMinute(endTime)} Uhr';
+    final local = startTime.toLocal();
+    final hasClock =
+        !(local.hour == 0 && local.minute == 0 && local.second == 0);
+    return calendarTimeRangeText(
+      start: startTime,
+      end: endTime,
+      hasClockTime: hasClock,
+      suffix: ' Uhr',
+    );
   }
 
   @override
@@ -295,12 +302,7 @@ class _EventInlineInfoRow extends StatelessWidget {
           ),
         ),
         const SizedBox(width: EventBottomModalTypography.inlineInfoIconGap),
-        Expanded(
-          child: Text(
-            text,
-            style: textStyle,
-          ),
-        ),
+        Expanded(child: Text(text, style: textStyle)),
       ],
     );
   }
@@ -354,7 +356,12 @@ class _StandardBottomModalTextContent extends ConsumerWidget {
         : null;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(AppSpacing.l, _kContentTop, AppSpacing.l, 0),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.l,
+        _kContentTop,
+        AppSpacing.l,
+        0,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -371,10 +378,7 @@ class _StandardBottomModalTextContent extends ConsumerWidget {
             const SizedBox(height: AppSpacing.s),
           ],
           if (titleSuffix == null)
-            Text(
-              lessonTitle,
-              style: titleStyle ?? theme.textTheme.titleLarge,
-            )
+            Text(lessonTitle, style: titleStyle ?? theme.textTheme.titleLarge)
           else
             Text.rich(
               TextSpan(
@@ -393,8 +397,7 @@ class _StandardBottomModalTextContent extends ConsumerWidget {
             ),
           const SizedBox(height: AppSpacing.m),
           Text(
-            '${AppDateTime.formatLocalHourMinute(entry.startTime)} – '
-            '${AppDateTime.formatLocalHourMinute(entry.endTime)} Uhr',
+            calendarEntryTimeRangeText(entry, suffix: ' Uhr'),
             style: theme.textTheme.bodyLarge?.copyWith(
               fontWeight: FontWeight.w600,
             ),

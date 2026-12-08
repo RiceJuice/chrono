@@ -19,6 +19,9 @@ class EventCard extends StatefulWidget {
   final CalendarEntry entry;
   final bool applyPastStyling;
   final bool showTimeColumn;
+
+  /// Tag der Liste (lokal); bestimmt bei Reisen die Zeiten der Zeitspalte.
+  final DateTime? day;
   final bool weekGridCompact;
   final bool? showInlineTimeRange;
   final double? listTileHorizontalPadding;
@@ -35,6 +38,7 @@ class EventCard extends StatefulWidget {
     required this.entry,
     this.applyPastStyling = false,
     this.showTimeColumn = true,
+    this.day,
     this.weekGridCompact = false,
     this.showInlineTimeRange,
     this.listTileHorizontalPadding,
@@ -92,11 +96,11 @@ class _EventCardState extends State<EventCard> {
     required bool showScheduleIndicator,
   }) {
     final scheme = theme.colorScheme;
-    final hasImageCandidate = !widget.homeWidgetSnapshot &&
+    final hasImageCandidate =
+        !widget.homeWidgetSnapshot &&
         ((entry.imageUrls?.isNotEmpty ?? false) ||
             (entry.imagePaths?.isNotEmpty ?? false));
-    final wantTimeRange =
-        widget.showInlineTimeRange ?? !widget.showTimeColumn;
+    final wantTimeRange = widget.showInlineTimeRange ?? !widget.showTimeColumn;
     final trimmedLocation = (entry.location ?? '').trim();
     final hasDescription = entry.displayDescription.isNotEmpty;
 
@@ -158,6 +162,7 @@ class _EventCardState extends State<EventCard> {
                     ),
                     child: TimeColumn(
                       entry: entry,
+                      day: widget.day,
                       textColor: style.timeTextColor,
                       alignToContentHeight: true,
                       suppressEdgeNudge: widget.modalHeaderPreview,
@@ -203,8 +208,8 @@ class _EventCardState extends State<EventCard> {
                                   ),
                                   if (trimmedLocation.isNotEmpty) ...[
                                     const SizedBox(
-                                      height:
-                                          AppDimensions.eventCardDescriptionSpacing,
+                                      height: AppDimensions
+                                          .eventCardDescriptionSpacing,
                                     ),
                                     CalendarEntryLocationRow(
                                       location: trimmedLocation,
@@ -214,8 +219,8 @@ class _EventCardState extends State<EventCard> {
                                     ),
                                   ] else if (hasDescription) ...[
                                     const SizedBox(
-                                      height:
-                                          AppDimensions.eventCardDescriptionSpacing,
+                                      height: AppDimensions
+                                          .eventCardDescriptionSpacing,
                                     ),
                                     Text(
                                       entry.displayDescription,
@@ -230,7 +235,8 @@ class _EventCardState extends State<EventCard> {
                                   ],
                                   if (wantTimeRange) ...[
                                     SizedBox(
-                                      height: trimmedLocation.isNotEmpty ||
+                                      height:
+                                          trimmedLocation.isNotEmpty ||
                                               hasDescription
                                           ? 6
                                           : 4,

@@ -1,3 +1,4 @@
+import 'package:chronoapp/features/calendar/domain/calendar_entry_span.dart';
 import 'package:chronoapp/features/calendar/domain/layout/school_track_lane_order.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/calendar_now_anchor.dart';
@@ -11,12 +12,15 @@ sealed class DayScheduleListItem {
 }
 
 final class DayScheduleSingleItem extends DayScheduleListItem {
-  const DayScheduleSingleItem(this.entry);
+  const DayScheduleSingleItem(this.entry, {this.sortStart});
 
   final CalendarEntry entry;
 
+  /// Sichtbarer Beginn an diesem Tag (mehrtägige Termine), sonst `null`.
+  final DateTime? sortStart;
+
   @override
-  DateTime get sortStartTime => entry.startTime;
+  DateTime get sortStartTime => sortStart ?? entry.startTime;
 
   @override
   Iterable<CalendarEntry> get entries => [entry];
@@ -37,6 +41,7 @@ final class DayScheduleLessonRowItem extends DayScheduleListItem {
 List<DayScheduleListItem> buildDayScheduleListItems({
   required List<CalendarEntry> entries,
   required List<String> ownSchoolTracks,
+  DateTime? day,
 }) {
   if (entries.isEmpty) return const [];
 
@@ -45,21 +50,35 @@ List<DayScheduleListItem> buildDayScheduleListItems({
     ownSchoolTracks: ownSchoolTracks,
   );
   final groupedLessonIds = <String>{
-    for (final group in lessonGroups) for (final lesson in group) lesson.id,
+    for (final group in lessonGroups)
+      for (final lesson in group) lesson.id,
   };
 
-  final items = <DayScheduleListItem>[
-    for (final entry in entries)
-      if (!groupedLessonIds.contains(entry.id))
-        DayScheduleSingleItem(entry),
-    for (final group in lessonGroups) DayScheduleLessonRowItem(group),
-  ]..sort((a, b) {
-    final byStart = a.sortStartTime.compareTo(b.sortStartTime);
-    if (byStart != 0) return byStart;
-    return _stableItemOrder(a).compareTo(_stableItemOrder(b));
-  });
+  final items =
+      <DayScheduleListItem>[
+        for (final entry in entries)
+          if (!groupedLessonIds.contains(entry.id))
+            DayScheduleSingleItem(
+              entry,
+              sortStart: _sortStartOnDay(entry, day),
+            ),
+        for (final group in lessonGroups) DayScheduleLessonRowItem(group),
+      ]..sort((a, b) {
+        final byStart = a.sortStartTime.compareTo(b.sortStartTime);
+        if (byStart != 0) return byStart;
+        return _stableItemOrder(a).compareTo(_stableItemOrder(b));
+      });
 
   return items;
+}
+
+/// Mehrtägige Termine (Reisen) werden an jedem Reisetag nach dem sichtbaren
+/// Beginn dieses Tages sortiert (erster Tag: Abfahrt, Folgetage: Tagesbeginn).
+DateTime? _sortStartOnDay(CalendarEntry entry, DateTime? day) {
+  if (day == null || entry.type == CalendarEntryType.lesson) return null;
+  final span = calendarEntrySpan(entry);
+  if (!span.isMultiDay) return null;
+  return calendarEntryDayInfo(entry, day)?.visibleStart;
 }
 
 int entryIndexForNowAnchorInDayItems(List<DayScheduleListItem> items) {

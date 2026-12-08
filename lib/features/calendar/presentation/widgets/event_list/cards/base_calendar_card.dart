@@ -17,12 +17,16 @@ class BaseCalendarCard extends StatelessWidget {
   final bool applyPastStyling;
   final Color? backgroundColor;
   final EdgeInsetsGeometry contentPadding;
+
   /// Akzentfarbe für den farbigen Streifen links; `null` = kein Streifen.
   final Color? leadingIndicatorColor;
   final bool showChoirAboveTitle;
   final double? titleFontSize;
   final FontWeight? titleFontWeight;
   final bool showTimeColumn;
+
+  /// Tag der Liste (lokal); bestimmt bei Reisen die Zeiten der Zeitspalte.
+  final DateTime? day;
   final bool weekGridCompact;
 
   /// Horizontaler Außenabstand der Zeile im Listen-Modus ([ListTile.contentPadding]).
@@ -69,6 +73,7 @@ class BaseCalendarCard extends StatelessWidget {
     this.titleFontSize,
     this.titleFontWeight,
     this.showTimeColumn = true,
+    this.day,
     this.weekGridCompact = false,
     this.listTileHorizontalPadding,
     this.showInlineTimeRange,
@@ -124,7 +129,9 @@ class BaseCalendarCard extends StatelessWidget {
                         color: leadingIndicatorColor!,
                         emphasized: assessmentKind != null,
                       ),
-                      const SizedBox(width: CalendarCardLeadingIndicator.gapAfterBar),
+                      const SizedBox(
+                        width: CalendarCardLeadingIndicator.gapAfterBar,
+                      ),
                     ],
                     Expanded(
                       child: Align(
@@ -150,8 +157,7 @@ class BaseCalendarCard extends StatelessWidget {
       );
     }
 
-    final rowHorizontalPadding =
-        listTileHorizontalPadding ?? AppSpacing.l;
+    final rowHorizontalPadding = listTileHorizontalPadding ?? AppSpacing.l;
     final contentInsets = contentPadding.resolve(Directionality.of(context));
 
     void onCardTap() {
@@ -185,6 +191,7 @@ class BaseCalendarCard extends StatelessWidget {
                         opacity: collapse,
                         child: TimeColumn(
                           entry: entry,
+                          day: day,
                           textColor: style.timeTextColor,
                           alignToContentHeight: !timeColumnMorphing,
                           suppressEdgeNudge: modalHeaderPreview,
@@ -194,6 +201,7 @@ class BaseCalendarCard extends StatelessWidget {
                   )
                 : TimeColumn(
                     entry: entry,
+                    day: day,
                     textColor: style.timeTextColor,
                     alignToContentHeight: true,
                     suppressEdgeNudge: modalHeaderPreview,
