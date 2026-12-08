@@ -32,14 +32,17 @@ List<CalendarEntry> suppressCalendarEntriesOverlappedByEvents(
 }
 
 /// Blendet Stundenplan (`lesson`) und Internatsmahlzeiten (`meal`) an Tagen
-/// aus, die ein Konzert- oder Reisetermin (`isTrip`) abdeckt.
+/// aus, die ein mehrtägiger Konzert- oder Reisetermin (`isTrip`) abdeckt.
 ///
 /// [entries] müssen bereits nach Chor/Stimme gefiltert sein: Nur ein für den
 /// Nutzer sichtbarer Reisetermin blendet etwas aus.
 List<CalendarEntry> hideCalendarEntriesOnTripDays(List<CalendarEntry> entries) {
   final tripDays = <DateTime>{};
   for (final entry in entries) {
-    if (entry.isTrip) tripDays.addAll(calendarEntrySpan(entry).days);
+    if (!entry.isTrip) continue;
+    final span = calendarEntrySpan(entry);
+    // Nur mehrtägige Reisen blenden aus; ein eintägiges Konzert nicht.
+    if (span.isMultiDay) tripDays.addAll(span.days);
   }
   if (tripDays.isEmpty) return entries;
 

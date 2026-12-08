@@ -226,6 +226,15 @@ void main() {
       ]);
     });
 
+    test('eintägiger Trip blendet nichts aus', () {
+      final single = trip().copyWith(
+        clearFirstScheduleStart: true,
+        clearLastScheduleEnd: true,
+      );
+      final all = [single, lessonAt(11), mealAt(12), lessonAt(13)];
+      expect(hideCalendarEntriesOnTripDays(all), all);
+    });
+
     test('mehrtägige Termine ohne is_trip blenden nichts aus', () {
       final notTrip = trip().copyWith(isTrip: false);
       final all = [notTrip, lessonAt(11), mealAt(12)];

@@ -117,6 +117,34 @@ void main() {
       );
     });
 
+    test('eintägiger Trip verhindert die Activity nicht', () {
+      final day = DateTime(2026, 7, 11);
+      final trip = CalendarEntry(
+        id: 'trip',
+        eventName: 'Konzert',
+        startTime: DateTime(2026, 7, 11, 19),
+        endTime: DateTime(2026, 7, 11, 21),
+        accentColor: const Color(0xFF29509E),
+        type: CalendarEntryType.event,
+        isTrip: true,
+      );
+      final snapshot = TimetableLiveActivityResolver.resolve(
+        day: day,
+        entries: [
+          trip,
+          lesson(
+            id: 'l1',
+            start: DateTime(2026, 7, 11, 8),
+            duration: const Duration(hours: 1),
+          ),
+        ],
+        filters: filters,
+        resolveAccent: (e) => e.accentColor,
+        now: DateTime(2026, 7, 11, 7, 50),
+      );
+      expect(snapshot, isNotNull);
+    });
+
     test('startet 15 min vor erster Stunde mit vollem Tagesplan', () {
       final day = DateTime(2026, 7, 2);
       final firstStart = DateTime(2026, 7, 2, 8, 0);

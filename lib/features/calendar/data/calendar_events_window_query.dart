@@ -18,6 +18,9 @@ List<Object?> calendarEventsWindowParameters({
 /// Aggregierte Ablaufplan-Grenzen je Termin (Beginn des ersten, Ende des
 /// letzten Punkts; ohne Ende zählt der Beginn). Verglichen wird über
 /// `julianday`, nicht als Text.
+///
+/// Größenordnung: `event_schedules` hat rund 800 Zeilen; die Gruppierung läuft
+/// über den Index auf `event_id` und ist damit unkritisch.
 const String kCalendarEventScheduleBoundsJoin =
     '''
 LEFT JOIN (

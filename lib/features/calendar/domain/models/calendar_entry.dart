@@ -52,7 +52,7 @@ class CalendarEntry {
     this.imageUrls,
     required this.accentColor,
     required this.type,
-    this.choir = BackendChoir.unknown,
+    BackendChoir choir = BackendChoir.unknown,
     List<BackendChoir>? choirs,
     this.voice = BackendVoice.unknown,
     this.voices = const <BackendVoice>[],
@@ -73,7 +73,8 @@ class CalendarEntry {
            choirs ??
            (choir == BackendChoir.unknown
                ? const <BackendChoir>[]
-               : <BackendChoir>[choir]);
+               : <BackendChoir>[choir]),
+       choir = (choirs != null && choirs.isNotEmpty) ? choirs.first : choir;
 
   String get displayDescription => calendarEntryDisplayText(description);
   String get displayNote => calendarEntryDisplayText(note);
@@ -100,6 +101,8 @@ class CalendarEntry {
     bool? isTrip,
     DateTime? firstScheduleStart,
     DateTime? lastScheduleEnd,
+    bool clearFirstScheduleStart = false,
+    bool clearLastScheduleEnd = false,
   }) {
     return CalendarEntry(
       id: id,
@@ -112,7 +115,9 @@ class CalendarEntry {
       imageUrls: imageUrls ?? this.imageUrls,
       accentColor: accentColor ?? this.accentColor,
       type: type,
-      choir: choir,
+      choir: choirs == null
+          ? this.choir
+          : (choirs.isEmpty ? BackendChoir.unknown : choirs.first),
       choirs: choirs ?? this.choirs,
       voice: voice,
       voices: voices,
@@ -127,8 +132,12 @@ class CalendarEntry {
       isRecurringInstance: isRecurringInstance ?? this.isRecurringInstance,
       subjectId: clearSubjectId ? null : (subjectId ?? this.subjectId),
       isTrip: isTrip ?? this.isTrip,
-      firstScheduleStart: firstScheduleStart ?? this.firstScheduleStart,
-      lastScheduleEnd: lastScheduleEnd ?? this.lastScheduleEnd,
+      firstScheduleStart: clearFirstScheduleStart
+          ? null
+          : (firstScheduleStart ?? this.firstScheduleStart),
+      lastScheduleEnd: clearLastScheduleEnd
+          ? null
+          : (lastScheduleEnd ?? this.lastScheduleEnd),
     );
   }
 }

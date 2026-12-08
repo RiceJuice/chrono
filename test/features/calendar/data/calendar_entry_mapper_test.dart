@@ -64,6 +64,27 @@ void main() {
       expect(_entry().choirs, isEmpty);
     });
 
+    test('choirs im Konstruktor und copyWith halten choir konsistent', () {
+      final e = _entry(choirs: [BackendChoir.giehl, BackendChoir.dkm]);
+      expect(e.choir, BackendChoir.giehl);
+      final c = e.copyWith(choirs: [BackendChoir.dkm, BackendChoir.giehl]);
+      expect(c.choir, BackendChoir.dkm);
+      expect(e.copyWith(choirs: const []).choir, BackendChoir.unknown);
+    });
+
+    test('Ablaufplan-Grenzen lassen sich per Flag löschen', () {
+      final e = _entry().copyWith(
+        firstScheduleStart: DateTime.utc(2026, 7, 11),
+        lastScheduleEnd: DateTime.utc(2026, 7, 13),
+      );
+      final cleared = e.copyWith(
+        clearFirstScheduleStart: true,
+        clearLastScheduleEnd: true,
+      );
+      expect(cleared.firstScheduleStart, isNull);
+      expect(cleared.lastScheduleEnd, isNull);
+    });
+
     test('copyWith behält und ersetzt neue Felder', () {
       final base = _entry(
         choirs: [BackendChoir.dkm, BackendChoir.giehl],
