@@ -15,7 +15,10 @@ abstract final class EventAttachmentImageNormalizer {
       if (decoded == null) return Colors.white;
 
       final oriented = img.bakeOrientation(decoded);
-      final sampleRows = (oriented.height * 0.18).round().clamp(1, oriented.height);
+      final sampleRows = (oriented.height * 0.18).round().clamp(
+        1,
+        oriented.height,
+      );
       var luminanceSum = 0.0;
       var count = 0;
 

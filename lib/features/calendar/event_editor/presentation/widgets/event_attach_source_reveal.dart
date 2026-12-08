@@ -15,7 +15,8 @@ class EventAttachSourceReveal extends StatefulWidget {
   final ValueChanged<EventImageAttachSource> onSelected;
 
   @override
-  State<EventAttachSourceReveal> createState() => _EventAttachSourceRevealState();
+  State<EventAttachSourceReveal> createState() =>
+      _EventAttachSourceRevealState();
 }
 
 class _EventAttachSourceRevealState extends State<EventAttachSourceReveal>

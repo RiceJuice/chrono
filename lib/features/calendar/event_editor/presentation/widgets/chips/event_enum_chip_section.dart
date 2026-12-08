@@ -51,9 +51,9 @@ class EventSingleSelectChipSection extends StatelessWidget {
                 labelStyle: TextStyle(
                   color: selectedValue == option
                       ? (ThemeData.estimateBrightnessForColor(selectedFill) ==
-                              Brightness.light
-                          ? const Color(0xFF1C1B1F)
-                          : Colors.white)
+                                Brightness.light
+                            ? const Color(0xFF1C1B1F)
+                            : Colors.white)
                       : scheme.onSurface,
                 ),
                 color: WidgetStateProperty.resolveWith((states) {
@@ -125,9 +125,9 @@ class EventMultiSelectChipSection extends StatelessWidget {
                 labelStyle: TextStyle(
                   color: selectedValues.contains(option)
                       ? (ThemeData.estimateBrightnessForColor(selectedFill) ==
-                              Brightness.light
-                          ? const Color(0xFF1C1B1F)
-                          : Colors.white)
+                                Brightness.light
+                            ? const Color(0xFF1C1B1F)
+                            : Colors.white)
                       : scheme.onSurface,
                 ),
                 color: WidgetStateProperty.resolveWith((states) {

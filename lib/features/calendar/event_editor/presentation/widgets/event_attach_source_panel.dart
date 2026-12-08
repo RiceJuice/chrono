@@ -43,9 +43,7 @@ class EventAttachSourcePanel extends StatelessWidget {
             child: _OptionTile(
               icon: Icons.camera_alt_outlined,
               label: 'Foto aufnehmen',
-              subtitle: isIosSimulator
-                  ? 'Im Simulator nicht verfügbar'
-                  : null,
+              subtitle: isIosSimulator ? 'Im Simulator nicht verfügbar' : null,
               enabled: !isIosSimulator,
               onTap: () => _select(context, EventImageAttachSource.camera),
             ),
@@ -156,10 +154,7 @@ class _OptionTile extends StatelessWidget {
             ),
             child: Row(
               children: [
-                _IconBadge(
-                  icon: icon,
-                  enabled: enabled,
-                ),
+                _IconBadge(icon: icon, enabled: enabled),
                 const SizedBox(width: AppSpacing.m),
                 Expanded(
                   child: Column(
@@ -199,10 +194,7 @@ class _OptionTile extends StatelessWidget {
 }
 
 class _IconBadge extends StatelessWidget {
-  const _IconBadge({
-    required this.icon,
-    required this.enabled,
-  });
+  const _IconBadge({required this.icon, required this.enabled});
 
   final IconData icon;
   final bool enabled;

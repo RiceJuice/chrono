@@ -18,10 +18,11 @@ final calendarEventTargetResolverProvider =
       return CalendarEventTargetResolver(ref.watch(dbProvider));
     });
 
-final calendarEventSeriesReaderProvider =
-    Provider<CalendarEventSeriesReader>((ref) {
-      return CalendarEventSeriesReader(ref.watch(dbProvider));
-    });
+final calendarEventSeriesReaderProvider = Provider<CalendarEventSeriesReader>((
+  ref,
+) {
+  return CalendarEventSeriesReader(ref.watch(dbProvider));
+});
 
 final calendarEventImageUploadServiceProvider =
     Provider<CalendarEventImageUploadService>((ref) {

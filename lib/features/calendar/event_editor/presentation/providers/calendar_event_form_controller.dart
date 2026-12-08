@@ -15,9 +15,9 @@ class CalendarEventFormController {
     required CalendarEventWriteRepository writeRepository,
     required CalendarEventTargetResolver targetResolver,
     CalendarEventSourceUploadService? sourceUploadService,
-  })  : _writeRepository = writeRepository,
-        _targetResolver = targetResolver,
-        _sourceUploadService = sourceUploadService;
+  }) : _writeRepository = writeRepository,
+       _targetResolver = targetResolver,
+       _sourceUploadService = sourceUploadService;
 
   final CalendarEventWriteRepository _writeRepository;
   final CalendarEventTargetResolver _targetResolver;
@@ -99,16 +99,13 @@ class CalendarEventFormController {
       );
     }
 
-    if (scope == CalendarEventSaveScope.entireSeries && state.seriesEdit == null) {
+    if (scope == CalendarEventSaveScope.entireSeries &&
+        state.seriesEdit == null) {
       throw CalendarEventWriteException(
         'Serien-Daten konnten nicht geladen werden. Bitte erneut öffnen.',
       );
     }
 
-    await _writeRepository.save(
-      target: target,
-      state: state,
-      scope: scope,
-    );
+    await _writeRepository.save(target: target, state: state, scope: scope);
   }
 }

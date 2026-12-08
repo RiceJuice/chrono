@@ -8,10 +8,7 @@ import 'package:path_provider/path_provider.dart';
 
 /// Ergebnis einer nativen Dateiauswahl inkl. Originaldateiname für die Anzeige.
 class EventPickedFile {
-  const EventPickedFile({
-    required this.file,
-    required this.displayName,
-  });
+  const EventPickedFile({required this.file, required this.displayName});
 
   final File file;
   final String displayName;
@@ -22,8 +19,7 @@ abstract final class EventAttachmentPicker {
   EventAttachmentPicker._();
 
   /// iOS: [FilePicker] aus einem Flutter-Modal-Sheet heraus blockiert oft Touch-Events.
-  static bool get mustDismissParentSheetBeforePick =>
-      !kIsWeb && Platform.isIOS;
+  static bool get mustDismissParentSheetBeforePick => !kIsWeb && Platform.isIOS;
 
   static const Duration iosSheetDismissDelay = Duration(milliseconds: 400);
 
@@ -82,9 +78,10 @@ abstract final class EventAttachmentPicker {
 
   static List<EventPickedFile> fromXFiles(List<XFile>? files) {
     if (files == null || files.isEmpty) return const [];
-    return files.map(fromXFile).whereType<EventPickedFile>().toList(
-          growable: false,
-        );
+    return files
+        .map(fromXFile)
+        .whereType<EventPickedFile>()
+        .toList(growable: false);
   }
 
   static String displayNameForPlatformFile(PlatformFile platformFile) {
@@ -102,7 +99,9 @@ abstract final class EventAttachmentPicker {
     final dir = await getTemporaryDirectory();
     final ext = p.extension(source.path);
     final baseName = _safeBaseName(p.basenameWithoutExtension(displayName));
-    final fileName = ext.isNotEmpty ? '$baseName$ext' : _safeFileName(displayName);
+    final fileName = ext.isNotEmpty
+        ? '$baseName$ext'
+        : _safeFileName(displayName);
     final destPath = p.join(dir.path, fileName);
     final dest = File(destPath);
     await dest.writeAsBytes(await source.readAsBytes(), flush: true);
