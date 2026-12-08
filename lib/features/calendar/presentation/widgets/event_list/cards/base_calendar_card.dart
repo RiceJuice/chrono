@@ -1,6 +1,7 @@
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
 import 'package:chronoapp/features/school_assessments/domain/models/school_assessment_kind.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/leading_indicator/calendar_card_leading_indicator.dart';
+import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/calendar_short_entry_line.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/text_content.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/time_column.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/base_bottom_modal.dart';
@@ -24,9 +25,6 @@ class BaseCalendarCard extends StatelessWidget {
   final double? titleFontSize;
   final FontWeight? titleFontWeight;
   final bool showTimeColumn;
-
-  /// Tag der Liste (lokal); bestimmt bei Reisen die Zeiten der Zeitspalte.
-  final DateTime? day;
   final bool weekGridCompact;
 
   /// Horizontaler Außenabstand der Zeile im Listen-Modus ([ListTile.contentPadding]).
@@ -73,7 +71,6 @@ class BaseCalendarCard extends StatelessWidget {
     this.titleFontSize,
     this.titleFontWeight,
     this.showTimeColumn = true,
-    this.day,
     this.weekGridCompact = false,
     this.listTileHorizontalPadding,
     this.showInlineTimeRange,
@@ -103,56 +100,13 @@ class BaseCalendarCard extends StatelessWidget {
     final cardShape = _cardShape(accentBorderColor);
 
     if (weekGridCompact) {
-      return Material(
-        color: Colors.transparent,
-        child: InkWell(
-          customBorder: cardShape,
-          onTap: () {
-            HapticFeedback.heavyImpact();
-            BaseBottomModal.show(context, entry: entry, day: day);
-          },
-          child: ClipSmoothRect(
-            radius: AppSquircle.borderRadius(AppRadius.s),
-            child: Ink(
-              height: double.infinity,
-              decoration: ShapeDecoration(
-                color: style.cardBackgroundColor,
-                shape: cardShape,
-              ),
-              child: Padding(
-                padding: contentPadding,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (leadingIndicatorColor != null) ...[
-                      CalendarCardLeadingIndicator(
-                        color: leadingIndicatorColor!,
-                        emphasized: assessmentKind != null,
-                      ),
-                      const SizedBox(
-                        width: CalendarCardLeadingIndicator.gapAfterBar,
-                      ),
-                    ],
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.topLeft,
-                        child: CalendarCompactCardText(
-                          entry: entry,
-                          primaryTextColor: style.primaryTextColor,
-                          secondaryTextColor: style.secondaryTextColor,
-                          wantInlineTimeRange: inlineTime,
-                          showChoirAboveTitle: showChoirAboveTitle,
-                          titleFontSize: titleFontSize,
-                          titleFontWeight: titleFontWeight,
-                          titleOverride: titleOverride,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+      return LayoutBuilder(
+        builder: (context, constraints) => _buildWeekGridCard(
+          context: context,
+          style: style,
+          cardShape: cardShape,
+          inlineTime: inlineTime,
+          shortLine: calendarUsesShortEntryLine(constraints),
         ),
       );
     }
@@ -162,7 +116,7 @@ class BaseCalendarCard extends StatelessWidget {
 
     void onCardTap() {
       HapticFeedback.heavyImpact();
-      BaseBottomModal.show(context, entry: entry, day: day);
+      BaseBottomModal.show(context, entry: entry);
     }
 
     final collapse = timeColumnCollapse.clamp(0.0, 1.0);
@@ -191,7 +145,6 @@ class BaseCalendarCard extends StatelessWidget {
                         opacity: collapse,
                         child: TimeColumn(
                           entry: entry,
-                          day: day,
                           textColor: style.timeTextColor,
                           alignToContentHeight: !timeColumnMorphing,
                           suppressEdgeNudge: modalHeaderPreview,
@@ -201,7 +154,6 @@ class BaseCalendarCard extends StatelessWidget {
                   )
                 : TimeColumn(
                     entry: entry,
-                    day: day,
                     textColor: style.timeTextColor,
                     alignToContentHeight: true,
                     suppressEdgeNudge: modalHeaderPreview,
@@ -225,6 +177,75 @@ class BaseCalendarCard extends StatelessWidget {
           onTap: onCardTap,
           customBorder: cardShape,
           child: timeColumnMorphing ? row : IntrinsicHeight(child: row),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildWeekGridCard({
+    required BuildContext context,
+    required CalendarCardStyle style,
+    required ShapeBorder cardShape,
+    required bool inlineTime,
+    required bool shortLine,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        customBorder: cardShape,
+        onTap: () {
+          HapticFeedback.heavyImpact();
+          BaseBottomModal.show(context, entry: entry);
+        },
+        child: ClipSmoothRect(
+          radius: AppSquircle.borderRadius(AppRadius.s),
+          child: Ink(
+            height: double.infinity,
+            decoration: ShapeDecoration(
+              color: style.cardBackgroundColor,
+              shape: cardShape,
+            ),
+            child: shortLine
+                ? CalendarShortEntryLine(
+                    entry: entry,
+                    primaryTextColor: style.primaryTextColor,
+                    secondaryTextColor: style.secondaryTextColor,
+                    indicatorColor: leadingIndicatorColor,
+                    titleOverride: titleOverride,
+                  )
+                : Padding(
+                    padding: contentPadding,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (leadingIndicatorColor != null) ...[
+                          CalendarCardLeadingIndicator(
+                            color: leadingIndicatorColor!,
+                            emphasized: assessmentKind != null,
+                          ),
+                          const SizedBox(
+                            width: CalendarCardLeadingIndicator.gapAfterBar,
+                          ),
+                        ],
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.topLeft,
+                            child: CalendarCompactCardText(
+                              entry: entry,
+                              primaryTextColor: style.primaryTextColor,
+                              secondaryTextColor: style.secondaryTextColor,
+                              wantInlineTimeRange: inlineTime,
+                              showChoirAboveTitle: showChoirAboveTitle,
+                              titleFontSize: titleFontSize,
+                              titleFontWeight: titleFontWeight,
+                              titleOverride: titleOverride,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+          ),
         ),
       ),
     );

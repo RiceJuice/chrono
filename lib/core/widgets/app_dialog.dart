@@ -1,4 +1,5 @@
 import 'package:chronoapp/core/haptics/app_haptics.dart';
+import 'package:chronoapp/core/theme/app_color_schemes.dart';
 import 'package:chronoapp/core/theme/theme_tokens.dart';
 import 'package:chronoapp/core/widgets/app_hairline_divider.dart';
 import 'package:cupertino_native_better/cupertino_native_better.dart';
@@ -15,12 +16,7 @@ const Curve _kDialogMotionCurve = Cubic(0.25, 0.1, 0.25, 1.0);
 const EdgeInsets kAppDialogContentPadding = EdgeInsets.fromLTRB(28, 32, 28, 24);
 
 /// Rolle einer Dialog-Aktion — steuert Typografie und Farbe (iOS-Alert-Stil).
-enum AppDialogActionRole {
-  cancel,
-  normal,
-  primary,
-  destructive,
-}
+enum AppDialogActionRole { cancel, normal, primary, destructive }
 
 /// Einheitliche Typografie für Dialog-Inhalte.
 abstract final class AppDialogTypography {
@@ -290,7 +286,7 @@ class _NativeDialogSurface extends StatelessWidget {
             ? Colors.white.withValues(alpha: 0.05)
             : Colors.white.withValues(alpha: 0.42),
       ),
-      child: child,
+      child: Material(type: MaterialType.transparency, child: child),
     );
   }
 }
@@ -350,16 +346,17 @@ class _AppDialogActionButton<T> extends StatelessWidget {
 
     final isDark = scheme.brightness == Brightness.dark;
     final Color foreground = switch (action.role) {
-      AppDialogActionRole.destructive => scheme.error,
+      AppDialogActionRole.destructive => scheme.destructive,
       // Akzentfarbe (#CBBBA0) hat auf hellem Glass zu wenig Kontrast.
-      AppDialogActionRole.primary =>
-        isDark ? scheme.primary : scheme.secondary,
-      AppDialogActionRole.cancel =>
-        scheme.onSurface.withValues(alpha: isDark ? 0.62 : 0.55),
+      AppDialogActionRole.primary => isDark ? scheme.primary : scheme.secondary,
+      AppDialogActionRole.cancel => scheme.onSurface.withValues(
+        alpha: isDark ? 0.62 : 0.55,
+      ),
       AppDialogActionRole.normal => scheme.onSurface,
     };
 
-    final fontWeight = action.role == AppDialogActionRole.primary ||
+    final fontWeight =
+        action.role == AppDialogActionRole.primary ||
             action.role == AppDialogActionRole.destructive
         ? FontWeight.w600
         : FontWeight.w500;

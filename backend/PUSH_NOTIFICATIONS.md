@@ -178,32 +178,32 @@ supabase functions deploy notify-event-change
 
 `verify_jwt = true` — nur authentifizierte Admins.
 
-## 10. Live Activities (vereinheitlicht: `live-activity`)
+## 10. Live Activities (Stundenplan und Ablaufplan: `live-activity`)
 
-**Zwei Arten:** Event-Ablaufplan (`kind=event`, `type=event`) und Stundenplan (`kind=timetable`, lesson/meal).
+**Ablauf:** Der pg_cron-Job `live-activity-tick` ruft jede Minute `public.live_activity_tick()` auf. Die Funktion berechnet den heutigen Stundenplan je Kohorte (Klasse, Zweig, Sprache, Kunst/Musik) mit `public._live_activity_lessons()`, inklusive Ferien/Feiertagen, Ausfällen und Verschiebungen, und vergleicht ihn mit `live_activity_cohorts`. Nur wenn eine Grenze erreicht ist oder sich der laufende Tagesplan ändert, ruft sie die Edge Function `live-activity` (`mode=tick`) mit den betroffenen Kohorten und deren Stunden auf. Im Leerlauf schreibt der Takt nichts in die Datenbank.
 
-**Auslöser (bedarfsgesteuert, kein Polling):**
-- **Einmal-pg_cron-Jobs** in `live_activity_jobs` → HTTP `POST` an `live-activity` mit `mode=dispatch`
-- **DB-Trigger** bei Kalender-/Ablaufplan-/Profiländerungen → Job-Neuplanung + `mode=change` für laufende Activities
+**Ablaufplan (Konzerte, Reisen):** Events vom Typ `event` mit `event_schedules` laufen im selben Takt (`public._live_activity_plans()`, Schlüssel `event:<event_id>:<tag>`). `start` am ersten Punkt, `update` an jedem Punkt, `end` nach dem letzten (auch über Mitternacht). Ein Punkt ohne Endzeit läuft bis zum nächsten, der letzte 45 Min. Zielgruppe sind Chor/Stimmen des Events; mit `schedule_filter = 'mine'` sieht ein Gerät nur seine Punkte. Events ohne Ablaufplan (Proben) bekommen keine Activity.
 
-**Stundenplan:** Start **15 Min vor erster eigener Stunde** (profilgefiltert nach Klasse/Schulzweig), Segment-`update` an Grenzen, `end` nach letztem Segment.
+**Tokens:** Die App meldet den Update-Token je Activity (`activity_uuid` = `attributes.id`) in `live_activity_tokens`, weil Stundenplan und Konzert am selben Tag gleichzeitig laufen können. Einträge älter als 3 Tage räumt der Takt ab.
 
-**Event-Ablaufplan:** `start`/`update` an Segmentgrenzen, ein `end` am Tagesende.
+**Neu senden (Initial Push):** Setzt man für eine laufende Kohorte `started = false, last_boundary = NULL`, schickt der nächste Takt erneut `start`.
 
-**Countdown/Progress:** iOS nativ (`ProgressView(timerInterval:)`); Android Countdown per Chronometer, Progress bei jedem FCM-/Segment-Update.
+**Grenzen:** Der Takt schaut eine Minute voraus; die Edge Function wartet bis 3 s vor der Grenze (`LEAD_MS`) und pusht dann. `start` 15 Min vor der ersten eigenen Stunde, `update` an jedem Stundenbeginn und -ende, `end` nach der letzten Stunde.
 
-**Legacy-Redirects:** `schedule-live-activity` und `timetable-live-activity` leiten auf `live-activity` weiter.
+**Versand:**
+- iOS: `start` per Push-to-Start (mit `alert`, `attributes.id` und `input-push-token`), `update`/`end` über den Token der laufenden Activity. Die App meldet diesen Token nativ aus `AppDelegate` an `live-activity` (`mode=token`), auch wenn iOS sie nur im Hintergrund weckt. Push-to-Start bekommen nur Geräte mit `profile_push_devices.live_activity_push_start = true`; das setzt die App-Version mit dieser nativen Rückmeldung selbst.
+- Android: reine Datennachricht ohne sichtbare Benachrichtigung; die App aktualisiert ihre laufende Live-Activity-Benachrichtigung selbst.
+
+**Countdown/Progress:** iOS nativ (`ProgressView(timerInterval:)`); Android Countdown per Chronometer.
 
 ### Deploy
 
-```bash
-supabase db push
-supabase functions deploy live-activity --no-verify-jwt
-supabase functions deploy schedule-live-activity --no-verify-jwt
-supabase functions deploy timetable-live-activity --no-verify-jwt
-```
+Reihenfolge einhalten: Edge Function, dann Migration, dann App-Release (die App schreibt `live_activity_push_start`).
 
-Migration `*_live_activity_unified.sql` legt `live_activity_jobs`, Sync-Funktionen und entfernt den 15-Min-Polling-Cron.
+```bash
+supabase functions deploy live-activity --no-verify-jwt
+supabase db push
+```
 
 ### Secrets
 
@@ -222,40 +222,37 @@ SELECT vault.create_secret(
 );
 ```
 
-Setup-Skript: [`backend/SCHEDULE_LIVE_ACTIVITY_CRON_SETUP.sql`](SCHEDULE_LIVE_ACTIVITY_CRON_SETUP.sql)
+Ohne Vault-Secret schlägt `live_activity_tick()` fehl, sobald etwas zu senden ist (sichtbar in `cron.job_run_details`), und holt den Versand nach, sobald das Secret da ist.
 
-Ohne Vault-Secret: keine Jobs — prüfe `live_activity_job_errors`.
-
-### Jobs nachplanen
+### Diagnose
 
 ```sql
-SELECT sync_event_live_activity_jobs(id)
-FROM calendar_events
-WHERE lower(trim(type::text)) = 'event' AND end_time > now();
+-- Zustand je Kohorte (klasse|zweig|sprache|kunst)
+SELECT * FROM live_activity_cohorts ORDER BY cohort;
 
-SELECT sync_timetable_jobs_horizon();
+-- Heutiger Stundenplan einer Kohorte
+SELECT * FROM public._live_activity_lessons(current_date, '11a', 'NTG', NULL, NULL);
+
+-- Letzte Läufe des Takts
+SELECT status, return_message, start_time FROM cron.job_run_details
+WHERE jobid = (SELECT jobid FROM cron.job WHERE jobname = 'live-activity-tick')
+ORDER BY start_time DESC LIMIT 10;
 ```
 
 ### Test (curl)
 
 ```bash
-# Stundenplan
 curl -X POST "https://chrbvfaknykaycwumuba.supabase.co/functions/v1/live-activity" \
   -H "Content-Type: application/json" \
   -H "x-cron-secret: <SECRET>" \
-  -d '{"mode":"dispatch","kind":"timetable","reference_id":"2026-07-06","user_id":"<uuid>","action":"start"}'
-
-# Event-Ablaufplan
-curl -X POST "https://chrbvfaknykaycwumuba.supabase.co/functions/v1/live-activity" \
-  -H "Content-Type: application/json" \
-  -H "x-cron-secret: <SECRET>" \
-  -d '{"mode":"dispatch","kind":"event","reference_id":"<event-uuid>","action":"start"}'
+  -d '{"mode":"tick","day":"2026-12-03","items":[{"cohort":"11a|NTG||","action":"update","lessons":[{"id":"x","title":"Mathematik","location":"R12","start":"2026-12-03T07:00:00Z","end":"2026-12-03T07:45:00Z"}]}]}'
 ```
 
 ### iOS
 
 - Widget Extension `ChronoWidgetExtension` (App Group `group.com.domspatzen.chronoapp`)
-- Push-to-Start-/Activity-Tokens in `profile_push_devices`
+- Push-to-Start-Token in `profile_push_devices`, Update-Tokens je Activity in `live_activity_tokens`
+- Oberfläche: `ChronoWidgetExtensionLiveActivity.swift` (`kind` `timetable` oder `schedule`)
 - APNs Auth Key (.p8) in Firebase
 
 ### Android
@@ -278,8 +275,8 @@ curl -X POST "https://chrbvfaknykaycwumuba.supabase.co/functions/v1/live-activit
 | Push ohne Ton | iPhone: Stumm-Schalter/Fokus; Einstellungen → Chrono → Töne; FCM sendet `sound: default` (Edge Function) |
 | Android API 33+ | `POST_NOTIFICATIONS` in Manifest; Nutzer muss erlauben |
 | Token verschwindet | Edge Function löscht ungültige Tokens (`UNREGISTERED`) — App neu öffnen |
-| Live Activity startet nicht extern | Vault-Secret fehlt → `SELECT * FROM live_activity_job_errors`; Jobs in `live_activity_jobs` prüfen |
-| Stundenplan falsche Startzeit | `sync_timetable_live_activity_jobs` nutzt Profil-Klasse/Zweig — Profil in App prüfen |
+| Live Activity startet nicht extern | `cron.job_run_details` des Jobs `live-activity-tick` prüfen (Vault-Secret?); `live_activity_cohorts` zeigt den Zustand je Kohorte |
+| Stundenplan falsche Startzeit | `_live_activity_lessons()` nutzt Klasse/Zweig/Sprache/Kunst des Profils — Profil in App prüfen |
 | iOS Progressbar steht | Neuer Build mit `ProgressView(timerInterval:)` in Widget Extension nötig |
 
 ## 9. Sicherheit

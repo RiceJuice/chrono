@@ -20,7 +20,6 @@ abstract final class SettingsIcons {
   static IconData get family => PhosphorIcons.usersThree(_style);
   static IconData get addChild => PhosphorIcons.userPlus(_style);
   static IconData get password => PhosphorIcons.lockKey(_style);
-  static IconData get deleteAccount => PhosphorIcons.warningOctagon(_style);
   static IconData get chevron => PhosphorIcons.caretRight(_style);
   static IconData get logout => PhosphorIcons.signOut(_style);
   static IconData get error => PhosphorIcons.warningCircle(_style);

@@ -1,5 +1,4 @@
 import '../../../../core/database/backend_enums.dart';
-import '../../../../core/time/app_clock.dart';
 import '../../../../core/time/app_date_time.dart';
 import '../../data/calendar_entry_mapper.dart';
 import '../models/calendar_entry.dart';
@@ -64,7 +63,7 @@ CalendarEntry? pickNextCalendarPreviewEntryForType({
 /// Platzhalter-Eintrag, falls für einen [CalendarEntryType] kein Termin
 /// existiert.
 CalendarEntry calendarPreviewPlaceholderForType(CalendarEntryType type) {
-  final now = AppClock.now().toUtc();
+  final now = DateTime.now().toUtc();
   final end = now.add(const Duration(hours: 2));
   final accent = CalendarEntryMapper.defaultAccentColorForType(type);
   return switch (type) {
@@ -114,7 +113,7 @@ CalendarEntry calendarPreviewPlaceholderForType(CalendarEntryType type) {
 
 /// Minimaler Platzhalter, wenn kein passender Termin existiert.
 CalendarEntry calendarSettingsPreviewPlaceholder(CalendarSettingsKind kind) {
-  final now = AppClock.now().toUtc();
+  final now = DateTime.now().toUtc();
   final end = now.add(const Duration(hours: 2));
   return switch (kind) {
     CalendarSettingsKind.choir => CalendarEntry(

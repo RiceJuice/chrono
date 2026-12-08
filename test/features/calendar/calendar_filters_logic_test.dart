@@ -9,7 +9,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 CalendarEntry _entry({
   BackendChoir choir = BackendChoir.unknown,
-  List<BackendChoir>? choirs,
   BackendVoice voice = BackendVoice.unknown,
   List<BackendVoice> voices = const [],
   String? className,
@@ -23,7 +22,6 @@ CalendarEntry _entry({
     accentColor: Colors.blue,
     type: type,
     choir: choir,
-    choirs: choirs,
     voice: voice,
     voices: voices,
     className: className,
@@ -58,79 +56,8 @@ void main() {
       );
     });
 
-    test('zeigt Termin ohne Stimmen allen Stimmen (B04)', () {
+    test('blendet Termin ohne Stimme aus wenn hideUnknown aktiv', () {
       final entry = _entry(choir: BackendChoir.giehl);
-
-      expect(
-        calendarEntryMatchesFilters(
-          entry: entry,
-          filters: filters,
-          hideUnknownWhenFilterActive: true,
-        ),
-        isTrue,
-      );
-    });
-
-    test('blendet Probe mit anderer Stimme weiterhin aus (B04)', () {
-      final entry = _entry(
-        choir: BackendChoir.giehl,
-        voices: const [BackendVoice.sopran],
-        voice: BackendVoice.sopran,
-      );
-
-      expect(
-        calendarEntryMatchesFilters(
-          entry: entry,
-          filters: filters,
-          hideUnknownWhenFilterActive: true,
-        ),
-        isFalse,
-      );
-    });
-
-    test('zeigt Probe mit mehreren Stimmen, wenn die eigene dabei ist', () {
-      final entry = _entry(
-        choir: BackendChoir.giehl,
-        voices: const [BackendVoice.sopran, BackendVoice.bass],
-        voice: BackendVoice.sopran,
-      );
-
-      expect(
-        calendarEntryMatchesFilters(
-          entry: entry,
-          filters: filters,
-          hideUnknownWhenFilterActive: true,
-        ),
-        isTrue,
-      );
-    });
-
-    test('zeigt Termin mit mehreren Chören für Mitglied des zweiten (B03)', () {
-      final entry = _entry(
-        choir: BackendChoir.dkm,
-        choirs: const [BackendChoir.dkm, BackendChoir.giehl],
-        voice: BackendVoice.bass,
-        voices: const [BackendVoice.bass],
-        type: CalendarEntryType.event,
-      );
-
-      expect(
-        calendarEntryMatchesFilters(
-          entry: entry,
-          filters: filters,
-          hideUnknownWhenFilterActive: true,
-        ),
-        isTrue,
-      );
-    });
-
-    test('blendet Termin aus, wenn keiner der Chöre passt (B03)', () {
-      final entry = _entry(
-        choir: BackendChoir.dkm,
-        choirs: const [BackendChoir.dkm, BackendChoir.schola],
-        voice: BackendVoice.bass,
-        voices: const [BackendVoice.bass],
-      );
 
       expect(
         calendarEntryMatchesFilters(

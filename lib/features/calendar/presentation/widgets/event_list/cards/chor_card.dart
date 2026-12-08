@@ -10,9 +10,6 @@ class ChorCard extends ConsumerWidget {
   final CalendarEntry entry;
   final bool applyPastStyling;
   final bool showTimeColumn;
-
-  /// Tag der Liste (lokal); bestimmt bei Reisen die Zeiten der Zeitspalte.
-  final DateTime? day;
   final bool weekGridCompact;
   final bool? showInlineTimeRange;
   final double? listTileHorizontalPadding;
@@ -27,7 +24,6 @@ class ChorCard extends ConsumerWidget {
     required this.entry,
     this.applyPastStyling = false,
     this.showTimeColumn = true,
-    this.day,
     this.weekGridCompact = false,
     this.showInlineTimeRange,
     this.listTileHorizontalPadding,
@@ -46,12 +42,13 @@ class ChorCard extends ConsumerWidget {
       entry: entry,
       applyPastStyling: applyPastStyling,
       showTimeColumn: showTimeColumn,
-      day: day,
       weekGridCompact: weekGridCompact,
       showInlineTimeRange: showInlineTimeRange,
       listTileHorizontalPadding: listTileHorizontalPadding,
       showChoirAboveTitle: true,
-      titleFontSize: weekGridCompact ? 14 : (titleFontSize ?? 17),
+      titleFontSize: weekGridCompact
+          ? 14
+          : (titleFontSize ?? 17),
       titleFontWeight: FontWeight.w500,
       backgroundColor: scheme.primary,
       contentPadding: weekGridCompact

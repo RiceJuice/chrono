@@ -3,10 +3,7 @@ import 'package:flutter/material.dart';
 
 /// Dezenter grüner Puls für neue Klassen-Vorschläge.
 class HomeworkPeerShimmer extends StatefulWidget {
-  const HomeworkPeerShimmer({
-    super.key,
-    required this.child,
-  });
+  const HomeworkPeerShimmer({super.key, required this.child});
 
   final Widget child;
 

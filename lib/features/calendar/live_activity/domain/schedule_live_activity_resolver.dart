@@ -1,4 +1,3 @@
-import 'package:chronoapp/core/time/app_clock.dart';
 import 'package:chronoapp/core/time/app_date_time.dart';
 import 'package:chronoapp/features/calendar/domain/filter/event_schedule_filter.dart';
 import 'package:chronoapp/features/calendar/domain/filter/calendar_filters_state.dart';
@@ -21,7 +20,7 @@ abstract final class ScheduleLiveActivityResolver {
   }) {
     if (schedules.isEmpty) return null;
 
-    final clock = now ?? AppClock.now();
+    final clock = now ?? DateTime.now();
     final visible = schedules.where((schedule) {
       if (!_isVisibleForListFilter(
         schedule: schedule,
@@ -39,21 +38,15 @@ abstract final class ScheduleLiveActivityResolver {
     if (currentIndex == null) return null;
 
     final current = visible[currentIndex];
-    // Der nächste Punkt zählt nur am selben Tag (Reisen über mehrere Tage).
-    final candidateNext = currentIndex + 1 < visible.length
+    final next = currentIndex + 1 < visible.length
         ? visible[currentIndex + 1]
-        : null;
-    final next =
-        candidateNext != null &&
-            AppDateTime.isSameLocalDay(
-              candidateNext.startTime,
-              current.startTime,
-            )
-        ? candidateNext
         : null;
 
     final segmentStart = AppDateTime.toLocal(current.startTime);
-    final segmentEnd = _effectiveEnd(current, next);
+    // Offenes Ende: Ende = Start, damit das Widget keinen Countdown zeigt.
+    final segmentEnd =
+        CalendarNowAnchor.scheduleEffectiveEnd(current, next: next) ??
+            segmentStart;
 
     return ScheduleLiveActivitySnapshot(
       eventId: eventId,
@@ -75,11 +68,11 @@ abstract final class ScheduleLiveActivityResolver {
     required CalendarFiltersState filters,
     DateTime? now,
   }) {
-    final clock = now ?? AppClock.now();
+    final clock = now ?? DateTime.now();
     if (!calendarEventVisible(event: event, filters: filters)) {
       return null;
     }
-    if (!eventCoversToday(event, now: clock)) {
+    if (!AppDateTime.isTodayLocal(event.startTime, now: clock)) {
       return null;
     }
     if (AppDateTime.isPastInstant(event.endTime, now: clock)) {
@@ -106,21 +99,6 @@ abstract final class ScheduleLiveActivityResolver {
     );
   }
 
-  /// Ob der Zeitraum des Termins den heutigen Tag (der App-Uhr) abdeckt;
-  /// auch bei mehrtägigen Terminen. Ein Ende genau um 00:00 zählt zum Vortag.
-  static bool eventCoversToday(
-    ScheduleLiveActivityEvent event, {
-    DateTime? now,
-  }) {
-    final today = AppDateTime.localDay(now ?? AppClock.now());
-    final tomorrow = AppDateTime.addLocalCalendarDays(today, 1);
-    final start = AppDateTime.toLocal(event.startTime);
-    final end = AppDateTime.toLocal(event.endTime);
-    if (!start.isBefore(tomorrow)) return false;
-    if (end.isAfter(start)) return end.isAfter(today);
-    return !start.isBefore(today);
-  }
-
   static bool isEventFinished({
     required ScheduleLiveActivityEvent event,
     DateTime? now,
@@ -136,17 +114,11 @@ abstract final class ScheduleLiveActivityResolver {
       final schedule = visible[i];
       if (!AppDateTime.isTodayLocal(schedule.startTime, now: now)) continue;
       final next = i + 1 < visible.length ? visible[i + 1] : null;
-      final segmentEnd = _effectiveEnd(schedule, next);
-      if (AppDateTime.toLocal(segmentEnd).isAfter(now)) return i;
+      final activeUntil =
+          CalendarNowAnchor.scheduleActiveUntil(schedule, next: next);
+      if (activeUntil.isAfter(now)) return i;
     }
     return null;
-  }
-
-  static DateTime _effectiveEnd(EventSchedule current, EventSchedule? next) {
-    if (current.endTime != null) {
-      return AppDateTime.toLocal(current.endTime!);
-    }
-    return CalendarNowAnchor.scheduleEffectiveEnd(current, next: next);
   }
 
   static bool _isVisibleForListFilter({
@@ -168,7 +140,7 @@ abstract final class ScheduleLiveActivityResolver {
     required CalendarFiltersState filters,
     DateTime? now,
   }) {
-    final clock = now ?? AppClock.now();
+    final clock = now ?? DateTime.now();
     final visible = schedules.where((schedule) {
       return _isVisibleForListFilter(
             schedule: schedule,
@@ -179,20 +151,15 @@ abstract final class ScheduleLiveActivityResolver {
     });
     if (visible.isEmpty) return true;
 
-    final todayList =
-        visible
-            .where((s) => AppDateTime.isTodayLocal(s.startTime, now: clock))
-            .toList()
-          ..sort((a, b) => a.startTime.compareTo(b.startTime));
+    final todayList = visible
+        .where((s) => AppDateTime.isTodayLocal(s.startTime, now: clock))
+        .toList()
+      ..sort((a, b) => a.startTime.compareTo(b.startTime));
     if (todayList.isEmpty) return true;
 
     for (var i = 0; i < todayList.length; i++) {
       final next = i + 1 < todayList.length ? todayList[i + 1] : null;
-      if (!CalendarNowAnchor.scheduleIsPast(
-        todayList[i],
-        next: next,
-        now: clock,
-      )) {
+      if (!CalendarNowAnchor.scheduleIsPast(todayList[i], next: next, now: clock)) {
         return false;
       }
     }

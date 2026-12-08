@@ -2,28 +2,6 @@ import 'package:chronoapp/core/time/app_date_time.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  group('AppDateTime.utcBoundsForLocalDay', () {
-    test('Normaltag hat 24 Stunden', () {
-      final (start, end) = AppDateTime.utcBoundsForLocalDay(DateTime(2026, 7, 1));
-      expect(start, DateTime.utc(2026, 6, 30, 22));
-      expect(end, DateTime.utc(2026, 7, 1, 22));
-    });
-
-    test('29.03.2026 (Sommerzeit) hat 23 Stunden und endet um Mitternacht', () {
-      final (start, end) = AppDateTime.utcBoundsForLocalDay(DateTime(2026, 3, 29));
-      expect(start, DateTime.utc(2026, 3, 28, 23));
-      expect(end, DateTime.utc(2026, 3, 29, 22));
-      expect(end.toLocal(), DateTime(2026, 3, 30));
-    });
-
-    test('25.10.2026 (Winterzeit) hat 25 Stunden und endet um Mitternacht', () {
-      final (start, end) = AppDateTime.utcBoundsForLocalDay(DateTime(2026, 10, 25));
-      expect(start, DateTime.utc(2026, 10, 24, 22));
-      expect(end, DateTime.utc(2026, 10, 25, 23));
-      expect(end.toLocal(), DateTime(2026, 10, 26));
-    });
-  });
-
   group('AppDateTime local calendar', () {
     test('sameWeekdayInWeekOf keeps weekday across DST spring week', () {
       final monday = DateTime(2026, 3, 30);

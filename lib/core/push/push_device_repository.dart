@@ -64,6 +64,9 @@ class PushDeviceRepository {
         'fcm_token': token,
         'platform': platform,
         'updated_at': now,
+        // Diese Version meldet Tokens per Push gestarteter Live Activities
+        // nativ zurück (AppDelegate), erst dann startet der Server sie per Push.
+        if (platform == 'ios') 'live_activity_push_start': true,
       },
       onConflict: 'user_id,device_id',
     );

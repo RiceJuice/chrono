@@ -98,6 +98,8 @@
 		<string>Chrono benötigt Zugriff auf deine Fotos, um Bilder für die Termin-Verarbeitung auszuwählen.</string>
 		<key>NSMicrophoneUsageDescription</key>
 		<string>Chrono benötigt das Mikrofon, um die Tonhöhe für die Stimmgabel zu erkennen.</string>
+		<key>NSMotionUsageDescription</key>
+		<string>Chrono nutzt die Bewegungssensoren, damit die Stimmgabel erklingt, wenn du dein Handy anschlägst.</string>
 		<key>UIStatusBarHidden</key>
 		<false/>
 		<key>UIBackgroundModes</key>

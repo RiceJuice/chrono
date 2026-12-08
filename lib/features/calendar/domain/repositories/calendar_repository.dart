@@ -5,11 +5,9 @@ import 'package:rrule/rrule.dart';
 import 'package:sqlite3/common.dart';
 
 import '../../../../core/database/powersync_schema.dart';
-import '../../../../core/time/app_clock.dart';
 import '../../../../core/time/app_date_time.dart';
 import '../../../music_lessons/domain/music_lesson_schedule.dart';
 import '../../data/calendar_entry_mapper.dart';
-import '../../data/calendar_events_window_query.dart';
 import '../../event_editor/data/calendar_event_recurrence_id.dart';
 import '../calendar_series_merge.dart';
 import '../models/calendar_entry.dart';
@@ -102,7 +100,7 @@ class CalendarRepository {
       return Stream.value(const <CalendarEntry>[]);
     }
 
-    final nowUtc = AppClock.now().toUtc();
+    final nowUtc = DateTime.now().toUtc();
     final startUtc = nowUtc.subtract(_searchHorizon);
     final endUtc = nowUtc.add(_searchHorizon);
 
@@ -114,7 +112,7 @@ class CalendarRepository {
   }
 
   Stream<List<CalendarEntry>> watchAllEntries() {
-    final nowUtc = AppClock.now().toUtc();
+    final nowUtc = DateTime.now().toUtc();
     final startUtc = nowUtc.subtract(_searchHorizon);
     final endUtc = nowUtc.add(_searchHorizon);
     return _watchMergedWindow(startUtc: startUtc, endExclusiveUtc: endUtc);
@@ -123,10 +121,14 @@ class CalendarRepository {
   Future<CalendarEntry?> entryById(String id) async {
     final row = await _db.getOptional(
       '''
-      SELECT $kCalendarEventSelectColumns
-      FROM $kCalendarEventsTable e
-      $kCalendarEventScheduleBoundsJoin
-      WHERE e.id = ?
+      SELECT
+          'event' AS source,
+          id, event_name, description, location, note, start_time, end_time, type,
+          choir, voices, schooltrack, class, diet, image_paths, series_id, recurrence_id,
+          NULL AS rrule, NULL AS series_start, NULL AS series_end,
+          NULL AS subject_id, NULL AS subject_name, NULL AS subject_default_color
+      FROM $kCalendarEventsTable
+      WHERE id = ?
       LIMIT 1
       ''',
       [id],
@@ -144,16 +146,77 @@ class CalendarRepository {
     required DateTime endExclusiveUtc,
     String? query,
   }) {
+    final lo = startUtc.toIso8601String();
+    final hi = endExclusiveUtc.toIso8601String();
+    final loDate = startUtc.toIso8601String().split('T').first;
+    final hiDate = endExclusiveUtc.toIso8601String().split('T').first;
+
     return _db
         .watch(
-          calendarEventsWindowSql(),
-          parameters: calendarEventsWindowParameters(
-            startUtc: startUtc,
-            endExclusiveUtc: endExclusiveUtc,
-          ),
+          '''
+          SELECT
+              'event' AS source,
+              id, event_name, description, location, note, start_time, end_time, type,
+              choir, voices, schooltrack, class, diet, image_paths, series_id, recurrence_id,
+              NULL AS rrule, NULL AS series_start, NULL AS series_end,
+              NULL AS subject_id, NULL AS subject_name, NULL AS subject_default_color
+          FROM $kCalendarEventsTable
+          WHERE (
+              type = 'break'
+              AND julianday(start_time) < julianday(?)
+              AND julianday(COALESCE(end_time, start_time)) >= julianday(?)
+            )
+             OR (
+              type != 'break'
+              AND (
+                (
+                  julianday(start_time) >= julianday(?)
+                  AND julianday(start_time) < julianday(?)
+                )
+                OR (
+                  series_id IS NOT NULL
+                  AND recurrence_id IS NOT NULL
+                  AND trim(recurrence_id) != ''
+                  AND julianday(recurrence_id) >= julianday(?)
+                  AND julianday(recurrence_id) < julianday(?)
+                )
+              )
+            )
+
+          UNION ALL
+
+          SELECT
+              'series' AS source,
+              cs.id,
+              cs.event_name,
+              NULL AS description,
+              cs.location,
+              NULL AS note,
+              cs.start_time,
+              cs.end_time,
+              cs.type,
+              cs.choir,
+              cs.voices,
+              cs.schooltrack,
+              cs.class,
+              NULL AS diet,
+              NULL AS image_paths,
+              cs.id AS series_id,
+              NULL AS recurrence_id,
+              cs.rrule,
+              cs.series_start,
+              cs.series_end,
+              cs.subject_id,
+              s.name AS subject_name,
+              s.default_color AS subject_default_color
+          FROM $kCalendarSeriesTable cs
+          LEFT JOIN $kSubjectsTable s ON s.id = cs.subject_id
+          WHERE date(cs.series_start) <= date(?)
+            AND (cs.series_end IS NULL OR date(cs.series_end) >= date(?))
+          ''',
+          parameters: [hi, lo, lo, hi, lo, hi, hiDate, loDate],
           triggerOnTables: const {
             kCalendarEventsTable,
-            kEventSchedulesTable,
             kCalendarSeriesTable,
             kSubjectsTable,
           },

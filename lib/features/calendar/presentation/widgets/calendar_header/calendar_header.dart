@@ -2,7 +2,9 @@ import 'package:chronoapp/core/widgets/app_hairline_divider.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/calendar_providers.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/calendar_view_options.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/calendar_week_layout_tokens.dart';
+import 'package:cupertino_native_better/cupertino_native_better.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,11 +12,9 @@ import 'package:intl/intl.dart';
 import 'package:table_calendar/table_calendar.dart';
 import 'calendar_create_event_button.dart';
 import 'calendar_filter_deviation_icon.dart';
+import 'calendar_handle.dart';
 import 'calendar_view_toggle_style.dart';
 import 'custom_table_calendar.dart';
-import 'study/calendar_handle_labels.dart';
-import 'study/calendar_month_navigation.dart';
-import 'study/calendar_month_title_button.dart';
 
 const _headerMorphDuration = Duration(milliseconds: 420);
 const _headerMorphCurve = Cubic(0.2, 0.8, 0.2, 1);
@@ -135,11 +135,6 @@ class _CalendarHeaderState extends ConsumerState<CalendarHeader> {
         ? CalendarFormat.week
         : _calendarFormat;
     final selectedViewOption = calendarViewOptionFor(widget.viewMode);
-    // Studienversion R01a: Monatsname mit Pfeil öffnet die Monats- und
-    // Jahresauswahl (A); im Wochenraster bleibt der Titel unverändert.
-    final useMonthTitleMenu = !widget.weekTimetableMode;
-    final monthPickerOpen =
-        useMonthTitleMenu && ref.watch(calendarMonthPickerOpenProvider);
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
@@ -166,28 +161,39 @@ class _CalendarHeaderState extends ConsumerState<CalendarHeader> {
               if (!usePhoneLandscapeChrome) ...[
                 AppBar(
                   toolbarHeight: widget.weekTimetableMode ? 50 : kToolbarHeight,
-                  title: useMonthTitleMenu
-                      ? CalendarMonthTitleButton(
-                          monthName: monthName,
-                          isOpen: monthPickerOpen,
-                          baseStyle: Theme.of(context).textTheme.headlineLarge,
-                          onPressed: _toggleMonthPicker,
-                          transitionBuilder: (child) =>
-                              _buildTitleSwitcher(child),
-                        )
-                      : _buildTitleSwitcher(
-                          AnimatedScale(
-                            duration: _headerMorphDuration,
-                            curve: _headerMorphCurve,
-                            scale: widget.weekTimetableMode ? 0.98 : 1,
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              monthName,
-                              key: ValueKey<String>(monthName),
-                              style: Theme.of(context).textTheme.headlineLarge,
-                            ),
-                          ),
+                  title: AnimatedSwitcher(
+                    duration: _headerMorphDuration,
+                    switchInCurve: _headerMorphCurve,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, animation) {
+                      final curvedAnimation = CurvedAnimation(
+                        parent: animation,
+                        curve: _headerMorphCurve,
+                        reverseCurve: Curves.easeInCubic,
+                      );
+                      return FadeTransition(
+                        opacity: curvedAnimation,
+                        child: SlideTransition(
+                          position: Tween<Offset>(
+                            begin: const Offset(0, 0.12),
+                            end: Offset.zero,
+                          ).animate(curvedAnimation),
+                          child: child,
                         ),
+                      );
+                    },
+                    child: AnimatedScale(
+                      duration: _headerMorphDuration,
+                      curve: _headerMorphCurve,
+                      scale: widget.weekTimetableMode ? 0.98 : 1,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        monthName,
+                        key: ValueKey<String>(monthName),
+                        style: Theme.of(context).textTheme.headlineLarge,
+                      ),
+                    ),
+                  ),
                   flexibleSpace: widget.showCenteredViewControl
                       ? SafeArea(
                           bottom: false,
@@ -313,25 +319,20 @@ class _CalendarHeaderState extends ConsumerState<CalendarHeader> {
                       )
                     : usePhoneLandscapeChrome
                         ? const SizedBox.shrink()
-                        // Studienversion R01a-D: Nachbarmonate am Griff.
-                        : CalendarHandleLabels(
-                            key: const ValueKey<String>('day-header-labels'),
-                            focusedDay: ref.watch(focusedDayProvider),
-                            weekFormat: calendarFormat != CalendarFormat.month,
-                            isHandlePressed: _isHandlePressed,
-                            onNavigate: _navigateByOffset,
-                            transitionBuilder: _buildTitleSwitcher,
-                            onHandleTapDown: (_) {
+                        : CalendarHandle(
+                            key: const ValueKey<String>('day-header-handle'),
+                            isPressed: _isHandlePressed,
+                            onTapDown: (_) {
                               setState(() {
                                 _isHandlePressed = true;
                               });
                             },
-                            onHandleTapUp: (_) {
+                            onTapUp: (_) {
                               setState(() {
                                 _isHandlePressed = false;
                               });
                             },
-                            onHandleTapCancel: () {
+                            onTapCancel: () {
                               setState(() {
                                 _isHandlePressed = false;
                               });
@@ -343,65 +344,6 @@ class _CalendarHeaderState extends ConsumerState<CalendarHeader> {
         ),
       ),
     );
-  }
-
-  Widget _buildTitleSwitcher(Widget child) {
-    return AnimatedSwitcher(
-      duration: _headerMorphDuration,
-      switchInCurve: _headerMorphCurve,
-      switchOutCurve: Curves.easeInCubic,
-      transitionBuilder: (child, animation) {
-        final curvedAnimation = CurvedAnimation(
-          parent: animation,
-          curve: _headerMorphCurve,
-          reverseCurve: Curves.easeInCubic,
-        );
-        return FadeTransition(
-          opacity: curvedAnimation,
-          child: SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(0, 0.12),
-              end: Offset.zero,
-            ).animate(curvedAnimation),
-            child: child,
-          ),
-        );
-      },
-      child: child,
-    );
-  }
-
-  /// Studienversion R01a-D: Wechsel um [offset] Monate bzw. Wochen über die
-  /// Nachbarmonate am Griff, mit derselben Tagesauswahl wie beim Wischen im
-  /// Raster.
-  void _navigateByOffset(int offset) {
-    final weekFormat = _calendarFormat != CalendarFormat.month;
-    if (!isCalendarPageInRange(
-      ref.read(focusedDayProvider),
-      weekFormat: weekFormat,
-      offset: offset,
-    )) {
-      return;
-    }
-    selectCalendarDay(
-      ref,
-      calendarSwipeTargetDay(
-        focusedDay: ref.read(focusedDayProvider),
-        selectedDay: ref.read(selectedDayProvider),
-        weekFormat: weekFormat,
-        offset: offset,
-      ),
-    );
-  }
-
-  /// Studienversion R01a-A: Monatsmenü am Titel öffnen/schließen.
-  void _toggleMonthPicker() {
-    HapticFeedback.mediumImpact();
-    final isOpen = ref.read(calendarMonthPickerOpenProvider);
-    if (!isOpen) {
-      ref.read(calendarViewModeOverlayOpenProvider.notifier).set(isOpen: false);
-    }
-    ref.read(calendarMonthPickerOpenProvider.notifier).set(isOpen: !isOpen);
   }
 
   int _isoWeekNumber(DateTime date) {
@@ -489,6 +431,13 @@ class _CalendarViewSegmentedControl extends StatelessWidget {
   final List<CalendarViewOption> options;
   final ValueChanged<CalendarViewMode> onChanged;
 
+  static bool _useNativeGlass() {
+    final isApple =
+        defaultTargetPlatform == TargetPlatform.iOS ||
+        defaultTargetPlatform == TargetPlatform.macOS;
+    return isApple && PlatformVersion.shouldUseNativeGlass;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -498,6 +447,31 @@ class _CalendarViewSegmentedControl extends StatelessWidget {
     );
 
     final controlWidth = (options.length * 92.0).clamp(184.0, 320.0).toDouble();
+
+    if (options.isNotEmpty && _useNativeGlass()) {
+      final selectedIndex = options
+          .indexWhere((option) => option.mode == value)
+          .clamp(0, options.length - 1)
+          .toInt();
+      final labels = [for (final option in options) option.label];
+      // Native UISegmentedControl / NSSegmentedControl: ab iOS/iPadOS/macOS 26
+      // automatisch im Liquid-Glass-Stil. Labels werden nativ nur beim
+      // Erzeugen gesetzt, daher erzwingt der Key bei geaenderten Optionen
+      // eine neue Plattform-View.
+      return SizedBox(
+        width: controlWidth,
+        child: CNSegmentedControl(
+          key: ValueKey<String>(labels.join('|')),
+          labels: labels,
+          selectedIndex: selectedIndex,
+          height: 34,
+          onValueChanged: (index) {
+            if (index < 0 || index >= options.length) return;
+            onChanged(options[index].mode);
+          },
+        ),
+      );
+    }
 
     return SizedBox(
       width: controlWidth,

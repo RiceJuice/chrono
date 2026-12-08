@@ -170,7 +170,6 @@ class _SettingsProfilePageState extends ConsumerState<SettingsProfilePage> {
                 children: [
                   SettingsTile(
                     title: 'Konto löschen',
-                    icon: SettingsIcons.deleteAccount,
                     isDestructive: true,
                     onTap: _openDeleteAccount,
                   ),

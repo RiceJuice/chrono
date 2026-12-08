@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../../core/theme/app_color_schemes.dart';
 import '../../../../../core/theme/theme_tokens.dart';
+import '../../../data/calendar_entry_mapper.dart';
+import '../../../domain/models/calendar_entry.dart';
 import '../../../domain/preview/calendar_appearance_config.dart';
 import '../../../domain/preview/calendar_settings_kind.dart';
+import '../../providers/calendar_accent_overrides_provider.dart';
 import '../../providers/calendar_providers.dart';
 import 'calendar_appearance_bottom_sheet.dart';
 import 'calendar_settings_filter_widgets.dart';
@@ -207,6 +209,14 @@ class CalendarFilterBottomSheet extends ConsumerWidget {
       ),
     );
   }
+}
+
+CalendarEntryType _accentTypeForSettingsRow(CalendarSettingsKind kind) {
+  return switch (kind) {
+    CalendarSettingsKind.choir => CalendarEntryType.choir,
+    CalendarSettingsKind.meal => CalendarEntryType.meal,
+    CalendarSettingsKind.school => CalendarEntryType.lesson,
+  };
 }
 
 class _CalendarSettingsListSection extends ConsumerStatefulWidget {
@@ -413,44 +423,7 @@ class _CalendarSettingsRowData {
   final CalendarSettingsKind settingsKind;
 }
 
-/// Kreis-Haken für die Sichtbarkeit in den Kalender-Einstellungen.
-///
-/// Gesetzt: gefüllter heller Kreis (primary) mit dunklem Haken. Nicht gesetzt:
-/// nur der Ring. Der Ring (onSurface, 60 % Deckkraft) erreicht gegen die
-/// Zeilenfläche in hell und dunkel mehr als 3:1; der Füllzustand unterscheidet
-/// beide Zustände zusätzlich unabhängig von der Farbe.
-@visibleForTesting
-class CalendarVisibilityMark extends StatelessWidget {
-  const CalendarVisibilityMark({super.key, required this.checked});
-
-  final bool checked;
-
-  static const double _size = 28;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final ringColor = scheme.onSurface.withValues(alpha: 0.6);
-    final fill = scheme.primary;
-    // Dunkle Schriftfarbe der Chrono-Farbdefinitionen auf dem hellen Beige
-    // (onPrimary ist im Hellschema weiß und auf Beige zu schwach).
-    final checkColor = AppColorSchemes.lightScheme().onSurface;
-
-    return Container(
-      width: _size,
-      height: _size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: checked ? fill : Colors.transparent,
-        border: Border.all(color: ringColor, width: 1.5),
-      ),
-      alignment: Alignment.center,
-      child: checked ? Icon(Icons.check, size: 18, color: checkColor) : null,
-    );
-  }
-}
-
-class _CalendarSettingsRow extends StatelessWidget {
+class _CalendarSettingsRow extends ConsumerWidget {
   const _CalendarSettingsRow({
     required this.data,
     required this.onToggleVisibility,
@@ -466,8 +439,12 @@ class _CalendarSettingsRow extends StatelessWidget {
   final VoidCallback onOpenAppearance;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
+    final accentType = _accentTypeForSettingsRow(data.settingsKind);
+    final fallback = CalendarEntryMapper.defaultAccentColorForType(accentType);
+    final activeColor = resolveCalendarTypeAccent(ref, accentType, fallback);
+    final ringColor = activeColor;
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -478,25 +455,18 @@ class _CalendarSettingsRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
         child: Row(
           children: [
-            Semantics(
-              container: true,
-              excludeSemantics: true,
-              checked: data.isVisible,
-              label: data.title,
-              onTap: () =>
+            IconButton(
+              onPressed: () =>
                   onToggleVisibility(data.calendarVisibility, !data.isVisible),
-              child: IconButton(
-                onPressed: () => onToggleVisibility(
-                  data.calendarVisibility,
-                  !data.isVisible,
-                ),
-                iconSize: 28,
-                visualDensity: VisualDensity.compact,
-                icon: CalendarVisibilityMark(checked: data.isVisible),
-                tooltip: data.isVisible
-                    ? '${data.title} ausblenden'
-                    : '${data.title} einblenden',
+              iconSize: 28,
+              visualDensity: VisualDensity.compact,
+              icon: Icon(
+                data.isVisible ? Icons.check_circle : Icons.circle_outlined,
+                color: data.isVisible ? activeColor : ringColor,
               ),
+              tooltip: data.isVisible
+                  ? '${data.title} ausblenden'
+                  : '${data.title} einblenden',
             ),
             const SizedBox(width: 2),
             Expanded(

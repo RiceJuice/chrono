@@ -201,10 +201,7 @@ class _WeekScheduleViewState extends ConsumerState<WeekScheduleView>
               .toList(growable: false),
         )
         .toList(growable: false);
-    final bounds = computeWeekScheduleBoundsOrDefault(
-      regularEntriesByDay,
-      days: weekDays,
-    );
+    final bounds = computeWeekScheduleBoundsOrDefault(regularEntriesByDay);
 
     final transition = _activeTransition;
     final allDayRowHeight = resolveWeekAllDaySectionHeight(

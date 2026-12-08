@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 
 import '../../../domain/models/calendar_entry.dart';
 import 'calendar_day_marker_pill.dart';
-import 'calendar_multi_day_bar.dart';
 import '../calendar_week_layout_tokens.dart';
 
 enum CalendarBreakRangeSegment { single, start, middle, end }
@@ -70,22 +69,12 @@ class CalendarDayVacationShell extends StatelessWidget {
     required this.breakRangeSegment,
     required this.breakRangeColor,
     required this.child,
-    this.day,
-    this.multiDayPieces = const <CalendarMultiDayBarPiece>[],
-    this.multiDayColorResolver,
     super.key,
   });
 
   final CalendarBreakRangeSegment? breakRangeSegment;
   final Color breakRangeColor;
   final Widget child;
-
-  /// Tag der Zelle; nötig für die Zeilenenden der mehrtägigen Balken.
-  final DateTime? day;
-
-  /// Durchgehende Balken mehrtägiger Termine; über dem Zelleninhalt gezeichnet.
-  final List<CalendarMultiDayBarPiece> multiDayPieces;
-  final CalendarMarkerColorResolver? multiDayColorResolver;
 
   @override
   Widget build(BuildContext context) {
@@ -100,14 +89,6 @@ class CalendarDayVacationShell extends StatelessWidget {
             color: breakRangeColor,
           ),
         child,
-        if (multiDayPieces.isNotEmpty &&
-            day != null &&
-            multiDayColorResolver != null)
-          CalendarMultiDayBarLayer(
-            day: day!,
-            pieces: multiDayPieces,
-            colorResolver: multiDayColorResolver!,
-          ),
       ],
     );
   }

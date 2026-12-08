@@ -7,7 +7,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../core/push/push_device_repository.dart';
-import '../../../../core/time/app_clock.dart';
 
 /// Persistiert Ablaufplan-Filter und synct Live-Activity-Tokens nach Supabase.
 class ScheduleLiveActivityRepository {
@@ -42,16 +41,11 @@ class ScheduleLiveActivityRepository {
   Future<String> _deviceInstallId() =>
       _pushDeviceRepository.deviceInstallId();
 
-  /// Unter einer Studienzeit meldet die App keine Live-Activity-Tokens
-  /// (R12). Ohne Token kann das Backend die Activities des Testgeräts weder
-  /// mit echter Zeit starten noch überschreiben oder beenden.
   Future<void> syncLiveActivityPushToken(String token) async {
-    if (AppClock.isSimulated) return;
     await _syncDeviceMetadata(liveActivityPushToken: token);
   }
 
   Future<void> syncPushToStartToken(String token) async {
-    if (AppClock.isSimulated) return;
     await _syncDeviceMetadata(pushToStartToken: token);
   }
 

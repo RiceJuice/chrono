@@ -6,7 +6,6 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
-import '../../../../core/time/app_clock.dart';
 import '../../../../core/time/app_date_time.dart';
 
 typedef ScheduleLiveActivityNotificationHandler = Future<void> Function(
@@ -91,12 +90,6 @@ class ScheduleLiveActivityLocalScheduler {
     unawaited(_onPayload?.call(payload));
   }
 
-  /// Entfernt alle geplanten Ablaufplan-Benachrichtigungen.
-  Future<void> cancelAll() async {
-    if (!_initialized) return;
-    await _plugin.cancelAll();
-  }
-
   Future<void> rescheduleSegments({
     required List<({String eventId, String scheduleId, DateTime start})>
         segments,
@@ -106,7 +99,7 @@ class ScheduleLiveActivityLocalScheduler {
 
     await _plugin.cancelAll();
 
-    final now = AppClock.now();
+    final now = DateTime.now();
     final rangeEnd = AppDateTime.addLocalCalendarDays(
       AppDateTime.localDay(now),
       2,
@@ -144,8 +137,7 @@ class ScheduleLiveActivityLocalScheduler {
     if (!localStart.isAfter(now)) return;
     if (!localStart.isBefore(rangeEnd)) return;
 
-    // Das System plant nach der echten Uhr (Studienzeit R12).
-    final tzTime = tz.TZDateTime.from(AppClock.toRealTime(localStart), tz.local);
+    final tzTime = tz.TZDateTime.from(localStart, tz.local);
     final id = notificationIdFor(eventId, scheduleId);
     final payload = '$eventId|$scheduleId';
 
@@ -186,7 +178,7 @@ class ScheduleLiveActivityLocalScheduler {
   }) async {
     if (!_initialized) return;
 
-    final now = AppClock.now();
+    final now = DateTime.now();
     final rangeEnd = AppDateTime.addLocalCalendarDays(
       AppDateTime.localDay(now),
       2,
@@ -197,10 +189,7 @@ class ScheduleLiveActivityLocalScheduler {
       if (!localEnd.isAfter(now)) continue;
       if (!localEnd.isBefore(rangeEnd)) continue;
 
-      final tzTime = tz.TZDateTime.from(
-        AppClock.toRealTime(localEnd),
-        tz.local,
-      );
+      final tzTime = tz.TZDateTime.from(localEnd, tz.local);
       final id = notificationIdForDayEnd(entry.eventId);
       final payload = '${entry.eventId}|$endPayloadMarker';
 

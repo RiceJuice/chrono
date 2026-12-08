@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart' as fr;
 
 import '../../../../core/haptics/app_haptics.dart';
 import '../../../../core/database/database_provider.dart';
-import '../../../../core/time/app_clock.dart';
 import '../../../../core/time/app_date_time.dart';
 import '../../../login/presentation/providers/profile_gate_provider.dart';
 import '../../domain/models/calendar_entry.dart';
@@ -67,10 +66,6 @@ final calendarDaySelectionOriginProvider =
 class SelectedDay extends _$SelectedDay {
   @override
   DateTime build() {
-    // Studienversion R00b: Neue Studienzeit wählt den neuen heutigen Tag.
-    ref.listen<Duration>(appClockProvider, (previous, next) {
-      if (previous != next) update(AppDateTime.todayLocal(), haptic: false);
-    });
     return AppDateTime.todayLocal();
   }
 
@@ -97,9 +92,6 @@ class SelectedDay extends _$SelectedDay {
 class FocusedDay extends _$FocusedDay {
   @override
   DateTime build() {
-    ref.listen<Duration>(appClockProvider, (previous, next) {
-      if (previous != next) update(AppDateTime.todayLocal());
-    });
     return AppDateTime.todayLocal();
   }
 
@@ -158,8 +150,6 @@ class CalendarEntriesForDay extends _$CalendarEntriesForDay {
 
 final calendarEntriesByQueryProvider =
     fr.StreamProvider.family<List<CalendarEntry>, String>((ref, query) {
-      // Das Suchfenster liegt um „jetzt“ der zentralen Uhr.
-      ref.watch(appClockProvider);
       final repository = ref.watch(calendarRepositoryProvider);
       return repository.watchEntriesByQuery(query);
     });
@@ -203,8 +193,6 @@ final calendarHolidayDaysInLocalRangeProvider =
 final calendarAllEntriesProvider = fr.StreamProvider<List<CalendarEntry>>((
   ref,
 ) {
-  // Das Fenster liegt um „jetzt“ der zentralen Uhr.
-  ref.watch(appClockProvider);
   final repository = ref.watch(calendarRepositoryProvider);
   return repository.watchAllEntries();
 });
