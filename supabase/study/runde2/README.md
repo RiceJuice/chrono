@@ -48,3 +48,27 @@ Schema `study_backup` (nur `postgres`, keine Rechte für `anon`/
     `study_backup.r2_r16_event_schedules`, `backup_r16_kaufungen.sql`
   - Rückgängig: `undo_r16_kaufungen.sql` (in einem zurückgerollten Testlauf
     geprüft: stellt die Sicherung exakt wieder her)
+
+## B05: Termine immer mit Uhrzeit
+
+- Migration `supabase/migrations/20261208104743_calendar_events_require_times.sql`:
+  drei CHECK-Constraints `NOT VALID` für `event`/`choir`
+  (`calendar_events_timed_end_required`, `calendar_events_timed_min_duration`,
+  `calendar_events_timed_not_midnight`).
+- Abweichung von der Vorgabe: Regel 2 nimmt die Absage-Zeile eines
+  Serientermins aus (`series_id` und `recurrence_id` gesetzt, Name leer,
+  `end_time = start_time`). Ohne diese Ausnahme würde das Absagen einer
+  einzelnen Chorprobe (80 Chorserien) in der Produktions-App abgelehnt.
+- `VALIDATE CONSTRAINT` für alle drei versucht: scheitert (echte Altdaten).
+  Keine Datenänderung. Liste: `docs/study/runde2/b05_verstoesse.md`.
+- In einem zurückgerollten Testlauf geprüft: Absage-Zeile und normaler Termin
+  gehen durch, `break` ohne Ende geht durch; ohne Ende, 20 Minuten und Start
+  00:00 werden abgelehnt.
+- Rückbau (nur Schema, keine Daten betroffen):
+
+  ```sql
+  ALTER TABLE public.calendar_events
+    DROP CONSTRAINT calendar_events_timed_end_required,
+    DROP CONSTRAINT calendar_events_timed_min_duration,
+    DROP CONSTRAINT calendar_events_timed_not_midnight;
+  ```
