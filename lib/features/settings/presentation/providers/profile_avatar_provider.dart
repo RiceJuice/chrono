@@ -17,6 +17,7 @@ final profileAvatarProvider = StreamProvider<ProfileAvatar>(
 
 final profileAvatarPhotoProvider = FutureProvider<Uint8List?>((ref) {
   ref.watch(authUserIdProvider);
-  final avatar = ref.watch(profileAvatarProvider).asData?.value;
-  return ref.watch(profileAvatarRepositoryProvider).download(avatar?.path);
+  // Only a new path needs a new photo; token refreshes re-emit the same one.
+  final path = ref.watch(profileAvatarProvider.select((a) => a.value?.path));
+  return ref.watch(profileAvatarRepositoryProvider).download(path);
 });

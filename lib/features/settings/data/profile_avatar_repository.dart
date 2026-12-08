@@ -3,12 +3,18 @@ import 'package:image/image.dart' as img;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'models/profile_avatar.dart';
+import 'profile_avatar_photo_store.dart';
 
 class ProfileAvatarRepository {
-  ProfileAvatarRepository(this.client);
+  ProfileAvatarRepository(this.client, {ProfileAvatarPhotoStore? photoStore})
+    : _photoStore = photoStore ?? CacheManagerProfileAvatarPhotoStore();
 
   static const bucket = 'profile_avatars';
   final SupabaseClient client;
+  final ProfileAvatarPhotoStore _photoStore;
+
+  String? _memoryPath;
+  Uint8List? _memoryPhoto;
 
   Stream<ProfileAvatar> watch() async* {
     yield ProfileAvatar.fromMetadata(client.auth.currentUser?.userMetadata);
@@ -19,7 +25,38 @@ class ProfileAvatarRepository {
 
   Future<Uint8List?> download(String? path) async {
     if (path == null || !_ownsPath(path)) return null;
-    return client.storage.from(bucket).download(path);
+    if (_memoryPath == path && _memoryPhoto != null) return _memoryPhoto;
+    final stored = await _readStoredQuietly(path);
+    if (stored != null) {
+      _remember(path, stored);
+      return stored;
+    }
+    final bytes = await client.storage.from(bucket).download(path);
+    _remember(path, bytes);
+    await _storeQuietly(path, bytes);
+    return bytes;
+  }
+
+  void _remember(String path, Uint8List bytes) {
+    _memoryPath = path;
+    _memoryPhoto = bytes;
+  }
+
+  Future<Uint8List?> _readStoredQuietly(String path) async {
+    try {
+      return await _photoStore.read(path);
+    } catch (_) {
+      // A broken cache entry only costs a fresh download.
+      return null;
+    }
+  }
+
+  Future<void> _storeQuietly(String path, Uint8List bytes) async {
+    try {
+      await _photoStore.write(path, bytes);
+    } catch (_) {
+      // Caching is best effort; the photo is already loaded.
+    }
   }
 
   bool _ownsPath(String path) {
@@ -49,6 +86,10 @@ class ProfileAvatarRepository {
               bytes,
               fileOptions: const FileOptions(contentType: 'image/jpeg'),
             );
+        // Prime the cache before updateUser fires the auth event that makes
+        // the avatar providers ask for the new path.
+        _remember(uploadedPath, bytes);
+        await _storeQuietly(uploadedPath, bytes);
         path = uploadedPath;
       }
       if (client.auth.currentUser?.id != user.id) {
@@ -78,6 +119,15 @@ class ProfileAvatarRepository {
 
   Future<void> _removeQuietly(String path) async {
     if (!_ownsPath(path)) return;
+    if (_memoryPath == path) {
+      _memoryPath = null;
+      _memoryPhoto = null;
+    }
+    try {
+      await _photoStore.remove(path);
+    } catch (_) {
+      // A stale cache entry is never read again because paths are unique.
+    }
     try {
       await client.storage.from(bucket).remove([path]);
     } catch (_) {

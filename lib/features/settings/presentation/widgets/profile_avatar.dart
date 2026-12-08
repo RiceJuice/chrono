@@ -83,7 +83,8 @@ class OwnProfileAvatar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final avatar = ref.watch(profileAvatarProvider).asData?.value;
-    final photo = ref.watch(profileAvatarPhotoProvider).asData?.value;
+    // value keeps the previous photo while a new one loads.
+    final photo = ref.watch(profileAvatarPhotoProvider).value;
     return ProfileAvatarView(
       profile: profile,
       radius: radius,
