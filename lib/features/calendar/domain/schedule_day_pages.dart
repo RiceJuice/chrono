@@ -1,5 +1,6 @@
 import '../../../core/time/app_date_time.dart';
 import 'calendar_entry_span.dart';
+import 'calendar_entry_time_rows.dart' show kCalendarAllDayLabel;
 import 'models/calendar_entry.dart';
 import 'models/event_schedule.dart';
 
@@ -59,7 +60,14 @@ int scheduleInitialDayIndex(
 ///
 /// Fehlt das Ende, gilt der Start des nächsten Punkts, aber nur am selben
 /// lokalen Tag; über die Tagesgrenze hinweg wird nur der Start gezeigt.
+///
+/// Beginnt der Punkt um 00:00 und hat kein Ende, gilt er als ohne Uhrzeit
+/// („ganztägig“).
 String scheduleTimeRangeLabel(EventSchedule schedule, EventSchedule? next) {
+  final local = schedule.startTime.toLocal();
+  if (schedule.endTime == null && local.hour == 0 && local.minute == 0) {
+    return kCalendarAllDayLabel;
+  }
   final start = AppDateTime.formatLocalHourMinute(schedule.startTime);
   final end = schedule.endTime;
   if (end != null) {

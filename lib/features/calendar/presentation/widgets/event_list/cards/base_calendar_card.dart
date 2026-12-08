@@ -109,7 +109,7 @@ class BaseCalendarCard extends StatelessWidget {
           customBorder: cardShape,
           onTap: () {
             HapticFeedback.heavyImpact();
-            BaseBottomModal.show(context, entry: entry);
+            BaseBottomModal.show(context, entry: entry, day: day);
           },
           child: ClipSmoothRect(
             radius: AppSquircle.borderRadius(AppRadius.s),
@@ -162,7 +162,7 @@ class BaseCalendarCard extends StatelessWidget {
 
     void onCardTap() {
       HapticFeedback.heavyImpact();
-      BaseBottomModal.show(context, entry: entry);
+      BaseBottomModal.show(context, entry: entry, day: day);
     }
 
     final collapse = timeColumnCollapse.clamp(0.0, 1.0);

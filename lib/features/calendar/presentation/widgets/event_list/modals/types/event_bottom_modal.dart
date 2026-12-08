@@ -1,6 +1,10 @@
 import 'package:chronoapp/core/widgets/event_schedule_scroll_coordinator.dart';
 import 'package:chronoapp/core/theme/theme_tokens.dart';
+import 'package:chronoapp/core/time/app_date_time.dart';
+import 'package:chronoapp/features/calendar/domain/calendar_entry_span.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
+import 'package:chronoapp/features/calendar/domain/schedule_day_pages.dart';
+import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/schedule_day_carousel_dots.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/event_schedules_providers.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/bottom_modal_images.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/bottom_modal_schedule_section.dart';
@@ -54,6 +58,8 @@ class EventBottomModalSchedulePane extends ConsumerWidget {
     this.sheetScrollController,
     this.scrollCoordinator,
     this.sheetSurfaceColor,
+    this.tappedDay,
+    this.dayCarouselHandle,
   });
 
   final String eventId;
@@ -62,6 +68,10 @@ class EventBottomModalSchedulePane extends ConsumerWidget {
   final ScrollController? sheetScrollController;
   final EventScheduleScrollCoordinator? scrollCoordinator;
   final Color? sheetSurfaceColor;
+
+  /// Tag, an dem der Termin angetippt wurde (Startseite des Tageskarussells).
+  final DateTime? tappedDay;
+  final ScheduleDayCarouselHandle? dayCarouselHandle;
 
   static TextStyle _eventTitleStyle(BuildContext context) {
     return GoogleFonts.libreBaskerville(
@@ -106,23 +116,33 @@ class EventBottomModalSchedulePane extends ConsumerWidget {
       data: (schedules) {
         if (schedules.isEmpty) {
           return sliverLayout
-              ? SliverToBoxAdapter(
-                  child: EventBottomModalHeader(entry: entry),
-                )
+              ? SliverToBoxAdapter(child: EventBottomModalHeader(entry: entry))
               : const SizedBox.shrink();
         }
+        final dayPages = sliverLayout && calendarEntrySpan(entry).isMultiDay
+            ? scheduleDayPages(entry, schedules)
+            : null;
         final section = BottomModalScheduleSection(
           schedules: schedules,
+          dayPages: dayPages,
+          initialDayIndex: dayPages == null
+              ? 0
+              : scheduleInitialDayIndex(
+                  [for (final p in dayPages) p.day],
+                  tappedDay: tappedDay,
+                  today: AppDateTime.todayLocal(),
+                ),
+          dayCarouselHandle: dayCarouselHandle,
           eventLayout: true,
           scrollable: sliverLayout,
           sheetScrollController: sheetScrollController,
           scrollCoordinator: scrollCoordinator,
           stickyImages: sliverLayout ? _eventImagesBlock() : null,
           stickyTitleBlock: sliverLayout ? _eventTitleBlock(context) : null,
-          scrollableDetailBlock:
-              sliverLayout ? _eventDetailBlock(context) : null,
-          stickyHeaderSurfaceColor:
-              sliverLayout ? sheetSurfaceColor : null,
+          scrollableDetailBlock: sliverLayout
+              ? _eventDetailBlock(context)
+              : null,
+          stickyHeaderSurfaceColor: sliverLayout ? sheetSurfaceColor : null,
         );
         if (sliverLayout) return section;
         return Padding(

@@ -5,7 +5,9 @@ import 'package:chronoapp/core/widgets/app_modal_sheet.dart';
 import 'package:chronoapp/core/widgets/app_smooth_event_modal_sheet.dart';
 import 'package:chronoapp/core/widgets/event_modal_sheet_physics.dart';
 import 'package:chronoapp/core/widgets/event_schedule_scroll_coordinator.dart';
+import 'package:chronoapp/features/calendar/domain/calendar_entry_span.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
+import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/schedule_day_carousel_dots.dart';
 import 'package:chronoapp/features/calendar/domain/preview/calendar_appearance_config.dart';
 import 'package:chronoapp/features/calendar/domain/preview/calendar_settings_kind.dart';
 import 'package:chronoapp/features/calendar/event_editor/presentation/widgets/admin_edit_button.dart';
@@ -31,7 +33,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-export 'package:chronoapp/core/widgets/app_modal_sheet.dart' show kAppModalSheetMotion;
+export 'package:chronoapp/core/widgets/app_modal_sheet.dart'
+    show kAppModalSheetMotion;
 
 /// Alias für bestehende Importe im Kalender-Feature.
 const AnimationStyle kCalendarBottomSheetMotion = kAppModalSheetMotion;
@@ -39,7 +42,12 @@ const AnimationStyle kCalendarBottomSheetMotion = kAppModalSheetMotion;
 class BaseBottomModal extends ConsumerStatefulWidget {
   final CalendarEntry entry;
 
-  const BaseBottomModal({super.key, required this.entry});
+  /// Tag, an dem der Termin angetippt wurde (Tagesliste); bei mehrtägigen
+  /// Terminen die Startseite des Ablauf-Karussells. Ohne Angabe gilt der
+  /// gewählte Kalendertag, sonst heute, sonst der erste Reisetag.
+  final DateTime? day;
+
+  const BaseBottomModal({super.key, required this.entry, this.day});
 
   static bool isEventSheetType(CalendarEntryType type) =>
       type == CalendarEntryType.event || type == CalendarEntryType.breakType;
@@ -48,17 +56,20 @@ class BaseBottomModal extends ConsumerStatefulWidget {
     BuildContext context, {
     required CalendarEntry entry,
     double? minHeight,
+    DateTime? day,
   }) {
+    final tappedDay =
+        day ?? ProviderScope.containerOf(context).read(selectedDayProvider);
     if (isEventSheetType(entry.type)) {
       return AppSmoothModalSheet.show<T>(
         context: context,
-        builder: (_) => BaseBottomModal(entry: entry),
+        builder: (_) => BaseBottomModal(entry: entry, day: tappedDay),
       );
     }
     return AppModalSheet.show<T>(
       context: context,
       useSafeArea: false,
-      builder: (_) => BaseBottomModal(entry: entry),
+      builder: (_) => BaseBottomModal(entry: entry, day: tappedDay),
     );
   }
 
@@ -84,12 +95,25 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
   final EventScheduleScrollCoordinator _scheduleScrollCoordinator =
       EventScheduleScrollCoordinator();
 
+  final ScheduleDayCarouselHandle _dayCarouselHandle =
+      ScheduleDayCarouselHandle();
+
   CalendarEntry get _liveEntry {
     final anchor = widget.entry;
-    final anchorDay = AppDateTime.localDay(anchor.startTime);
-    final dayEntries =
-        ref.watch(calendarEntriesForDayProvider(anchorDay)).asData?.value;
-    if (dayEntries != null) {
+    // Mehrtägige Termine erscheinen an jedem Reisetag: angetippter Tag,
+    // Starttag und alle Span-Tage durchsuchen (zusätzlich die Id über alle
+    // Einträge, siehe unten).
+    final candidateDays = <DateTime>{
+      if (widget.day != null) AppDateTime.localDay(widget.day!),
+      AppDateTime.localDay(anchor.startTime),
+      ...calendarEntrySpan(anchor).days,
+    };
+    for (final day in candidateDays) {
+      final dayEntries = ref
+          .watch(calendarEntriesForDayProvider(day))
+          .asData
+          ?.value;
+      if (dayEntries == null) continue;
       for (final entry in dayEntries) {
         if (entry.id == anchor.id) return entry;
       }
@@ -139,6 +163,7 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
 
   @override
   void dispose() {
+    _dayCarouselHandle.dispose();
     _morphController.dispose();
     super.dispose();
   }
@@ -159,10 +184,7 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
     final entry = _liveEntry;
     final subjectId = entry.accentPreferenceKey;
     final config = subjectId != null
-        ? CalendarAppearanceBySubject(
-            subjectId: subjectId,
-            previewEntry: entry,
-          )
+        ? CalendarAppearanceBySubject(subjectId: subjectId, previewEntry: entry)
         : const CalendarAppearanceByKind(CalendarSettingsKind.school);
 
     if (!_supportsAccentMorph) {
@@ -300,10 +322,8 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
   }) {
     final entry = _liveEntry;
     final scheme = Theme.of(context).colorScheme;
-    final hasSchedules = ref
-            .watch(eventSchedulesForEntryProvider(entry.id))
-            .value
-            ?.isNotEmpty ??
+    final hasSchedules =
+        ref.watch(eventSchedulesForEntryProvider(entry.id)).value?.isNotEmpty ??
         false;
 
     return Stack(
@@ -330,6 +350,8 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
                   sheetScrollController: scrollController,
                   scrollCoordinator: _scheduleScrollCoordinator,
                   sheetSurfaceColor: sheetSurface,
+                  tappedDay: widget.day,
+                  dayCarouselHandle: _dayCarouselHandle,
                 ),
               ],
             ),
@@ -361,6 +383,7 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
             iconColor: scheme.onSurfaceVariant,
           ),
         ),
+        ScheduleDayCarouselDots(handle: _dayCarouselHandle),
         _buildAdminEditButtonPositioned(),
       ],
     );
@@ -551,7 +574,8 @@ class _EventSheetAnchorScrollGate extends StatefulWidget {
       _EventSheetAnchorScrollGateState();
 }
 
-class _EventSheetAnchorScrollGateState extends State<_EventSheetAnchorScrollGate> {
+class _EventSheetAnchorScrollGateState
+    extends State<_EventSheetAnchorScrollGate> {
   @override
   void initState() {
     super.initState();
@@ -570,7 +594,8 @@ class _EventSheetAnchorScrollGateState extends State<_EventSheetAnchorScrollGate
       widget.isFullyExpanded.addListener(_onFullyExpandedChanged);
       _onFullyExpandedChanged();
     }
-    if (!oldWidget.requiresExpandedViewport && widget.requiresExpandedViewport) {
+    if (!oldWidget.requiresExpandedViewport &&
+        widget.requiresExpandedViewport) {
       widget.scrollCoordinator.requireExpandedViewportForAnchorScroll();
       _onFullyExpandedChanged();
     }

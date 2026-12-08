@@ -78,4 +78,8 @@ void main() {
       '22:00 – 01:00',
     );
   });
+
+  test('Beginn 00:00 ohne Ende ist ganztaegig', () {
+    expect(scheduleTimeRangeLabel(_s('a', _l(2026, 7, 11)), null), 'ganztägig');
+  });
 }
