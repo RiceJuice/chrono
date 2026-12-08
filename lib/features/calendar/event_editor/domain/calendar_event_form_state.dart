@@ -61,6 +61,14 @@ class CalendarEventFormState {
     return out;
   }
 
+  /// Hinweistext zu weiteren Chören, die die Auswahl nicht anzeigt.
+  String? get additionalChoirsHint {
+    final others = allChoirs.where((c) => c != choir).toList();
+    if (others.isEmpty) return null;
+    final labels = others.map((c) => c.displayLabel).join(', ');
+    return 'Weitere Chöre: $labels (bleiben erhalten)';
+  }
+
   bool get isRecurringEntry => seriesEdit != null;
 
   /// Mindestens eine Zielgruppe für den Termin (Chor, Stimmen, Schulzweig oder Klasse).

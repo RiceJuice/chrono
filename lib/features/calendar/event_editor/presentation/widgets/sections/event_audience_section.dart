@@ -87,6 +87,22 @@ class EventAudienceSection extends ConsumerWidget {
             onChanged(state.copyWith(choir: choir));
           },
         ),
+        if (state.additionalChoirsHint case final hint?)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.s),
+            child: Semantics(
+              container: true,
+              label: hint,
+              child: ExcludeSemantics(
+                child: Text(
+                  hint,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+          ),
         const SizedBox(height: AppSpacing.m),
         EventMultiSelectChipSection(
           title: 'Stimmen',
