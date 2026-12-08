@@ -1,6 +1,11 @@
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/bottom_modal_expandable_text.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/event_modal_sticky_header.dart';
+import 'package:chronoapp/core/theme/app_color_schemes.dart';
+import 'package:chronoapp/features/calendar/domain/models/event_schedule.dart';
+import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/bottom_modal_schedule_section.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _short = 'Kurzer Text.';
@@ -129,4 +134,134 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  for (final c in [(1.0, 360.0), (2.0, 220.0)]) {
+    testWidgets('geerbter DefaultTextStyle (Laufweite): Link sichtbar, nichts '
+        'abgeschnitten (Skala ${c.$1}, Breite ${c.$2})', (tester) async {
+      await tester.pumpWidget(
+        _host(
+          DefaultTextStyle(
+            style: const TextStyle(
+              letterSpacing: 1.5,
+              fontFamily: 'Roboto',
+              fontSize: 17,
+            ),
+            child: BottomModalExpandableTextSection(
+              text: _long,
+              bodyStyle: const TextStyle(height: 1.4),
+            ),
+          ),
+          c.$1,
+          width: c.$2,
+        ),
+      );
+      final para = tester.renderObject<RenderParagraph>(find.byType(RichText));
+      expect(para.didExceedMaxLines, isFalse);
+      expect(_plain(tester), contains('Mehr anzeigen'));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('Fetter Text: Gewicht bei Messung und Darstellung gleich', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(boldText: true),
+          child: Scaffold(
+            body: SizedBox(
+              width: 220,
+              child: BottomModalExpandableTextSection(
+                text: _long,
+                bodyStyle: const TextStyle(fontSize: 15),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final rich = tester.widget<RichText>(find.byType(RichText));
+    expect(rich.text.style?.fontWeight, FontWeight.bold);
+    final para = tester.renderObject<RenderParagraph>(find.byType(RichText));
+    expect(para.didExceedMaxLines, isFalse);
+    expect(_plain(tester), contains('Mehr anzeigen'));
+  });
+
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('Ablaufkarte: langer Ort vollständig (Skala $scale)', (
+      tester,
+    ) async {
+      const location =
+          'Konzertsaal im Hauptgebäude, Eingang Nord, zweiter Stock links';
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            home: MediaQuery(
+              data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+              child: Scaffold(
+                body: SingleChildScrollView(
+                  child: SizedBox(
+                    width: 300,
+                    child: BottomModalScheduleSection(
+                      eventLayout: true,
+                      schedules: [
+                        EventSchedule(
+                          id: 's1',
+                          eventId: 'e1',
+                          title: 'Probe',
+                          startTime: DateTime(2026, 1, 1, 10),
+                          location: location,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final para = tester.renderObject<RenderParagraph>(find.text(location));
+      expect(para.didExceedMaxLines, isFalse);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('Linkfarbe hat mindestens 4,5:1 auf dem Sheet (hell, dunkel)', (
+    tester,
+  ) async {
+    double contrast(Color a, Color b) {
+      final la = a.computeLuminance();
+      final lb = b.computeLuminance();
+      return ((la > lb ? la : lb) + 0.05) / ((la > lb ? lb : la) + 0.05);
+    }
+
+    for (final scheme in [
+      AppColorSchemes.lightScheme(),
+      AppColorSchemes.darkScheme(),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(colorScheme: scheme),
+          home: Scaffold(
+            body: BottomModalExpandableTextSection(
+              text: _long,
+              bodyStyle: const TextStyle(fontSize: 15),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final rich = tester.widget<RichText>(find.byType(RichText));
+      final link = (rich.text as TextSpan).children!.last as TextSpan;
+      final sheet = Color.lerp(
+        scheme.surface,
+        scheme.surfaceContainerHigh,
+        0.5,
+      )!;
+      expect(contrast(link.style!.color!, sheet), greaterThan(4.5));
+    }
+  });
 }

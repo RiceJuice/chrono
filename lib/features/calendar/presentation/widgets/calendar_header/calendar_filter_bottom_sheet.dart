@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../../core/theme/app_color_schemes.dart';
 import '../../../../../core/theme/theme_tokens.dart';
 import '../../../domain/preview/calendar_appearance_config.dart';
 import '../../../domain/preview/calendar_settings_kind.dart';
@@ -424,18 +425,16 @@ class CalendarVisibilityMark extends StatelessWidget {
 
   final bool checked;
 
-  static const double _size = 24;
+  static const double _size = 28;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final ringColor = scheme.onSurface.withValues(alpha: 0.6);
     final fill = scheme.primary;
-    // onPrimary ist im Hellmodus weiß und auf Beige zu schwach.
-    final checkColor =
-        ThemeData.estimateBrightnessForColor(fill) == Brightness.light
-        ? Colors.black
-        : scheme.onPrimary;
+    // Dunkle Schriftfarbe der Chrono-Farbdefinitionen auf dem hellen Beige
+    // (onPrimary ist im Hellschema weiß und auf Beige zu schwach).
+    final checkColor = AppColorSchemes.lightScheme().onSurface;
 
     return Container(
       width: _size,
@@ -446,12 +445,12 @@ class CalendarVisibilityMark extends StatelessWidget {
         border: Border.all(color: ringColor, width: 1.5),
       ),
       alignment: Alignment.center,
-      child: checked ? Icon(Icons.check, size: 16, color: checkColor) : null,
+      child: checked ? Icon(Icons.check, size: 18, color: checkColor) : null,
     );
   }
 }
 
-class _CalendarSettingsRow extends ConsumerWidget {
+class _CalendarSettingsRow extends StatelessWidget {
   const _CalendarSettingsRow({
     required this.data,
     required this.onToggleVisibility,
@@ -467,7 +466,7 @@ class _CalendarSettingsRow extends ConsumerWidget {
   final VoidCallback onOpenAppearance;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
 
     return DecoratedBox(
