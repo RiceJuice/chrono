@@ -20,6 +20,7 @@ class CalendarEventFormState {
     this.seriesEdit,
     this.subjectId,
     this.imagePaths = const <String>[],
+    this.isTrip = false,
   });
 
   String eventName;
@@ -47,6 +48,9 @@ class CalendarEventFormState {
 
   /// Supabase-Storage-Pfade im Bucket [calendar_images].
   final List<String> imagePaths;
+
+  /// Konzert- oder Reisetermin (`is_trip`), nur für Typ [CalendarEntryType.event].
+  final bool isTrip;
 
   /// [choir] gefolgt von [additionalChoirs], ohne Unbekannte und Duplikate.
   List<BackendChoir> get allChoirs {
@@ -97,6 +101,7 @@ class CalendarEventFormState {
     CalendarSeriesEditState? seriesEdit,
     String? subjectId,
     List<String>? imagePaths,
+    bool? isTrip,
     bool clearClassName = false,
     bool clearSeriesEdit = false,
     bool clearSubjectId = false,
@@ -118,6 +123,7 @@ class CalendarEventFormState {
       seriesEdit: clearSeriesEdit ? null : (seriesEdit ?? this.seriesEdit),
       subjectId: clearSubjectId ? null : (subjectId ?? this.subjectId),
       imagePaths: imagePaths ?? this.imagePaths,
+      isTrip: isTrip ?? this.isTrip,
     );
   }
 }

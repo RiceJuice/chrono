@@ -2,6 +2,7 @@ import 'package:chronoapp/core/database/backend_enums.dart';
 import 'package:chronoapp/core/theme/theme_tokens.dart';
 import 'package:flutter/material.dart';
 
+import '../../../../domain/models/calendar_entry.dart';
 import '../../../domain/calendar_event_form_state.dart';
 import '../chips/event_enum_chip_section.dart';
 import '../event_form_island.dart';
@@ -33,6 +34,17 @@ class EventExtraSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (state.type == CalendarEntryType.event) ...[
+          EventFormIsland(
+            children: [
+              _TripSwitchRow(
+                value: state.isTrip,
+                onChanged: (value) => onChanged(state.copyWith(isTrip: value)),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.m),
+        ],
         EventFormIsland(
           children: [
             EventFormTextField(
@@ -61,6 +73,44 @@ class EventExtraSection extends StatelessWidget {
           },
         ),
       ],
+    );
+  }
+}
+
+/// Schalter „Konzert- oder Reisetermin“ (`is_trip`).
+class _TripSwitchRow extends StatelessWidget {
+  const _TripSwitchRow({required this.value, required this.onChanged});
+
+  static const String _label = 'Konzert- oder Reisetermin';
+
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return MergeSemantics(
+      child: Semantics(
+        label: _label,
+        toggled: value,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.l,
+            vertical: AppSpacing.s,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: ExcludeSemantics(
+                  child: Text(_label, style: theme.textTheme.bodyLarge),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.m),
+              Switch.adaptive(value: value, onChanged: onChanged),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

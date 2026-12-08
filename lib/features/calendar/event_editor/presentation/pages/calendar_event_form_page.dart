@@ -875,6 +875,7 @@ bool _formStatesEqual(CalendarEventFormState a, CalendarEventFormState b) {
       a.schoolTrack == b.schoolTrack &&
       a.className == b.className &&
       a.diet == b.diet &&
+      a.isTrip == b.isTrip &&
       a.subjectId == b.subjectId &&
       _listEquals(a.imagePaths, b.imagePaths) &&
       _seriesEditEquals(a.seriesEdit, b.seriesEdit);

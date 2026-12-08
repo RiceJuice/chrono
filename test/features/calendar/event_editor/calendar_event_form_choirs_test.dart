@@ -27,6 +27,7 @@ List<String> _choirsOf(Map<String, Object?> row) {
 }
 
 void main() {
+  tripTests();
   test('Factory lädt alle Chöre, Codec schreibt alle zurück', () {
     final entry = _entry([BackendChoir.dkm, BackendChoir.giehl]);
     final state = CalendarEventFormFactory.fromEntry(entry);
@@ -61,5 +62,43 @@ void main() {
   test('Termin ohne Chor schreibt null', () {
     final state = CalendarEventFormFactory.fromEntry(_entry(const []));
     expect(CalendarEventFormCodec.toEventRow(state)['choir'], isNull);
+  });
+}
+
+void tripTests() {
+  group('is_trip im Codec (R16)', () {
+    test('Round-Trip über Factory und Codec', () {
+      final entry = _entry([BackendChoir.dkm]).copyWith(isTrip: true);
+      final state = CalendarEventFormFactory.fromEntry(entry);
+      expect(state.isTrip, isTrue);
+      expect(CalendarEventFormCodec.toEventRow(state)['is_trip'], 1);
+      expect(
+        CalendarEventFormCodec.toEventRow(
+          state.copyWith(isTrip: false),
+        )['is_trip'],
+        0,
+      );
+    });
+
+    test('Nur Typ event kann Reisetermin sein', () {
+      final state = CalendarEventFormFactory.fromEntry(
+        _entry([BackendChoir.dkm]).copyWith(isTrip: true),
+      ).copyWith(type: CalendarEntryType.choir);
+      expect(CalendarEventFormCodec.toEventRow(state)['is_trip'], 0);
+    });
+
+    test(
+      'Mehrtägiger Termin über getrennte Start- und Enddaten bleibt erhalten',
+      () {
+        final state = CalendarEventFormFactory.fromEntry(_entry(const []))
+            .copyWith(
+              startTime: DateTime.utc(2026, 7, 11, 7),
+              endTime: DateTime.utc(2026, 7, 13, 16),
+            );
+        final row = CalendarEventFormCodec.toEventRow(state);
+        expect(row['start_time'], '2026-07-11T07:00:00.000Z');
+        expect(row['end_time'], '2026-07-13T16:00:00.000Z');
+      },
+    );
   });
 }

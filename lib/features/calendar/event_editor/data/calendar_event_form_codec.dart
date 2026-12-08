@@ -23,6 +23,7 @@ class CalendarEventFormCodec {
       'class': _nullableTrim(state.className),
       'diet': state.diet.toBackend(),
       'image_paths': encodeImagePaths(state.imagePaths),
+      'is_trip': state.type == CalendarEntryType.event && state.isTrip ? 1 : 0,
     };
   }
 

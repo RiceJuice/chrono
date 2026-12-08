@@ -46,6 +46,7 @@ class CalendarEventFormFactory {
       diet: entry.diet,
       subjectId: entry.subjectId,
       imagePaths: List<String>.from(entry.imagePaths ?? const <String>[]),
+      isTrip: entry.isTrip,
     );
   }
 }
