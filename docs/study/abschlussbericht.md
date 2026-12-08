@@ -251,3 +251,32 @@ Alexander bräuchte einen Umbau des Upload-Connectors; nicht gebaut.
 - Editor: Mehrfachauswahl für Chöre (bisher nur Hinweis auf weitere Chöre).
 - Bildnachweis für Fotos mit CC-BY-SA-Lizenz in der App.
 - Marker-Pill-Tagessegmente rechnen mit `add(Duration(days: 1))` (Sommerzeit).
+
+## Stand und Prüfung
+
+`flutter analyze`: keine Befunde. `TZ=Europe/Berlin flutter test`: 618 Tests grün.
+Nicht geprüft (kein Gerät, kein Simulator, keine Swift-Kompilierung): alles in der
+Checkliste unten.
+
+## Gerätetest-Checkliste (TestFlight)
+
+Vorher: PowerSync-Sync-Config ausgerollt (sonst ist Kaufungen keine Reise).
+
+1. Studienzeit „Sa 11.07.2026, 08:00“ setzen (Einstellungen, dreimal auf die Version).
+   - Monatsansicht: Konzertreise Kaufungen als durchgehender Balken 11.–12.07., Beginn am 11. ab Abfahrt.
+   - Wochenansicht: zusammenhängender Block mit Fortsetzungszeichen, Raster nicht verzerrt.
+   - Tagesliste 11.07. und 12.07.: Termin an beiden Tagen, kein Stundenplan, keine Mahlzeiten. 13.07.: wieder normal.
+   - Zeitspalte: 11.07. Abfahrt 09:15 (fett); 12.07. Konzert 16:00, Ankunft 24:00; keine rote Farbe, hell und dunkel lesbar.
+   - Symbol „Ablaufplan vorhanden“ (R13) sichtbar.
+   - Modal: Tageskarussell, wischen links/rechts, zwei Punkte, öffnet am angetippten Tag; Schließen nach unten und Tageswechsel dahinter funktionieren unabhängig.
+   - Live Activity (Ablaufplan) am 11.07. starten, auf 12.07. umstellen: Punkte des richtigen Tages, letzter Punkt läuft nicht über Nacht. Sperrbildschirm und Dynamic Island.
+   - Keine Stundenplan-Live-Activity an beiden Tagen.
+2. R15: Mittag 11.07.2026 (Jägerschnitzel / Gegrillte Zucchini): Karussell über das ganze Modal, zwei Punkte, Vorschau der anderen Alternative, Start passend zur Ernährungseinstellung, abgerundete Fotos. Mahlzeit mit einer Alternative: Modal wie bisher, keine Punkte.
+3. R08: Kalender-Einstellungen, Haken gesetzt/nicht gesetzt in hell und dunkel unterscheidbar.
+4. D24: 18.05.2026 Mittag zeigt Döner-Foto.
+5. B03: Termin mit mehreren Chören erscheint für Mitglieder jedes Chors. B04: Probe ohne Stimmen erscheint für alle.
+6. B05: Termin mit Start 00:00 zeigt „ganztägig“, nie „00:00“.
+7. B06: Ablaufplan mit großer Systemschrift und „Fetter Text“: Texte vollständig, „Mehr anzeigen“ sauber.
+8. Monatswechsel A + D, R13-Symbol, Live Activity auf Sperrbildschirm und Dynamic Island.
+9. Swift-Widget in Xcode bzw. Xcode Cloud gebaut (nicht geändert in Runde 2, trotzdem prüfen).
+10. Admin-Editor: Schalter „Konzert- oder Reisetermin“, mehrtägigen Termin anlegen, Termin mit 00:00 bzw. unter 30 Minuten wird mit Meldung abgelehnt.
