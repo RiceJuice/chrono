@@ -145,7 +145,7 @@ Backend (Projekt `chrbvfaknykaycwumuba`):
   `study_live_activity_updates` und `study_live_activity_tokens`.
 - Edge Function löschen: `supabase functions delete study-live-activity`.
 - Im Repository: `supabase/functions/study-live-activity/`,
-  `supabase/migrations/20261205140000_study_live_activity_push.sql`,
+  `supabase/migrations/20261205124742_study_live_activity_push.sql`,
   `supabase/study/`.
 
 Produktionstabellen wurden nicht geändert. Nach der Studie meldet die App

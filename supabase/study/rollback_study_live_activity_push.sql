@@ -1,5 +1,5 @@
 -- Rueckbau der Studienversion R12 (Migration
--- 20261205140000_study_live_activity_push.sql). Nach der Hauptstudie einmal
+-- 20261205124742_study_live_activity_push.sql). Nach der Hauptstudie einmal
 -- ausfuehren und danach die Edge Function study-live-activity loeschen:
 --
 --   supabase functions delete study-live-activity

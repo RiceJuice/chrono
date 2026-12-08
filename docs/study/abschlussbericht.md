@@ -68,7 +68,7 @@ neu starten, mit „Alle Live Activities beenden“ alles beenden.
 
 Neu und von der Produktion getrennt (freigegeben am 05.12.2026):
 
-- Migration `20261205140000_study_live_activity_push.sql`: Tabellen
+- Migration `20261205124742_study_live_activity_push.sql`: Tabellen
   `study_live_activity_updates` und `study_live_activity_tokens` (RLS: nur
   eigene Zeilen), Funktion `study_live_activity_dispatch()` und Cron-Job
   `study-live-activity-dispatch` (jede Minute; ruft die Edge Function nur,
