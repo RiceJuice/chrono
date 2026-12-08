@@ -35,8 +35,9 @@ abstract final class CalendarNowAnchor {
     return schedules.length;
   }
 
-  /// Effektives Segmentende: explizite [endTime], sonst Start des nächsten Punkts,
-  /// sonst +45 Minuten (letzter Punkt ohne Ende).
+  /// Effektives Segmentende: explizite [endTime], sonst Start des nächsten
+  /// Punkts am selben Tag, sonst +45 Minuten, höchstens bis zum Tagesende
+  /// (der letzte Punkt eines Tages läuft nicht über Nacht in den Folgetag).
   static DateTime scheduleEffectiveEnd(
     EventSchedule schedule, {
     EventSchedule? next,
@@ -44,11 +45,17 @@ abstract final class CalendarNowAnchor {
     if (schedule.endTime != null) {
       return AppDateTime.toLocal(schedule.endTime!);
     }
+    final start = AppDateTime.toLocal(schedule.startTime);
     if (next != null) {
-      return AppDateTime.toLocal(next.startTime);
+      final nextStart = AppDateTime.toLocal(next.startTime);
+      if (AppDateTime.isSameLocalDay(start, nextStart)) return nextStart;
     }
-    return AppDateTime.toLocal(schedule.startTime)
-        .add(const Duration(minutes: 45));
+    final fallback = start.add(const Duration(minutes: 45));
+    final dayEnd = AppDateTime.addLocalCalendarDays(
+      AppDateTime.localDay(start),
+      1,
+    );
+    return fallback.isAfter(dayEnd) ? dayEnd : fallback;
   }
 
   static DateTime scheduleEffectiveEndAt(

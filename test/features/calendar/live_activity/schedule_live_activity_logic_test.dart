@@ -33,10 +33,7 @@ void main() {
         snapshot.remainingSecondsAt(DateTime(2026, 6, 24, 10, 0, 47)),
         30 * 60 - 47,
       );
-      expect(
-        snapshot.remainingMinutesAt(DateTime(2026, 6, 24, 10, 0, 47)),
-        30,
-      );
+      expect(snapshot.remainingMinutesAt(DateTime(2026, 6, 24, 10, 0, 47)), 30);
     });
 
     test('wechselt sekundengenau auf 29:00 an der Minutengrenze', () {
@@ -44,17 +41,17 @@ void main() {
         snapshot.remainingSecondsAt(DateTime(2026, 6, 24, 10, 1, 0)),
         29 * 60,
       );
-      expect(
-        snapshot.remainingMinutesAt(DateTime(2026, 6, 24, 10, 1, 0)),
-        29,
-      );
+      expect(snapshot.remainingMinutesAt(DateTime(2026, 6, 24, 10, 1, 0)), 29);
     });
 
-    test('segmentStartMs bleibt am geplanten Start, nicht am Push-Zeitpunkt', () {
-      final pushTime = DateTime(2026, 6, 24, 10, 0, 47);
-      expect(snapshot.progressAt(pushTime), closeTo(47 / (30 * 60), 0.001));
-      expect(snapshot.remainingMinutesAt(pushTime), 30);
-    });
+    test(
+      'segmentStartMs bleibt am geplanten Start, nicht am Push-Zeitpunkt',
+      () {
+        final pushTime = DateTime(2026, 6, 24, 10, 0, 47);
+        expect(snapshot.progressAt(pushTime), closeTo(47 / (30 * 60), 0.001));
+        expect(snapshot.remainingMinutesAt(pushTime), 30);
+      },
+    );
 
     test('contentFingerprint ändert sich bei Titel-Update', () {
       final original = snapshot.contentFingerprint;
@@ -133,10 +130,7 @@ void main() {
       );
 
       expect(snapshot, isNotNull);
-      expect(
-        snapshot!.segmentStartMs,
-        start.millisecondsSinceEpoch,
-      );
+      expect(snapshot!.segmentStartMs, start.millisecondsSinceEpoch);
       expect(snapshot.segmentEndMs, end.millisecondsSinceEpoch);
     });
 
@@ -250,6 +244,88 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 120));
       expect(started, isEmpty);
       scheduler.dispose();
+    });
+  });
+
+  group('Reise über mehrere Tage (Kaufungen, R16)', () {
+    const filters = CalendarFiltersState();
+    EventSchedule point(String id, DateTime start, [DateTime? end]) =>
+        EventSchedule(
+          id: id,
+          eventId: 'k',
+          title: id,
+          startTime: start.toUtc(),
+          endTime: end?.toUtc(),
+        );
+    final schedules = [
+      point('abfahrt', DateTime(2026, 7, 11, 9, 15)),
+      point('mittag', DateTime(2026, 7, 11, 12)),
+      point('hotel', DateTime(2026, 7, 11, 20)),
+      point('fruehstueck', DateTime(2026, 7, 12, 8)),
+      point('konzert', DateTime(2026, 7, 12, 16)),
+      point('heimfahrt', DateTime(2026, 7, 12, 22), DateTime(2026, 7, 13)),
+    ];
+    ScheduleLiveActivitySnapshot? at(DateTime now) =>
+        ScheduleLiveActivityResolver.resolve(
+          eventId: 'k',
+          schedules: schedules,
+          listFilter: EventScheduleListFilter.all,
+          filters: filters,
+          now: now,
+        );
+
+    test('11.07. 10:00: erster Punkt des Tages mit Folgepunkt', () {
+      final snapshot = at(DateTime(2026, 7, 11, 10))!;
+      expect(snapshot.currentScheduleId, 'abfahrt');
+      expect(snapshot.hasNext, isTrue);
+      expect(snapshot.nextTitle, 'mittag');
+      expect(
+        snapshot.segmentEndMs,
+        DateTime(2026, 7, 11, 12).millisecondsSinceEpoch,
+      );
+    });
+
+    test('letzter Punkt des ersten Tages läuft nicht über Nacht', () {
+      final snapshot = at(DateTime(2026, 7, 11, 20, 30))!;
+      expect(snapshot.currentScheduleId, 'hotel');
+      expect(snapshot.hasNext, isFalse);
+      expect(
+        snapshot.segmentEndMs,
+        DateTime(2026, 7, 11, 20, 45).millisecondsSinceEpoch,
+      );
+      expect(at(DateTime(2026, 7, 11, 23)), isNull);
+    });
+
+    test('12.07. 14:00: Punkte des 12.07.', () {
+      final snapshot = at(DateTime(2026, 7, 12, 14))!;
+      expect(snapshot.currentScheduleId, 'fruehstueck');
+      expect(snapshot.nextTitle, 'konzert');
+    });
+
+    test('13.07. 08:00: keine Activity', () {
+      expect(at(DateTime(2026, 7, 13, 8)), isNull);
+    });
+
+    test('Termin ohne Ablaufplan über mehrere Tage deckt Mitteltag ab', () {
+      final event = ScheduleLiveActivityEvent(
+        id: 'e',
+        eventName: 'Freizeit',
+        startTime: DateTime(2026, 7, 10, 14).toUtc(),
+        endTime: DateTime(2026, 7, 12, 11).toUtc(),
+      );
+      final snapshot = ScheduleLiveActivityResolver.resolveFromEvent(
+        event: event,
+        filters: filters,
+        now: DateTime(2026, 7, 11, 9),
+      );
+      expect(snapshot, isNotNull);
+      expect(
+        ScheduleLiveActivityResolver.eventCoversToday(
+          event,
+          now: DateTime(2026, 7, 13, 9),
+        ),
+        isFalse,
+      );
     });
   });
 }

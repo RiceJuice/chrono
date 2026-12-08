@@ -39,8 +39,17 @@ abstract final class ScheduleLiveActivityResolver {
     if (currentIndex == null) return null;
 
     final current = visible[currentIndex];
-    final next = currentIndex + 1 < visible.length
+    // Der nächste Punkt zählt nur am selben Tag (Reisen über mehrere Tage).
+    final candidateNext = currentIndex + 1 < visible.length
         ? visible[currentIndex + 1]
+        : null;
+    final next =
+        candidateNext != null &&
+            AppDateTime.isSameLocalDay(
+              candidateNext.startTime,
+              current.startTime,
+            )
+        ? candidateNext
         : null;
 
     final segmentStart = AppDateTime.toLocal(current.startTime);
@@ -70,7 +79,7 @@ abstract final class ScheduleLiveActivityResolver {
     if (!calendarEventVisible(event: event, filters: filters)) {
       return null;
     }
-    if (!AppDateTime.isTodayLocal(event.startTime, now: clock)) {
+    if (!eventCoversToday(event, now: clock)) {
       return null;
     }
     if (AppDateTime.isPastInstant(event.endTime, now: clock)) {
@@ -95,6 +104,21 @@ abstract final class ScheduleLiveActivityResolver {
       segmentStartMs: segmentStart.millisecondsSinceEpoch,
       segmentEndMs: segmentEnd.millisecondsSinceEpoch,
     );
+  }
+
+  /// Ob der Zeitraum des Termins den heutigen Tag (der App-Uhr) abdeckt;
+  /// auch bei mehrtägigen Terminen. Ein Ende genau um 00:00 zählt zum Vortag.
+  static bool eventCoversToday(
+    ScheduleLiveActivityEvent event, {
+    DateTime? now,
+  }) {
+    final today = AppDateTime.localDay(now ?? AppClock.now());
+    final tomorrow = AppDateTime.addLocalCalendarDays(today, 1);
+    final start = AppDateTime.toLocal(event.startTime);
+    final end = AppDateTime.toLocal(event.endTime);
+    if (!start.isBefore(tomorrow)) return false;
+    if (end.isAfter(start)) return end.isAfter(today);
+    return !start.isBefore(today);
   }
 
   static bool isEventFinished({
@@ -122,10 +146,7 @@ abstract final class ScheduleLiveActivityResolver {
     if (current.endTime != null) {
       return AppDateTime.toLocal(current.endTime!);
     }
-    if (next != null) {
-      return AppDateTime.toLocal(next.startTime);
-    }
-    return AppDateTime.toLocal(current.startTime).add(const Duration(minutes: 45));
+    return CalendarNowAnchor.scheduleEffectiveEnd(current, next: next);
   }
 
   static bool _isVisibleForListFilter({
@@ -158,15 +179,20 @@ abstract final class ScheduleLiveActivityResolver {
     });
     if (visible.isEmpty) return true;
 
-    final todayList = visible
-        .where((s) => AppDateTime.isTodayLocal(s.startTime, now: clock))
-        .toList()
-      ..sort((a, b) => a.startTime.compareTo(b.startTime));
+    final todayList =
+        visible
+            .where((s) => AppDateTime.isTodayLocal(s.startTime, now: clock))
+            .toList()
+          ..sort((a, b) => a.startTime.compareTo(b.startTime));
     if (todayList.isEmpty) return true;
 
     for (var i = 0; i < todayList.length; i++) {
       final next = i + 1 < todayList.length ? todayList[i + 1] : null;
-      if (!CalendarNowAnchor.scheduleIsPast(todayList[i], next: next, now: clock)) {
+      if (!CalendarNowAnchor.scheduleIsPast(
+        todayList[i],
+        next: next,
+        now: clock,
+      )) {
         return false;
       }
     }

@@ -34,13 +34,13 @@ class ScheduleLiveActivityCoordinator {
     required ScheduleSegmentTimerScheduler segmentTimerScheduler,
     required Ref ref,
     StudyLiveActivityPushStore? studyPushStore,
-  })  : _studyPushStore = studyPushStore,
-        _dataSource = dataSource,
-        _service = service,
-        _repository = repository,
-        _localScheduler = localScheduler,
-        _segmentTimerScheduler = segmentTimerScheduler,
-        _ref = ref;
+  }) : _studyPushStore = studyPushStore,
+       _dataSource = dataSource,
+       _service = service,
+       _repository = repository,
+       _localScheduler = localScheduler,
+       _segmentTimerScheduler = segmentTimerScheduler,
+       _ref = ref;
 
   final ScheduleLiveActivityDataSource _dataSource;
   final ScheduleLiveActivityService _service;
@@ -92,9 +92,7 @@ class ScheduleLiveActivityCoordinator {
     };
     _service.onUrlScheme = onUrlScheme;
 
-    await _localScheduler.init(
-      onPayload: handleLocalNotificationPayload,
-    );
+    await _localScheduler.init(onPayload: handleLocalNotificationPayload);
     _running = true;
 
     _dbSub = _dataSource.watchScheduleChanges().listen((_) {
@@ -236,7 +234,8 @@ class ScheduleLiveActivityCoordinator {
     );
 
     final filters = _ref.read(calendarFiltersProvider);
-    final listFilter = _ref.read(scheduleListFilterProvider).value ??
+    final listFilter =
+        _ref.read(scheduleListFilterProvider).value ??
         EventScheduleListFilter.all;
     final now = AppClock.now();
     final ends = <({String eventId, DateTime end})>[];
@@ -274,7 +273,9 @@ class ScheduleLiveActivityCoordinator {
     }
 
     for (final event in eventsWithoutSchedule) {
-      if (!AppDateTime.isTodayLocal(event.startTime, now: now)) continue;
+      if (!ScheduleLiveActivityResolver.eventCoversToday(event, now: now)) {
+        continue;
+      }
       if (listFilter == EventScheduleListFilter.mine &&
           !calendarEventMatchesUserProfile(event: event, filters: filters)) {
         continue;
@@ -319,7 +320,8 @@ class ScheduleLiveActivityCoordinator {
     );
 
     final filters = _ref.read(calendarFiltersProvider);
-    final listFilter = _ref.read(scheduleListFilterProvider).value ??
+    final listFilter =
+        _ref.read(scheduleListFilterProvider).value ??
         EventScheduleListFilter.all;
     final stillActive = <String>{};
 
@@ -384,7 +386,10 @@ class ScheduleLiveActivityCoordinator {
         continue;
       }
 
-      if (ScheduleLiveActivityResolver.isEventFinished(event: event, now: now) &&
+      if (ScheduleLiveActivityResolver.isEventFinished(
+            event: event,
+            now: now,
+          ) &&
           _activeCustomIds.contains(customId)) {
         await _service.end(customId);
       }
@@ -409,7 +414,8 @@ class ScheduleLiveActivityCoordinator {
     }
 
     final filters = _ref.read(calendarFiltersProvider);
-    final listFilter = _ref.read(scheduleListFilterProvider).value ??
+    final listFilter =
+        _ref.read(scheduleListFilterProvider).value ??
         EventScheduleListFilter.all;
 
     final schedules = await _dataSource.schedulesForEvent(eventId);
@@ -577,14 +583,14 @@ class ScheduleLiveActivityCoordinator {
 
 final scheduleLiveActivityCoordinatorProvider =
     Provider<ScheduleLiveActivityCoordinator>((ref) {
-  ref.keepAlive();
-  return ScheduleLiveActivityCoordinator(
-    dataSource: ScheduleLiveActivityDataSource(ref.watch(dbProvider)),
-    service: ref.watch(scheduleLiveActivityServiceProvider),
-    repository: ref.watch(scheduleLiveActivityRepositoryProvider),
-    localScheduler: ScheduleLiveActivityLocalScheduler(),
-    segmentTimerScheduler: ScheduleSegmentTimerScheduler(),
-    ref: ref,
-    studyPushStore: ref.watch(studyLiveActivityPushStoreProvider),
-  );
-});
+      ref.keepAlive();
+      return ScheduleLiveActivityCoordinator(
+        dataSource: ScheduleLiveActivityDataSource(ref.watch(dbProvider)),
+        service: ref.watch(scheduleLiveActivityServiceProvider),
+        repository: ref.watch(scheduleLiveActivityRepositoryProvider),
+        localScheduler: ScheduleLiveActivityLocalScheduler(),
+        segmentTimerScheduler: ScheduleSegmentTimerScheduler(),
+        ref: ref,
+        studyPushStore: ref.watch(studyLiveActivityPushStoreProvider),
+      );
+    });
