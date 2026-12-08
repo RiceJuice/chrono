@@ -74,8 +74,10 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
   late final Animation<double> _morph;
   bool _appearanceActive = false;
 
-  /// Bei Mahlzeiten mit Alternativen: das gerade sichtbare Gericht.
-  CalendarEntry? _visibleMeal;
+  /// Bei Mahlzeiten mit Alternativen: Id des gerade sichtbaren Gerichts. Wird
+  /// bei jedem Aufbau gegen die aktuellen Alternativen aufgelöst, damit keine
+  /// veraltete Kopie oder ein gelöschtes Gericht verwendet wird.
+  String? _visibleMealId;
   CalendarAppearanceBySubject? _subjectAppearance;
   final GlobalKey<CalendarAppearanceSubjectPanelState> _subjectPanelKey =
       GlobalKey();
@@ -364,22 +366,45 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
     );
   }
 
-  Positioned _buildAdminEditButtonPositioned() {
+  Widget _buildAdminEditButtonPositioned() {
     const inset = 6.0;
     const buttonSide = 44.0;
-    final hasTopRightButton = _liveEntry.type == CalendarEntryType.lesson;
-    final top = hasTopRightButton
+    final live = _liveEntry;
+    final hasTopRightButton = live.type == CalendarEntryType.lesson;
+    var top = hasTopRightButton
         ? kBottomModalHeaderHeight - buttonSide - inset
         : inset;
+    var right = inset;
+    var entry = live;
 
-    return Positioned(
+    if (live.type == CalendarEntryType.meal) {
+      final alternatives = watchMealAlternatives(ref, live);
+      if (alternatives.hasMultiple) {
+        // Sichtbares Gericht; fehlt die Id (z. B. Alternative entfallen),
+        // gilt die angetippte Karte.
+        final index = alternatives.entries.indexWhere(
+          (e) => e.id == _visibleMealId,
+        );
+        final visibleIndex = index < 0 ? alternatives.startIndex : index;
+        entry = alternatives.entries[visibleIndex];
+        // Innerhalb der sichtbaren Karte, nicht über der angeschnittenen
+        // Vorschau rechts daneben (nur die letzte Seite sitzt bündig rechts).
+        final isLast = visibleIndex == alternatives.entries.length - 1;
+        final previewWidth = isLast
+            ? 0.0
+            : MediaQuery.sizeOf(context).width *
+                  (1 - kMealAlternativesViewportFraction);
+        top = kMealAlternativesCardInset + inset;
+        right = kMealAlternativesCardInset + inset + previewWidth;
+      }
+    }
+
+    return AnimatedPositioned(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
       top: top,
-      right: inset,
-      child: AdminEditButton(
-        entry: _liveEntry.type == CalendarEntryType.meal
-            ? (_visibleMeal ?? _liveEntry)
-            : _liveEntry,
-      ),
+      right: right,
+      child: AdminEditButton(entry: entry),
     );
   }
 
@@ -495,9 +520,9 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
       CalendarEntryType.lesson => LessonBottomModal(entry: entry),
       CalendarEntryType.meal => MealBottomModal(
         entry: entry,
-        onVisibleEntryChanged: (visible) {
-          if (visible.id == _visibleMeal?.id) return;
-          setState(() => _visibleMeal = visible);
+        onVisibleEntryIdChanged: (id) {
+          if (id == _visibleMealId) return;
+          setState(() => _visibleMealId = id);
         },
       ),
       CalendarEntryType.event => EventBottomModalHeader(entry: entry),

@@ -74,6 +74,26 @@ void main() {
     },
   );
 
+  test('Einstellung leer: angetippte Karte bestimmt den Startindex', () {
+    for (final anchor in [regular, veggie]) {
+      final result = resolveMealAlternatives(
+        dayEntries: [regular, veggie],
+        anchor: anchor,
+      );
+      expect(result.entries[result.startIndex].id, anchor.id);
+    }
+  });
+
+  test('Einstellung passt nicht zur angetippten Karte: Start = angetippte', () {
+    final result = resolveMealAlternatives(
+      dayEntries: [regular, veggie],
+      anchor: regular,
+      preferredDiets: const ['vegetarisch'],
+    );
+    expect(_ids(result), ['v', 'r']);
+    expect(result.startIndex, 1);
+  });
+
   test('unbekannte Ernährung zählt nicht als Alternative', () {
     final unknown = _meal('u', BackendDiet.unknown);
     final result = resolveMealAlternatives(

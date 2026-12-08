@@ -90,8 +90,7 @@ Future<void> _pump(
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
 
-  final dots = find.byKey(const ValueKey('chrono_page_dot'));
-  final activeDot = find.byKey(const ValueKey('chrono_page_dot_active'));
+  Finder dot(int i) => find.byKey(ValueKey('chrono_page_dot_$i'));
   final carouselDots = find.byKey(const ValueKey('chrono_page_carousel_dots'));
 
   testWidgets('zwei Alternativen: zwei Punkte, Startseite nach Einstellung, '
@@ -105,8 +104,11 @@ void main() {
     await tester.pump();
 
     expect(carouselDots, findsOneWidget);
-    expect(activeDot, findsOneWidget);
-    expect(dots, findsOneWidget);
+    expect(dot(0), findsOneWidget);
+    expect(dot(1), findsOneWidget);
+    expect(dot(2), findsNothing);
+    expect(tester.getSize(dot(0)).width, 24);
+    expect(tester.getSize(dot(1)).width, 12);
     // Vorschau: die andere Alternative ist schon im Baum und angeschnitten.
     expect(find.textContaining('Gegrillte Zucchini'), findsOneWidget);
     expect(find.textContaining('Jägerschnitzel'), findsOneWidget);
@@ -127,6 +129,57 @@ void main() {
       lessThan(100),
     );
     expect(find.text('nicht vegetarisch'), findsOneWidget);
+  });
+
+  testWidgets('Einstellung leer: angetippte Karte ist die Startseite', (
+    tester,
+  ) async {
+    // Stabile Reihenfolge: Zucchini (vegetarisch) vor Schnitzel. Angetippt
+    // wird das Schnitzel, also ist die zweite Seite die Startseite.
+    await _pump(
+      tester,
+      entry: _schnitzel,
+      dayEntries: [_schnitzel, _zucchini],
+      diets: const [],
+    );
+    await tester.pump();
+    expect(tester.getSize(dot(1)).width, 24);
+    expect(
+      tester.getTopLeft(find.textContaining('Jägerschnitzel')).dx,
+      lessThan(100),
+    );
+  });
+
+  testWidgets('Semantik: sprechende Seitenbezeichnung, nur aktive Seite', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await _pump(
+      tester,
+      entry: _zucchini,
+      dayEntries: [_schnitzel, _zucchini],
+      diets: const ['vegetarisch'],
+    );
+    await tester.pump();
+    final pageValue = find.byWidgetPredicate(
+      (w) => w is Semantics && w.properties.value == 'Vegetarisch, 1 von 2',
+    );
+    expect(pageValue, findsOneWidget);
+    expect(find.semantics.byLabel(RegExp('Gegrillte Zucchini')), findsWidgets);
+    expect(find.semantics.byLabel(RegExp('Jägerschnitzel')), findsNothing);
+
+    await tester.fling(find.byType(PageView), const Offset(-300, 0), 1500);
+    await tester.pumpAndSettle();
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w is Semantics &&
+            w.properties.value == 'Ohne Einschränkung, 2 von 2',
+      ),
+      findsOneWidget,
+    );
+    expect(find.semantics.byLabel(RegExp('Gegrillte Zucchini')), findsNothing);
+    semantics.dispose();
   });
 
   testWidgets('Einstellung keine Einschränkung: Schnitzel zuerst', (

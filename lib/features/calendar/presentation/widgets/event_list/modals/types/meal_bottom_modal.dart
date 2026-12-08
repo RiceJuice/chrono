@@ -1,3 +1,4 @@
+import 'package:chronoapp/core/database/backend_enums.dart';
 import 'package:chronoapp/core/theme/theme_tokens.dart';
 import 'package:chronoapp/core/widgets/chrono_page_carousel.dart';
 import 'package:chronoapp/features/calendar/domain/filter/calendar_meal_diet_filter.dart';
@@ -20,6 +21,15 @@ const double kMealAlternativesViewportFraction = 0.9;
 /// Abstand der Alternativen-Karten zum Sheet-Rand und untereinander.
 const double _kMealCardInset = 6;
 
+/// Abstand der Alternativen-Karten zum Sheet-Rand (Kartenecken konzentrisch).
+const double kMealAlternativesCardInset = _kMealCardInset;
+
+String _dietLabel(CalendarEntry entry) => switch (entry.diet) {
+  BackendDiet.vegetarian => 'Vegetarisch',
+  BackendDiet.noRestriction => 'Ohne Einschränkung',
+  BackendDiet.unknown => 'Gericht',
+};
+
 /// Detailansicht einer Mahlzeit.
 ///
 /// Gibt es für denselben Tag und dieselbe Mahlzeit mehrere Alternativen, lässt
@@ -31,13 +41,14 @@ const double _kMealCardInset = 6;
 class MealBottomModal extends ConsumerWidget {
   final CalendarEntry entry;
 
-  /// Meldet das gerade sichtbare Gericht (für Aktionen wie „Bearbeiten“).
-  final ValueChanged<CalendarEntry>? onVisibleEntryChanged;
+  /// Meldet die Id des gerade sichtbaren Gerichts (für Aktionen wie
+  /// „Bearbeiten“).
+  final ValueChanged<String>? onVisibleEntryIdChanged;
 
   const MealBottomModal({
     super.key,
     required this.entry,
-    this.onVisibleEntryChanged,
+    this.onVisibleEntryIdChanged,
   });
 
   @override
@@ -56,12 +67,17 @@ class MealBottomModal extends ConsumerWidget {
       neighborScale: 0.96,
       padEnds: false,
       dotsBottomInset: _kMealCardInset + AppSpacing.m,
-      onPageChanged: (index) => onVisibleEntryChanged?.call(entries[index]),
+      pageLabelBuilder: (page, total) =>
+          '${_dietLabel(entries[page])}, ${page + 1} von $total',
+      onPageChanged: (index) => onVisibleEntryIdChanged?.call(entries[index].id),
       itemBuilder: (context, index) {
         return Padding(
           padding: const EdgeInsets.all(_kMealCardInset),
           child: ClipSmoothRect(
-            radius: AppSquircle.borderRadius(AppRadius.sheet),
+            radius: AppSquircle.borderRadiusNested(
+              outerRadius: AppRadius.sheet,
+              inset: _kMealCardInset,
+            ),
             child: ColoredBox(
               color: scheme.surface,
               child: SingleChildScrollView(
@@ -107,7 +123,10 @@ class MealDetailContent extends ConsumerWidget {
           BottomModalImages(
             entry: entry,
             layout: BottomModalImagesLayout.single,
-            imageOuterBorderRadius: framed ? AppRadius.sheet : null,
+            // Foto konzentrisch in der Karte (Karte: Sheet-Radius minus Abstand).
+            imageOuterBorderRadius: framed
+                ? AppRadius.sheet - _kMealCardInset
+                : null,
           )
         else if (framed)
           const SizedBox(height: AppSpacing.xl),
@@ -128,7 +147,7 @@ class MealDetailContent extends ConsumerWidget {
                   large: true,
                 ),
         ),
-        if (framed) const SizedBox(height: kChronoPageCarouselDotsReserve),
+        if (framed) SizedBox(height: chronoPageCarouselDotsReserve(context)),
       ],
     );
   }
