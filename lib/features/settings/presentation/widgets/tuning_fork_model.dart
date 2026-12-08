@@ -19,9 +19,13 @@ class TuningForkModel extends StatelessWidget {
     super.key,
     required this.resonance,
     required this.time,
+    this.tilt = TuningForkPainter.defaultTilt,
   });
 
   final TuningForkResonance resonance;
+
+  /// Neigung der Gabel im Bogenmaß. 0 steht sie gerade.
+  final double tilt;
 
   /// Aktuelle Zeit auf der Uhr der Resonanz. Ändert sie sich, zeichnet die
   /// Gabel neu.
@@ -37,6 +41,7 @@ class TuningForkModel extends StatelessWidget {
           time: time,
           accent: theme.colorScheme.primary,
           isDark: theme.brightness == Brightness.dark,
+          tilt: tilt,
         ),
         child: const SizedBox.expand(),
       ),
@@ -50,6 +55,7 @@ class TuningForkPainter extends CustomPainter {
     required this.time,
     required this.accent,
     required this.isDark,
+    this.tilt = defaultTilt,
   }) : super(repaint: time);
 
   final TuningForkResonance resonance;
@@ -57,9 +63,14 @@ class TuningForkPainter extends CustomPainter {
   final Color accent;
   final bool isDark;
 
+  /// Neigung der Gabel im Bogenmaß.
+  final double tilt;
+
+  /// Leichte Schräglage, in der die Gabel auf der Stimmgabel-Seite steht.
+  static const defaultTilt = 0.12;
+
   /// Anteil der kürzeren Seite, den die Gabel in der Höhe einnimmt.
   static const _forkFill = 0.9;
-  static const _tilt = 0.12;
 
   /// Belichtungszeit für die Bewegungsunschärfe der Zinken.
   static const _exposure = Duration(milliseconds: 30);
@@ -97,7 +108,7 @@ class TuningForkPainter extends CustomPainter {
     _paintAura(canvas, level, flash);
     canvas
       ..translate(recoil.dx, recoil.dy)
-      ..rotate(_tilt + recoil.angle);
+      ..rotate(tilt + recoil.angle);
     _paintWaves(canvas, now);
     for (final impact in impacts) {
       _paintShock(canvas, impact, now);
@@ -305,5 +316,6 @@ class TuningForkPainter extends CustomPainter {
       oldDelegate.resonance != resonance ||
       oldDelegate.time != time ||
       oldDelegate.accent != accent ||
-      oldDelegate.isDark != isDark;
+      oldDelegate.isDark != isDark ||
+      oldDelegate.tilt != tilt;
 }

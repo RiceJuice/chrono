@@ -1,5 +1,6 @@
+import 'package:chronoapp/features/settings/domain/tuning_fork_resonance.dart';
 import 'package:chronoapp/features/settings/presentation/pages/settings_tuning_fork_page.dart';
-import 'package:chronoapp/features/settings/presentation/widgets/tuning_fork_illustration.dart';
+import 'package:chronoapp/features/settings/presentation/widgets/tuning_fork_model.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -8,11 +9,6 @@ class SettingsTuningForkButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final iconColor = scheme.onSurfaceVariant.withValues(
-      alpha: scheme.brightness == Brightness.dark ? 0.55 : 0.45,
-    );
-
     return Semantics(
       button: true,
       label: 'Stimmgabel öffnen',
@@ -28,17 +24,39 @@ class SettingsTuningForkButton extends StatelessWidget {
             );
           },
           borderRadius: BorderRadius.circular(16),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
+          child: const Padding(
+            padding: EdgeInsets.symmetric(vertical: 10, horizontal: 16),
             child: Center(
-              child: TuningForkIllustration(
-                size: 40,
-                color: iconColor,
+              child: SizedBox.square(
+                dimension: 40,
+                child: _RestingTuningFork(),
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Die Stimmgabel der Stimmgabel-Seite, gerade stehend und ohne Anschlag,
+/// also ruhig und ohne Wellen oder Leuchten.
+class _RestingTuningFork extends StatefulWidget {
+  const _RestingTuningFork();
+
+  @override
+  State<_RestingTuningFork> createState() => _RestingTuningForkState();
+}
+
+class _RestingTuningForkState extends State<_RestingTuningFork> {
+  final _resonance = TuningForkResonance();
+
+  @override
+  Widget build(BuildContext context) {
+    return TuningForkModel(
+      resonance: _resonance,
+      time: const AlwaysStoppedAnimation(Duration.zero),
+      tilt: 0,
     );
   }
 }
