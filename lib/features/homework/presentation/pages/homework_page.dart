@@ -210,13 +210,13 @@ class HomeworkPage extends ConsumerWidget {
   }
 }
 
-class _HomeworkEmptyState extends StatelessWidget {
+class _HomeworkEmptyState extends ConsumerWidget {
   const _HomeworkEmptyState({required this.onCreate});
 
   final VoidCallback? onCreate;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     const accent = Color(0xFF0B4AA5);
@@ -225,6 +225,23 @@ class _HomeworkEmptyState extends StatelessWidget {
         (defaultTargetPlatform == TargetPlatform.iOS ||
             defaultTargetPlatform == TargetPlatform.macOS) &&
         PlatformVersion.shouldUseNativeGlass;
+    // Der native Glass-Button ist eine Platform View und scheint sonst durch
+    // das Such-Overlay der Shell. Solange es sichtbar ist, bleibt er gemountet
+    // (kein erneutes Laden beim Schließen), wird aber nicht gezeichnet.
+    final searchOverlayVisible = ref.watch(
+      mainShellSearchOverlayVisibleProvider,
+    );
+    final flutterButton = IconButton.filled(
+      tooltip: 'Neue Aufgabe erstellen',
+      enableFeedback: false,
+      style: IconButton.styleFrom(
+        backgroundColor: accent,
+        foregroundColor: Colors.white,
+        shape: const CircleBorder(side: BorderSide(color: Color(0x26FFFFFF))),
+      ),
+      onPressed: onCreate,
+      icon: const Icon(CupertinoIcons.plus, size: 27),
+    );
 
     return Padding(
       padding: EdgeInsets.only(bottom: mainShellBottomContentInset(context)),
@@ -252,37 +269,37 @@ class _HomeworkEmptyState extends StatelessWidget {
                 SizedBox.square(
                   dimension: 64,
                   child: useNativeGlass
-                      ? Tooltip(
-                          message: 'Neue Aufgabe erstellen',
-                          child: CNButton.icon(
-                            icon: const CNSymbol(
-                              'plus',
-                              size: 27,
-                              color: Colors.white,
+                      ? Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            if (searchOverlayVisible) flutterButton,
+                            Visibility(
+                              visible: !searchOverlayVisible,
+                              maintainState: true,
+                              maintainAnimation: true,
+                              maintainSize: true,
+                              child: Tooltip(
+                                message: 'Neue Aufgabe erstellen',
+                                child: CNButton.icon(
+                                  icon: const CNSymbol(
+                                    'plus',
+                                    size: 27,
+                                    color: Colors.white,
+                                  ),
+                                  tint: accent,
+                                  onPressed: onCreate,
+                                  config: const CNButtonConfig(
+                                    style: CNButtonStyle.prominentGlass,
+                                    width: 64,
+                                    minHeight: 64,
+                                    borderRadius: 32,
+                                  ),
+                                ),
+                              ),
                             ),
-                            tint: accent,
-                            onPressed: onCreate,
-                            config: const CNButtonConfig(
-                              style: CNButtonStyle.prominentGlass,
-                              width: 64,
-                              minHeight: 64,
-                              borderRadius: 32,
-                            ),
-                          ),
+                          ],
                         )
-                      : IconButton.filled(
-                          tooltip: 'Neue Aufgabe erstellen',
-                          enableFeedback: false,
-                          style: IconButton.styleFrom(
-                            backgroundColor: accent,
-                            foregroundColor: Colors.white,
-                            shape: const CircleBorder(
-                              side: BorderSide(color: Color(0x26FFFFFF)),
-                            ),
-                          ),
-                          onPressed: onCreate,
-                          icon: const Icon(CupertinoIcons.plus, size: 27),
-                        ),
+                      : flutterButton,
                 ),
               ],
             ],

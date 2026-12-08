@@ -23,6 +23,25 @@ double mainShellBottomContentInset(BuildContext context) {
   return MediaQuery.paddingOf(context).bottom + kMainShellNavigationBarHeight;
 }
 
+/// `true`, solange das Such-Overlay der Shell (inkl. Ein-/Ausblendanimation)
+/// über den Tab-Inhalten liegt.
+///
+/// Native iOS-Platform-Views (zum Beispiel `CNButton`) lassen sich von
+/// Flutter-Inhalten nicht zuverlässig überdecken; ihre Glass-Ränder scheinen
+/// sonst durch das Overlay. Betroffene Widgets zeigen in dieser Zeit ihre
+/// Flutter-Variante.
+final mainShellSearchOverlayVisibleProvider =
+    NotifierProvider<MainShellSearchOverlayVisible, bool>(
+      MainShellSearchOverlayVisible.new,
+    );
+
+class MainShellSearchOverlayVisible extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set({required bool visible}) => state = visible;
+}
+
 /// Persistentes Gerüst für die Hauptbereiche (Kalender, Hausaufgaben, Einstellungen).
 class MainShellScaffold extends ConsumerStatefulWidget {
   const MainShellScaffold({required this.navigationShell, super.key});
@@ -85,6 +104,9 @@ class _MainShellScaffoldState extends ConsumerState<MainShellScaffold>
     if (next) {
       if (!_searchOverlayMounted) {
         setState(() => _searchOverlayMounted = true);
+        ref
+            .read(mainShellSearchOverlayVisibleProvider.notifier)
+            .set(visible: true);
       }
       _searchEntranceController.forward(from: 0);
       return;
@@ -96,6 +118,9 @@ class _MainShellScaffoldState extends ConsumerState<MainShellScaffold>
       if (!mounted) return;
       if (!ref.read(calendarSearchOpenProvider)) {
         setState(() => _searchOverlayMounted = false);
+        ref
+            .read(mainShellSearchOverlayVisibleProvider.notifier)
+            .set(visible: false);
       }
     });
   }
