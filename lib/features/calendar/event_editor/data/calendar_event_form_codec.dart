@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import '../../../../core/database/backend_enums.dart';
-import '../../../../core/database/postgres_enum_array_codec.dart';
 import '../../../../core/time/app_date_time.dart';
 import '../../domain/models/calendar_entry.dart';
 import '../domain/calendar_event_form_state.dart';
@@ -18,12 +17,13 @@ class CalendarEventFormCodec {
       'start_time': AppDateTime.asUtcInstant(state.startTime).toIso8601String(),
       'end_time': AppDateTime.asUtcInstant(state.endTime).toIso8601String(),
       'type': _typeToBackend(state.type),
-      'choir': _encodeChoirForEvent(state.choir),
+      'choir': _encodeChoirsForEvent(state.allChoirs),
       'voices': _encodeVoices(state.voices),
       'schooltrack': state.schoolTrack.toBackend(),
       'class': _nullableTrim(state.className),
       'diet': state.diet.toBackend(),
       'image_paths': encodeImagePaths(state.imagePaths),
+      'is_trip': state.type == CalendarEntryType.event && state.isTrip ? 1 : 0,
     };
   }
 
@@ -65,8 +65,13 @@ class CalendarEventFormCodec {
   }
 
   /// `calendar_events.choir` ist in Postgres ein Enum-Array (`{Giehl}`).
-  static String? _encodeChoirForEvent(BackendChoir choir) {
-    return PostgresEnumArrayCodec.encodeLocalSingle(choir.toBackend());
+  static String? _encodeChoirsForEvent(List<BackendChoir> choirs) {
+    final labels = choirs
+        .map((c) => c.toBackend())
+        .whereType<String>()
+        .toList(growable: false);
+    if (labels.isEmpty) return null;
+    return jsonEncode(labels);
   }
 
   static String? _encodeStringList(List<String> values) {

@@ -16,6 +16,9 @@ class CalendarEntry {
   final Color accentColor;
   final CalendarEntryType type;
   final BackendChoir choir;
+
+  /// Alle Chöre des Termins; [choir] ist der erste (Anzeige und Farbe).
+  final List<BackendChoir> choirs;
   final BackendVoice voice;
   final List<BackendVoice> voices;
   final BackendSchoolTrack schoolTrack;
@@ -29,6 +32,15 @@ class CalendarEntry {
   final bool isRecurringInstance;
   final String? subjectId;
 
+  /// Konzert- oder Reisetermin (`is_trip`).
+  final bool isTrip;
+
+  /// Beginn des ersten Ablaufplan-Punkts (UTC), falls vorhanden.
+  final DateTime? firstScheduleStart;
+
+  /// Ende des letzten Ablaufplan-Punkts (UTC); ohne Ende zählt der Beginn.
+  final DateTime? lastScheduleEnd;
+
   CalendarEntry({
     required this.id,
     required this.eventName,
@@ -40,7 +52,8 @@ class CalendarEntry {
     this.imageUrls,
     required this.accentColor,
     required this.type,
-    this.choir = BackendChoir.unknown,
+    BackendChoir choir = BackendChoir.unknown,
+    List<BackendChoir>? choirs,
     this.voice = BackendVoice.unknown,
     this.voices = const <BackendVoice>[],
     this.schoolTrack = BackendSchoolTrack.unknown,
@@ -53,7 +66,15 @@ class CalendarEntry {
     this.recurrenceId,
     this.isRecurringInstance = false,
     this.subjectId,
-  });
+    this.isTrip = false,
+    this.firstScheduleStart,
+    this.lastScheduleEnd,
+  }) : choirs =
+           choirs ??
+           (choir == BackendChoir.unknown
+               ? const <BackendChoir>[]
+               : <BackendChoir>[choir]),
+       choir = (choirs != null && choirs.isNotEmpty) ? choirs.first : choir;
 
   String get displayDescription => calendarEntryDisplayText(description);
   String get displayNote => calendarEntryDisplayText(note);
@@ -76,6 +97,12 @@ class CalendarEntry {
     Color? accentColor,
     String? subjectId,
     bool clearSubjectId = false,
+    List<BackendChoir>? choirs,
+    bool? isTrip,
+    DateTime? firstScheduleStart,
+    DateTime? lastScheduleEnd,
+    bool clearFirstScheduleStart = false,
+    bool clearLastScheduleEnd = false,
   }) {
     return CalendarEntry(
       id: id,
@@ -88,7 +115,10 @@ class CalendarEntry {
       imageUrls: imageUrls ?? this.imageUrls,
       accentColor: accentColor ?? this.accentColor,
       type: type,
-      choir: choir,
+      choir: choirs == null
+          ? choir
+          : (choirs.isEmpty ? BackendChoir.unknown : choirs.first),
+      choirs: choirs ?? this.choirs,
       voice: voice,
       voices: voices,
       schoolTrack: schoolTrack,
@@ -101,6 +131,13 @@ class CalendarEntry {
       recurrenceId: recurrenceId ?? this.recurrenceId,
       isRecurringInstance: isRecurringInstance ?? this.isRecurringInstance,
       subjectId: clearSubjectId ? null : (subjectId ?? this.subjectId),
+      isTrip: isTrip ?? this.isTrip,
+      firstScheduleStart: clearFirstScheduleStart
+          ? null
+          : (firstScheduleStart ?? this.firstScheduleStart),
+      lastScheduleEnd: clearLastScheduleEnd
+          ? null
+          : (lastScheduleEnd ?? this.lastScheduleEnd),
     );
   }
 }
