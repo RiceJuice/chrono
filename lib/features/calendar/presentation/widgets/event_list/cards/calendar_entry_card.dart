@@ -22,6 +22,7 @@ class CalendarEntryCard extends StatelessWidget {
     this.neighborGlassTintAlpha,
     this.homeWidgetSnapshot = false,
     this.showScheduleIndicator = false,
+    this.day,
     super.key,
   });
 
@@ -52,6 +53,9 @@ class CalendarEntryCard extends StatelessWidget {
   /// der Tagesliste gesetzt.
   final bool showScheduleIndicator;
 
+  /// Tag der Liste; bei Reisen bestimmt er die Zeiten der Zeitspalte (R14).
+  final DateTime? day;
+
   @override
   Widget build(BuildContext context) {
     switch (entry.type) {
@@ -60,6 +64,7 @@ class CalendarEntryCard extends StatelessWidget {
           entry: entry,
           applyPastStyling: applyPastStyling,
           showTimeColumn: showTimeColumn,
+          day: day,
           weekGridCompact: weekGridCompact,
           showInlineTimeRange: showInlineTimeRange,
           listTileHorizontalPadding: listTileHorizontalPadding,
@@ -75,6 +80,7 @@ class CalendarEntryCard extends StatelessWidget {
           entry: entry,
           applyPastStyling: applyPastStyling,
           showTimeColumn: showTimeColumn,
+          day: day,
           weekGridCompact: weekGridCompact,
           showInlineTimeRange: showInlineTimeRange,
           listTileHorizontalPadding: listTileHorizontalPadding,
@@ -89,6 +95,7 @@ class CalendarEntryCard extends StatelessWidget {
           entry: entry,
           applyPastStyling: applyPastStyling,
           showTimeColumn: showTimeColumn,
+          day: day,
           weekGridCompact: weekGridCompact,
           showInlineTimeRange: showInlineTimeRange,
           listTileHorizontalPadding: listTileHorizontalPadding,
@@ -102,6 +109,7 @@ class CalendarEntryCard extends StatelessWidget {
           entry: entry,
           applyPastStyling: applyPastStyling,
           showTimeColumn: showTimeColumn,
+          day: day,
           weekGridCompact: weekGridCompact,
           showInlineTimeRange: showInlineTimeRange,
           listTileHorizontalPadding: listTileHorizontalPadding,

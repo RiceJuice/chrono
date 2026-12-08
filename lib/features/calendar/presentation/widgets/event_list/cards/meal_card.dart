@@ -20,6 +20,9 @@ class MealCard extends ConsumerWidget {
   final CalendarEntry entry;
   final bool applyPastStyling;
   final bool showTimeColumn;
+
+  /// Tag der Liste (lokal); bestimmt bei Reisen die Zeiten der Zeitspalte.
+  final DateTime? day;
   final bool weekGridCompact;
   final bool? showInlineTimeRange;
   final double? listTileHorizontalPadding;
@@ -33,6 +36,7 @@ class MealCard extends ConsumerWidget {
     required this.entry,
     this.applyPastStyling = false,
     this.showTimeColumn = true,
+    this.day,
     this.weekGridCompact = false,
     this.showInlineTimeRange,
     this.listTileHorizontalPadding,
@@ -172,6 +176,7 @@ class MealCard extends ConsumerWidget {
                     ),
                     child: TimeColumn(
                       entry: entry,
+                      day: day,
                       textColor: style.timeTextColor,
                       alignToContentHeight: true,
                       suppressEdgeNudge: modalHeaderPreview,

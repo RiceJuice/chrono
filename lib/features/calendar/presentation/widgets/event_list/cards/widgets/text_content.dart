@@ -1,5 +1,5 @@
 import 'package:chronoapp/core/theme/theme_tokens.dart';
-import 'package:chronoapp/core/time/app_date_time.dart';
+import 'package:chronoapp/features/calendar/domain/calendar_entry_time_rows.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
 import 'package:chronoapp/features/calendar/presentation/helpers/lesson_week_grid_display_name.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/lesson_card_indicators.dart';
@@ -161,11 +161,11 @@ class CalendarEntryTimeRangeRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final effectiveIconSize = iconSize ?? (compact ? 13.0 : 15.0);
-    final range =
-        '${AppDateTime.formatLocalHourMinute(entry.startTime)}'
-        '$rangeSeparator'
-        '${AppDateTime.formatLocalHourMinute(entry.endTime)}'
-        '${rangeSuffix ?? ''}';
+    final range = calendarEntryTimeRangeText(
+      entry,
+      separator: rangeSeparator,
+      suffix: rangeSuffix ?? '',
+    );
     final defaultTextStyle = theme.textTheme.bodySmall?.copyWith(
       color: mutedColor,
       fontWeight: FontWeight.w400,
@@ -237,7 +237,8 @@ class CalendarEntryLocationRow extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             textHeightBehavior: _cardTextHeightTight,
-            style: textStyle ??
+            style:
+                textStyle ??
                 theme.textTheme.bodySmall?.copyWith(
                   color: subtitleColor,
                   fontWeight: FontWeight.w300,
@@ -313,16 +314,19 @@ class TextContent extends StatelessWidget {
     final hasDescription = !compact && trimmedDescription.isNotEmpty;
     final trimmedLocation = (entry.location ?? '').trim();
     final preferLocationOnCard = entry.type == CalendarEntryType.event;
-    final showLocationSubtitle = !compact &&
+    final showLocationSubtitle =
+        !compact &&
         trimmedLocation.isNotEmpty &&
         (preferLocationOnCard || !hasDescription);
-    final showDescriptionSubtitle = !compact &&
+    final showDescriptionSubtitle =
+        !compact &&
         hasDescription &&
         !(preferLocationOnCard && trimmedLocation.isNotEmpty);
-    final subtitleColor =
-        secondaryTextColor ?? theme.colorScheme.onSurface;
-    final title = titleOverride ?? calendarEntryCardTitle(entry, compact: compact);
-    final showIndicatorsRow = !compact &&
+    final subtitleColor = secondaryTextColor ?? theme.colorScheme.onSurface;
+    final title =
+        titleOverride ?? calendarEntryCardTitle(entry, compact: compact);
+    final showIndicatorsRow =
+        !compact &&
         entry.type == CalendarEntryType.lesson &&
         (openHomeworkCount > 0 ||
             assessmentKind != null ||
