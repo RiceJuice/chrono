@@ -13,5 +13,4 @@ abstract final class LoginPaths {
   static const notificationsPermission = '/login/notifications-permission';
   static const success = '/login/success';
   static const selectChild = '/login/select-child';
-  static const guardianPending = '/login/guardian-pending';
 }

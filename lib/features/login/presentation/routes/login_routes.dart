@@ -170,10 +170,6 @@ final List<RouteBase> loginRoutes = [
             loginSlidePage(state: state, child: const SelectChildPage()),
       ),
       GoRoute(
-        path: LoginPaths.guardianPending,
-        redirect: (context, state) => LoginPaths.selectChild,
-      ),
-      GoRoute(
         path: LoginPaths.emailConfirmation,
         pageBuilder: (context, state) =>
             loginSlidePage(state: state, child: const EmailConfirmationPage()),

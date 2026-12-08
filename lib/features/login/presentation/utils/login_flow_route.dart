@@ -21,8 +21,6 @@ abstract final class LoginFlowRoute {
         return LoginPaths.musicLessons;
       case LoginPaths.selectChild:
         return LoginPaths.personalData;
-      case LoginPaths.guardianPending:
-        return LoginPaths.selectChild;
       case LoginPaths.success:
         return null;
       default:
@@ -46,7 +44,6 @@ abstract final class LoginFlowRoute {
       case LoginPaths.choir:
         return LoginFlowStep.choir.stepNumber;
       case LoginPaths.selectChild:
-      case LoginPaths.guardianPending:
         return LoginFlowStep.selectChild.stepNumber;
       case LoginPaths.success:
         return null;

@@ -37,7 +37,6 @@ final class LoginFlowRoleUi {
         return switch (step) {
           LoginFlowStep.personalData => 'Deine Daten',
           LoginFlowStep.selectChild => 'Kind auswählen',
-          LoginFlowStep.guardianPending => 'Bestätigung ausstehend',
           LoginFlowStep.credentials ||
           LoginFlowStep.role ||
           LoginFlowStep.musicLessons ||

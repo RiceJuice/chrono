@@ -52,7 +52,6 @@ class _SelectChildPageState extends ConsumerState<SelectChildPage> {
   String _lastQuery = '';
   Timer? _searchDebounce;
 
-
   @override
   void dispose() {
     _searchDebounce?.cancel();
@@ -120,8 +119,9 @@ class _SelectChildPageState extends ConsumerState<SelectChildPage> {
     });
 
     try {
-      final results =
-          await ref.read(guardianLinkRepositoryProvider).searchStudents(trimmed);
+      final results = await ref
+          .read(guardianLinkRepositoryProvider)
+          .searchStudents(trimmed);
       if (!mounted || _searchController.text.trim() != trimmed) return;
       setState(() {
         _results = results;
@@ -180,16 +180,14 @@ class _SelectChildPageState extends ConsumerState<SelectChildPage> {
     if (widget.embeddedInSettings) {
       widget.onLinkRequested?.call();
       Navigator.of(context).pop();
-      return;
     }
-
-    context.go(LoginPaths.guardianPending);
   }
 
   Future<void> _proceedToSuccess(List<GuardianChildLink> ownLinks) async {
     final router = GoRouter.of(context);
-    final confirmed =
-        ownLinks.where((l) => l.isConfirmed).toList(growable: false);
+    final confirmed = ownLinks
+        .where((l) => l.isConfirmed)
+        .toList(growable: false);
     if (confirmed.isEmpty) {
       if (!context.mounted) return;
       showAppToast(
@@ -212,11 +210,7 @@ class _SelectChildPageState extends ConsumerState<SelectChildPage> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Icon(
-          Icons.info_outline_rounded,
-          size: 20,
-          color: _infoTextColor,
-        ),
+        const Icon(Icons.info_outline_rounded, size: 20, color: _infoTextColor),
         const SizedBox(width: 10),
         Expanded(
           child: Text(
@@ -276,14 +270,14 @@ class _SelectChildPageState extends ConsumerState<SelectChildPage> {
       subtitleOverride: canProceed
           ? 'Mindestens ein Kind hat bestätigt. Du kannst fortfahren.'
           : isWaiting
-              ? 'Wir warten auf die Bestätigung durch dein Kind.'
-              : 'Suche deine Kinder und wähle alle aus, die du verknüpfen möchtest.',
+          ? 'Wir warten auf die Bestätigung durch dein Kind.'
+          : 'Suche deine Kinder und wähle alle aus, die du verknüpfen möchtest.',
       showPrimaryButton: canProceed || showSendButton,
       submitLabel: canProceed
           ? 'Weiter'
           : selectedCount == 1
-              ? 'Anfrage senden'
-              : 'Anfragen senden ($selectedCount)',
+          ? 'Anfrage senden'
+          : 'Anfragen senden ($selectedCount)',
       submitBusy: _submitting || _proceeding,
       contentMaxWidth: LoginStepScaffold.defaultContentMaxWidth,
       primaryButtonMaxWidth: LoginStepScaffold.defaultContentMaxWidth,
@@ -347,41 +341,39 @@ class _SelectChildPageState extends ConsumerState<SelectChildPage> {
             ),
             if (_results.isNotEmpty) ...[
               const SizedBox(height: 8),
-              ..._results.map(
-                (student) {
-                  final isSelected = _selected.containsKey(student.id);
-                  return Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(10),
-                      onTap: _submitting || _proceeding
-                          ? null
-                          : () => _toggleStudent(student),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        child: Row(
-                          children: [
-                            AnimatedCircleCheckbox(
-                              selected: isSelected,
-                              enabled: !_submitting && !_proceeding,
-                              onChanged: _submitting || _proceeding
-                                  ? null
-                                  : (_) => _toggleStudent(student),
+              ..._results.map((student) {
+                final isSelected = _selected.containsKey(student.id);
+                return Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: _submitting || _proceeding
+                        ? null
+                        : () => _toggleStudent(student),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Row(
+                        children: [
+                          AnimatedCircleCheckbox(
+                            selected: isSelected,
+                            enabled: !_submitting && !_proceeding,
+                            onChanged: _submitting || _proceeding
+                                ? null
+                                : (_) => _toggleStudent(student),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              student.displaySubtitle,
+                              style: theme.textTheme.bodyLarge,
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                student.displaySubtitle,
-                                style: theme.textTheme.bodyLarge,
-                              ),
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
-                  );
-                },
-              ),
+                  ),
+                );
+              }),
             ],
             if (_lastQuery.length >= 2 && !_searching && _results.isEmpty) ...[
               const SizedBox(height: 8),
@@ -398,15 +390,17 @@ class _SelectChildPageState extends ConsumerState<SelectChildPage> {
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: _selected.values.map((student) {
-                  return InputChip(
-                    label: Text(student.displaySubtitle),
-                    onDeleted: _submitting || _proceeding
-                        ? null
-                        : () => _toggleStudent(student),
-                    deleteIcon: const Icon(Icons.close, size: 18),
-                  );
-                }).toList(growable: false),
+                children: _selected.values
+                    .map((student) {
+                      return InputChip(
+                        label: Text(student.displaySubtitle),
+                        onDeleted: _submitting || _proceeding
+                            ? null
+                            : () => _toggleStudent(student),
+                        deleteIcon: const Icon(Icons.close, size: 18),
+                      );
+                    })
+                    .toList(growable: false),
               ),
             ],
             if (!isSettingsFlow && ownLinks.isNotEmpty) ...[

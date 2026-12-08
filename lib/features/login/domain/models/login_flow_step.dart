@@ -7,7 +7,6 @@ enum LoginFlowStep {
   musicLessons,
   choir,
   selectChild,
-  guardianPending,
 }
 
 extension LoginFlowStepX on LoginFlowStep {
@@ -18,7 +17,6 @@ extension LoginFlowStepX on LoginFlowStep {
     LoginFlowStep.musicLessons => 4,
     LoginFlowStep.choir => 5,
     LoginFlowStep.selectChild => 4,
-    LoginFlowStep.guardianPending => 4,
   };
 
   Color get accentColor => switch (this) {
@@ -28,7 +26,6 @@ extension LoginFlowStepX on LoginFlowStep {
     LoginFlowStep.musicLessons => const Color(0xFF6645A1),
     LoginFlowStep.choir => const Color(0xFF0B4AA5),
     LoginFlowStep.selectChild => const Color(0xFF0B4AA5),
-    LoginFlowStep.guardianPending => const Color(0xFF0B4AA5),
   };
 
   String get title => switch (this) {
@@ -38,6 +35,5 @@ extension LoginFlowStepX on LoginFlowStep {
     LoginFlowStep.musicLessons => 'Dein Musikunterricht',
     LoginFlowStep.choir => 'Dein Chor',
     LoginFlowStep.selectChild => 'Kind auswählen',
-    LoginFlowStep.guardianPending => 'Bestätigung',
   };
 }
