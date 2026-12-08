@@ -870,6 +870,7 @@ bool _formStatesEqual(CalendarEventFormState a, CalendarEventFormState b) {
       a.startTime == b.startTime &&
       a.endTime == b.endTime &&
       a.choir == b.choir &&
+      _listEquals(a.additionalChoirs, b.additionalChoirs) &&
       _listEquals(a.voices, b.voices) &&
       a.schoolTrack == b.schoolTrack &&
       a.className == b.className &&
