@@ -86,7 +86,11 @@ class _BottomModalExpandableTextSectionState
     // bodyStyle. Messung und Anzeige müssen identisch sein.
     final base = DefaultTextStyle.of(context).style;
     final own = widget.bodyStyle;
-    return own == null ? base : base.merge(own);
+    final merged = own == null ? base : base.merge(own);
+    // RichText berücksichtigt "Fetter Text" (iOS) nicht von selbst.
+    return MediaQuery.boldTextOf(context)
+        ? merged.merge(const TextStyle(fontWeight: FontWeight.bold))
+        : merged;
   }
 
   _TextEnv _env(BuildContext context) {
@@ -114,13 +118,20 @@ class _BottomModalExpandableTextSectionState
     );
   }
 
+  /// Hell: secondary (dunkles Blau, > 4,5:1 auf dem Sheet). Dunkel: primary
+  /// (Beige, > 9:1 auf dem Sheet). Beige allein hätte im Hellmodus ~1,9:1.
+  Color _linkColor(ColorScheme scheme) =>
+      scheme.brightness == Brightness.light ? scheme.secondary : scheme.primary;
+
   TextStyle _linkStyle(BuildContext context) {
     final theme = Theme.of(context);
     final base = _bodyStyle(context);
     return base.copyWith(
       fontSize: base.fontSize ?? 17,
-      color: theme.colorScheme.primary,
-      fontWeight: FontWeight.w600,
+      color: _linkColor(theme.colorScheme),
+      fontWeight: MediaQuery.boldTextOf(context)
+          ? FontWeight.bold
+          : FontWeight.w600,
     );
   }
 
@@ -152,8 +163,9 @@ class _BottomModalExpandableTextSectionState
       null,
     )..layout(maxWidth: effectiveWidth);
 
-    final canExpand =
-        fullPainter.computeLineMetrics().length > widget.maxCollapsedLines;
+    final fullLines = fullPainter.computeLineMetrics().length;
+    fullPainter.dispose();
+    final canExpand = fullLines > widget.maxCollapsedLines;
 
     if (!canExpand) {
       return _CollapsedLayout(canExpand: false, prefix: widget.text);
@@ -164,7 +176,8 @@ class _BottomModalExpandableTextSectionState
     // Zeilen, dass der Link sichtbar bleibt.
     var lines = widget.maxCollapsedLines;
     String? prefix;
-    while (prefix == null) {
+    // Obergrenze: Zeilenzahl des vollen Texts (dort passt sicher alles).
+    while (prefix == null && lines <= fullLines) {
       prefix = _truncateForInlineAction(
         text: widget.text,
         suffix: _kMoreLabel,
@@ -175,6 +188,9 @@ class _BottomModalExpandableTextSectionState
         env: env,
       );
       if (prefix == null) lines++;
+    }
+    if (prefix == null) {
+      return _CollapsedLayout(canExpand: false, prefix: widget.text);
     }
     return _CollapsedLayout(canExpand: true, prefix: prefix, maxLines: lines);
   }
