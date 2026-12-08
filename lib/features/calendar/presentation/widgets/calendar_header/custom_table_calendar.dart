@@ -11,6 +11,7 @@ import 'calendar_break_range_bar.dart';
 import 'calendar_day_cell.dart';
 import 'calendar_day_marker_pill.dart';
 import 'calendar_header_entry_range.dart';
+import 'calendar_multi_day_bar.dart';
 import 'calendar_day_spring_interaction.dart';
 import 'week_timetable_mobile_day_header.dart';
 import '../calendar_week_layout_tokens.dart';
@@ -120,6 +121,12 @@ class _CustomTableCalendarState extends ConsumerState<CustomTableCalendar> {
           data: buildCalendarDayMarkers,
           orElse: () => const <DateTime, CalendarDayMarkerData>{},
         );
+    final multiDayPiecesByDate = ref
+        .watch(filteredCalendarEntriesInLocalRangeProvider(headerRange))
+        .maybeWhen(
+          data: buildMultiDayBarPieces,
+          orElse: () => const <DateTime, List<CalendarMultiDayBarPiece>>{},
+        );
     final breakRangeByDate = ref
         .watch(calendarBreakDaysInLocalRangeProvider(headerRange))
         .maybeWhen(
@@ -166,6 +173,11 @@ class _CustomTableCalendarState extends ConsumerState<CustomTableCalendar> {
       return CalendarDayVacationShell(
         breakRangeSegment: breakSegmentFor(day),
         breakRangeColor: vacationRangeColor,
+        day: normalizeCalendarDay(day),
+        multiDayPieces:
+            multiDayPiecesByDate[normalizeCalendarDay(day)] ??
+            const <CalendarMultiDayBarPiece>[],
+        multiDayColorResolver: markerColorResolver,
         child: child,
       );
     }
