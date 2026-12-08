@@ -72,3 +72,38 @@ Schema `study_backup` (nur `postgres`, keine Rechte für `anon`/
     DROP CONSTRAINT calendar_events_timed_min_duration,
     DROP CONSTRAINT calendar_events_timed_not_midnight;
   ```
+
+## D24: Essensbild 18.05.2026
+
+- Gericht `4e716d6f-fb77-4c43-9ffe-70fe72861c3c` („Hähnchen-Döner mit
+  Tsatziki und griechischem Salat“, 18.05.2026 12:50).
+- Konvention der Essensbilder: privater Bucket `calendar_images`, Objekt
+  `<slug>.jpg` im Wurzelordner, `image_paths = {calendar_images/<slug>.jpg}`,
+  `image_index (file_path, name)`. Den `image_index`-Eintrag legt der Trigger
+  `on_image_upload` (`public.sync_image_index`) beim Upload selbst an.
+- Bild: Wikimedia Commons, „Chicken Döner in Berlin“ von Felipe Tofani,
+  Lizenz CC BY-SA 2.0
+  (https://commons.wikimedia.org/wiki/File:Chicken_D%C3%B6ner_in_Berlin.jpg,
+  ursprünglich https://www.flickr.com/photos/gastaum/38194685736/).
+  Verwendet: Wikimedia-Vorschau mit 960 px Breite (960×1280 JPEG, 414 940
+  Bytes, SHA-256 `8785f73e…cfc47f`), unverändert.
+  Die App zeigt keine Bildnachweise an; der Nachweis steht nur hier.
+- Storage: `calendar_images/haehnchendoener_mit_tsatziki_und_griechischem_salat.jpg`
+  (storage.objects id `3a7b5519-9026-461d-aee9-5175312ec3f6`).
+- Upload über die temporäre Edge Function `study-d24-meal-photo`: ohne
+  Eingaben, feste Quell-URL, Prüfung der SHA-256, fester Zielpfad,
+  `x-upsert: false`. Einmal aufgerufen (200), danach sofort durch eine
+  No-op-Version ersetzt (antwortet 410, geprüft).
+  **Offen:** Funktion im Dashboard löschen.
+- Trigger auf `storage.objects`, die beim Upload liefen:
+  - `on_image_upload` (nur `calendar_images`): legt `image_index` an. Gewollt.
+  - `process_calendar_upload` (jeder Bucket): ruft die Edge Function
+    `swift-service` (calendar-import). Antwort `{"skipped":true}`, weil sie
+    nur den Bucket `Raw-Schedules` verarbeitet. Keine Wirkung.
+  - `on_storage_upload` (n8n-Webhook): nur Bucket `uploads`, nicht ausgelöst.
+  Keine Benachrichtigung an Nutzer.
+- Sicherung: `study_backup.r2_d24_calendar_events`,
+  `study_backup.r2_d24_image_index`, `backup_d24_meal_photo.sql`
+- Rückgängig: `undo_d24_meal_photo.sql` (Schritte 1 und 2 in einem
+  zurückgerollten Testlauf geprüft; die Datei selbst muss über Dashboard oder
+  CLI gelöscht werden)
