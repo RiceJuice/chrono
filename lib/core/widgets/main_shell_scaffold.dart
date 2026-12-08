@@ -118,60 +118,61 @@ class _MainShellScaffoldState extends ConsumerState<MainShellScaffold>
     if (_useShellCalendarSearch) {
       ref.listen(calendarSearchOpenProvider, _onSearchOpenChanged);
     }
-    final hideNavBar =
-        isCalendarBranch && calendarUsePhoneLandscapeChrome(context);
+    final hideNavBar = isCalendarBranch &&
+        calendarUsePhoneLandscapeChrome(context);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final shellSearchActive = _useShellCalendarSearch && _searchOverlayMounted;
+    final shellSearchActive =
+        _useShellCalendarSearch && _searchOverlayMounted;
 
     return GuardianCalendarFilterSync(
       child: Scaffold(
-        extendBody: true,
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (shellSearchActive)
-              CalendarSearchEntranceTransition.backdrop(
-                animation: _searchEntranceAnimation,
-                reduceMotion: reduceMotion,
-                child: widget.navigationShell,
-              )
-            else
-              widget.navigationShell,
-            if (shellSearchActive)
-              CalendarSearchEntranceTransition.layer(
-                animation: _searchEntranceAnimation,
-                reduceMotion: reduceMotion,
-                child: CalendarSearchLayer(
-                  onClose: _closeSearch,
-                  entranceAnimation: _searchEntranceAnimation,
-                ),
+      extendBody: true,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (shellSearchActive)
+            CalendarSearchEntranceTransition.backdrop(
+              animation: _searchEntranceAnimation,
+              reduceMotion: reduceMotion,
+              child: widget.navigationShell,
+            )
+          else
+            widget.navigationShell,
+          if (shellSearchActive)
+            CalendarSearchEntranceTransition.layer(
+              animation: _searchEntranceAnimation,
+              reduceMotion: reduceMotion,
+              child: CalendarSearchLayer(
+                onClose: _closeSearch,
+                entranceAnimation: _searchEntranceAnimation,
               ),
-            if (shellSearchActive && hideNavBar)
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: CalendarSearchBottomBar(onClose: _closeSearch),
-              ),
-            const Positioned(
-              top: 0,
+            ),
+          if (shellSearchActive && hideNavBar)
+            Positioned(
               left: 0,
               right: 0,
-              child: GuardianLinkPendingBanner(),
+              bottom: 0,
+              child: CalendarSearchBottomBar(onClose: _closeSearch),
             ),
-          ],
-        ),
-        bottomNavigationBar: hideNavBar
-            ? null
-            : _NavBarWithOverlay(
-                isCalendarBranch: isCalendarBranch,
-                searchBarVisible: shellSearchActive,
-                searchController: _searchController,
-                modalOpen: _modalOpen,
-                useNativeIosTabBar: _useNativeIosTabBar,
-                onSearchClose: _closeSearch,
-              ),
+          const Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: GuardianLinkPendingBanner(),
+          ),
+        ],
       ),
+      bottomNavigationBar: hideNavBar
+          ? null
+          : _NavBarWithOverlay(
+              isCalendarBranch: isCalendarBranch,
+              searchBarVisible: shellSearchActive,
+              searchController: _searchController,
+              modalOpen: _modalOpen,
+              useNativeIosTabBar: _useNativeIosTabBar,
+              onSearchClose: _closeSearch,
+            ),
+    ),
     );
   }
 }
@@ -197,22 +198,29 @@ class _NavBarWithOverlay extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final overlayOpen =
         isCalendarBranch && ref.watch(calendarViewModeOverlayOpenProvider);
-    final scrimAlpha = defaultTargetPlatform == TargetPlatform.iOS
-        ? 0.12
-        : 0.18;
+    final scrimAlpha =
+        defaultTargetPlatform == TargetPlatform.iOS ? 0.12 : 0.18;
 
-    // iOS 26+: Die native Liquid-Glass-Tab-Bar morpht selbst in die
-    // Suchleiste. Sonst ersetzt CalendarSearchBottomBar die Tab-Bar.
-    final Widget bar = searchBarVisible && !useNativeIosTabBar
-        ? CalendarSearchBottomBar(onClose: onSearchClose)
-        : const MainNavigationBar();
+    final Widget bar;
+    if (searchBarVisible) {
+      // Native CNTabBar feuert nur searchActiveChanged — keine sichtbare
+      // Suchleiste. CalendarSearchBottomBar nutzt LiquidGlassContainer.
+      bar = CalendarSearchBottomBar(
+        onClose: onSearchClose,
+      );
+    } else {
+      bar = const MainNavigationBar();
+    }
 
     final navBar = (!modalOpen || !useNativeIosTabBar)
         ? bar
         : IndexedStack(
             index: 0,
             sizing: StackFit.passthrough,
-            children: [const SizedBox.shrink(), bar],
+            children: [
+              const SizedBox.shrink(),
+              bar,
+            ],
           );
 
     return Stack(

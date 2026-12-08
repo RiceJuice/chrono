@@ -1,17 +1,7 @@
-import 'package:chronoapp/core/haptics/app_haptics.dart';
-import 'package:chronoapp/core/theme/theme_tokens.dart';
-import 'package:chronoapp/core/widgets/app_dialog.dart';
-import 'package:chronoapp/core/widgets/app_modal_sheet.dart';
-import 'package:cupertino_native_better/cupertino_native_better.dart'
-    show CNButton, CNButtonConfig, CNButtonStyle, PlatformVersion;
-import 'package:figma_squircle/figma_squircle.dart';
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../domain/models/guardian_child_link.dart';
 import '../../domain/models/guardian_child_share_permissions.dart';
-import 'guardian_share_permission_list.dart';
 
 class GuardianLinkConfirmResult {
   const GuardianLinkConfirmResult({
@@ -23,10 +13,6 @@ class GuardianLinkConfirmResult {
   final GuardianChildSharePermissions sharePermissions;
 }
 
-/// Zeigt die Eltern-Kind-Anfrage als iOS-artiges Sheet.
-///
-/// Das Sheet laesst sich nicht wegwischen: Das Kind entscheidet bewusst
-/// zwischen Verknuepfen und Ablehnen.
 Future<GuardianLinkConfirmResult?> showGuardianLinkConfirmDialog(
   BuildContext context, {
   required GuardianChildLink link,
@@ -34,11 +20,18 @@ Future<GuardianLinkConfirmResult?> showGuardianLinkConfirmDialog(
 }) {
   final guardianName = _resolveGuardianName(link, guardianNameOverride);
 
-  return AppModalSheet.show<GuardianLinkConfirmResult>(
+  return showDialog<GuardianLinkConfirmResult>(
     context: context,
-    isDismissible: false,
-    enableDrag: false,
-    builder: (context) => GuardianLinkConfirmSheet(guardianName: guardianName),
+    barrierDismissible: false,
+    builder: (context) => Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: GuardianLinkConfirmWalkthrough(
+          guardianName: guardianName,
+        ),
+      ),
+    ),
   );
 }
 
@@ -51,360 +44,374 @@ String _resolveGuardianName(
   return link.guardianDisplayName;
 }
 
-bool _useNativeGlass() {
-  if (kIsWeb) return false;
-  final isApple =
-      defaultTargetPlatform == TargetPlatform.iOS ||
-      defaultTargetPlatform == TargetPlatform.macOS;
-  return isApple && PlatformVersion.shouldUseNativeGlass;
-}
-
-class GuardianLinkConfirmSheet extends StatefulWidget {
-  const GuardianLinkConfirmSheet({super.key, required this.guardianName});
+class GuardianLinkConfirmWalkthrough extends StatefulWidget {
+  const GuardianLinkConfirmWalkthrough({
+    super.key,
+    required this.guardianName,
+  });
 
   final String guardianName;
 
   @override
-  State<GuardianLinkConfirmSheet> createState() =>
-      _GuardianLinkConfirmSheetState();
+  State<GuardianLinkConfirmWalkthrough> createState() =>
+      _GuardianLinkConfirmWalkthroughState();
 }
 
-class _GuardianLinkConfirmSheetState extends State<GuardianLinkConfirmSheet> {
+class _GuardianLinkConfirmWalkthroughState
+    extends State<GuardianLinkConfirmWalkthrough> {
+  static const _stepCount = 3;
+
+  int _step = 0;
   GuardianChildSharePermissions _permissions =
       GuardianChildSharePermissions.minimal;
-  bool _closing = false;
+
+  void _nextStep() {
+    if (_step >= _stepCount - 1) return;
+    setState(() => _step++);
+  }
+
+  void _previousStep() {
+    if (_step <= 0) return;
+    setState(() => _step--);
+  }
 
   void _togglePermission(String key, bool value) {
     setState(() {
       _permissions = switch (key) {
-        GuardianChildSharePermissions.schoolKey => _permissions.copyWith(
-          shareSchool: value,
-        ),
-        GuardianChildSharePermissions.mealKey => _permissions.copyWith(
-          shareMeal: value,
-        ),
-        GuardianChildSharePermissions.choirKey => _permissions.copyWith(
-          shareChoir: value,
-        ),
-        GuardianChildSharePermissions.homeworkKey => _permissions.copyWith(
-          shareHomework: value,
-        ),
-        _ => _permissions.copyWith(extra: {..._permissions.extra, key: value}),
+        GuardianChildSharePermissions.schoolKey =>
+          _permissions.copyWith(shareSchool: value),
+        GuardianChildSharePermissions.mealKey =>
+          _permissions.copyWith(shareMeal: value),
+        GuardianChildSharePermissions.choirKey =>
+          _permissions.copyWith(shareChoir: value),
+        GuardianChildSharePermissions.homeworkKey =>
+          _permissions.copyWith(shareHomework: value),
+        _ => _permissions.copyWith(
+            extra: {..._permissions.extra, key: value},
+          ),
       };
     });
   }
 
-  void _pop(bool accept) {
-    if (_closing) return;
-    _closing = true;
+  void _finish(bool accept) {
     Navigator.of(context).pop(
-      GuardianLinkConfirmResult(accept: accept, sharePermissions: _permissions),
+      GuardianLinkConfirmResult(
+        accept: accept,
+        sharePermissions: _permissions,
+      ),
     );
-  }
-
-  void _accept() {
-    AppHaptics.medium();
-    _pop(true);
-  }
-
-  Future<void> _decline() async {
-    if (_closing) return;
-    AppHaptics.selection();
-    final confirmed = await showAppConfirmDialog(
-      context: context,
-      title: 'Anfrage ablehnen?',
-      message:
-          '${widget.guardianName} wird nicht mit dir verknüpft und '
-          'erhält keinen Zugriff auf deine Daten.',
-      confirmLabel: 'Ablehnen',
-      confirmRole: AppDialogActionRole.destructive,
-    );
-    if (!mounted || !confirmed) return;
-    _pop(false);
   }
 
   @override
   Widget build(BuildContext context) {
-    final view = appSheetViewMediaQuery(context);
-    final bottomInset = view.viewPadding.bottom > 0
-        ? view.viewPadding.bottom
-        : AppSpacing.xl;
-    final maxHeight = appSheetHeightBelowSystemUi(context) - AppSpacing.xl;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
 
-    return AppModalSheetChrome(
-      constraints: BoxConstraints(maxHeight: maxHeight),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(32, 32, 32, 24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Flexible(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.xl,
-                36,
-                AppSpacing.xl,
-                AppSpacing.l,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _RequestHeader(guardianName: widget.guardianName),
-                  const SizedBox(height: 28),
-                  _GroupedSection(
-                    header: 'Freigaben',
-                    footer: guardianShareSummary(
-                      guardianName: widget.guardianName,
-                      permissions: _permissions,
-                    ),
-                    child: GuardianSharePermissionList(
-                      permissions: _permissions,
-                      enabled: !_closing,
-                      onChanged: _togglePermission,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          _StepIndicator(currentStep: _step, stepCount: _stepCount),
+          const SizedBox(height: 24),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            child: switch (_step) {
+              0 => _RequestStep(
+                  key: const ValueKey('step-0'),
+                  guardianName: widget.guardianName,
+                  scheme: scheme,
+                  theme: theme,
+                ),
+              1 => _PrivacyStep(
+                  key: const ValueKey('step-1'),
+                  permissions: _permissions,
+                  onToggle: _togglePermission,
+                  theme: theme,
+                  scheme: scheme,
+                ),
+              _ => _ReviewStep(
+                  key: const ValueKey('step-2'),
+                  guardianName: widget.guardianName,
+                  permissions: _permissions,
+                  theme: theme,
+                  scheme: scheme,
+                ),
+            },
           ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              AppSpacing.xl,
-              AppSpacing.s,
-              AppSpacing.xl,
-              bottomInset,
+          const SizedBox(height: 28),
+          if (_step < _stepCount - 1) ...[
+            FilledButton(
+              onPressed: _nextStep,
+              child: const Text('Weiter'),
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            if (_step > 0) ...[
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: _previousStep,
+                child: const Text('Zurück'),
+              ),
+            ],
+          ] else ...[
+            Row(
               children: [
-                _PrimaryActionButton(label: 'Verknüpfen', onPressed: _accept),
-                const SizedBox(height: AppSpacing.xs),
-                _SecondaryActionButton(
-                  label: 'Ablehnen',
-                  color: CupertinoDynamicColor.resolve(
-                    CupertinoColors.systemRed,
-                    context,
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => _finish(false),
+                    child: const Text('Ablehnen'),
                   ),
-                  onPressed: _decline,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: () => _finish(true),
+                    child: const Text('Verknüpfen'),
+                  ),
                 ),
               ],
             ),
-          ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: _previousStep,
+              child: const Text('Zurück'),
+            ),
+          ],
         ],
       ),
     );
   }
 }
 
-class _RequestHeader extends StatelessWidget {
-  const _RequestHeader({required this.guardianName});
+class _StepIndicator extends StatelessWidget {
+  const _StepIndicator({
+    required this.currentStep,
+    required this.stepCount,
+  });
 
-  final String guardianName;
+  final int currentStep;
+  final int stepCount;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final tint = guardianShareTint(context);
-
     return Column(
-      mainAxisSize: MainAxisSize.min,
       children: [
-        ExcludeSemantics(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: tint.withValues(alpha: 0.14),
-              shape: BoxShape.circle,
-            ),
-            child: SizedBox.square(
-              dimension: 76,
-              child: Icon(CupertinoIcons.person_2_fill, size: 38, color: tint),
-            ),
-          ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: List.generate(stepCount, (index) {
+            final active = index == currentStep;
+            return AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              margin: const EdgeInsets.symmetric(horizontal: 4),
+              width: active ? 24 : 8,
+              height: 8,
+              decoration: BoxDecoration(
+                color: active
+                    ? theme.colorScheme.primary
+                    : theme.colorScheme.outlineVariant,
+                borderRadius: BorderRadius.circular(8),
+              ),
+            );
+          }),
         ),
-        const SizedBox(height: AppSpacing.xl),
+        const SizedBox(height: 10),
         Text(
-          'Eltern-Verknüpfung',
-          textAlign: TextAlign.center,
-          style: theme.textTheme.headlineSmall?.copyWith(
-            fontSize: 28,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.6,
-            height: 1.15,
-            color: scheme.onSurface,
+          'Schritt ${currentStep + 1} von $stepCount',
+          style: theme.textTheme.labelLarge?.copyWith(
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.65),
           ),
-        ),
-        const SizedBox(height: AppSpacing.m),
-        Text.rich(
-          TextSpan(
-            children: [
-              TextSpan(
-                text: guardianName,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              const TextSpan(
-                text:
-                    ' möchte sich als Elternteil mit dir verknüpfen. '
-                    'Lege fest, was dein Elternteil in Chrono sehen darf.',
-              ),
-            ],
-          ),
-          textAlign: TextAlign.center,
-          style: AppDialogTypography.lead(theme).copyWith(fontSize: 16),
         ),
       ],
     );
   }
 }
 
-/// Inset-Grouped-Abschnitt mit Kopf- und Fusszeile wie in iOS.
-class _GroupedSection extends StatelessWidget {
-  const _GroupedSection({
-    required this.header,
-    required this.footer,
-    required this.child,
+class _RequestStep extends StatelessWidget {
+  const _RequestStep({
+    super.key,
+    required this.guardianName,
+    required this.scheme,
+    required this.theme,
   });
 
-  final String header;
-  final String footer;
-  final Widget child;
+  final String guardianName;
+  final ColorScheme scheme;
+  final ThemeData theme;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 64,
+          height: 64,
+          decoration: BoxDecoration(
+            color: scheme.primaryContainer,
+            shape: BoxShape.circle,
+          ),
+          child: Icon(
+            Icons.family_restroom_rounded,
+            size: 34,
+            color: scheme.onPrimaryContainer,
+          ),
+        ),
+        const SizedBox(height: 20),
+        Text(
+          'Eltern-Verknüpfung',
+          style: theme.textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 12),
+        Text(
+          '$guardianName möchte sich als Elternteil mit dir verknüpfen.',
+          style: theme.textTheme.bodyLarge,
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Im nächsten Schritt entscheidest du, was dein Elternteil sehen darf.',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: scheme.onSurface.withValues(alpha: 0.65),
+          ),
+          textAlign: TextAlign.center,
+        ),
+      ],
+    );
+  }
+}
 
+class _PrivacyStep extends StatelessWidget {
+  const _PrivacyStep({
+    super.key,
+    required this.permissions,
+    required this.onToggle,
+    required this.theme,
+    required this.scheme,
+  });
+
+  final GuardianChildSharePermissions permissions;
+  final void Function(String key, bool value) onToggle;
+  final ThemeData theme;
+  final ColorScheme scheme;
+
+  @override
+  Widget build(BuildContext context) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.l,
-            0,
-            AppSpacing.l,
-            AppSpacing.s - 2,
+        Text(
+          'Was darf geteilt werden?',
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w600,
           ),
-          child: Semantics(
-            header: true,
-            child: Text(
-              header.toUpperCase(),
-              style: AppDialogTypography.sectionLabel(theme).copyWith(
-                fontSize: 13,
-                fontWeight: FontWeight.w400,
-                letterSpacing: -0.08,
-              ),
-            ),
-          ),
+          textAlign: TextAlign.center,
         ),
-        DecoratedBox(
-          decoration: ShapeDecoration(
-            color: scheme.surfaceContainerHigh,
-            shape: AppSquircle.shape(AppRadius.dialog),
+        const SizedBox(height: 8),
+        Text(
+          'Standardmäßig ist nichts freigegeben. Du kannst das später in den '
+          'Einstellungen ändern.',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: scheme.onSurface.withValues(alpha: 0.65),
           ),
-          child: ClipSmoothRect(
-            radius: AppSquircle.borderRadius(AppRadius.dialog),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-              child: child,
-            ),
-          ),
+          textAlign: TextAlign.center,
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.l,
-            AppSpacing.s,
-            AppSpacing.l,
-            0,
+        const SizedBox(height: 16),
+        for (final option in guardianSharePermissionOptions) ...[
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(option.label),
+            subtitle: Text(_permissionSubtitle(option.key)),
+            value: permissions.isEnabled(option.key),
+            onChanged: (value) => onToggle(option.key, value),
           ),
-          child: AnimatedSize(
-            duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOut,
-            alignment: Alignment.topCenter,
-            child: Text(footer, style: AppDialogTypography.hint(theme)),
-          ),
-        ),
+        ],
       ],
     );
   }
-}
 
-class _PrimaryActionButton extends StatelessWidget {
-  const _PrimaryActionButton({required this.label, required this.onPressed});
-
-  final String label;
-  final VoidCallback onPressed;
-
-  static const double _height = 52;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final tint = guardianShareTint(context);
-    final onTint = theme.brightness == Brightness.dark
-        ? Colors.black
-        : Colors.white;
-
-    if (_useNativeGlass()) {
-      return CNButton(
-        label: label,
-        tint: tint,
-        onPressed: onPressed,
-        config: CNButtonConfig(
-          style: CNButtonStyle.prominentGlass,
-          minHeight: _height,
-          labelColor: onTint,
-          labelFontWeight: FontWeight.w600,
-        ),
-      );
-    }
-
-    return FilledButton(
-      onPressed: onPressed,
-      style: FilledButton.styleFrom(
-        backgroundColor: tint,
-        foregroundColor: onTint,
-        minimumSize: const Size.fromHeight(_height),
-        shape: const StadiumBorder(),
-        textStyle: theme.textTheme.bodyLarge?.copyWith(
-          fontSize: 17,
-          fontWeight: FontWeight.w600,
-          letterSpacing: -0.41,
-        ),
-      ),
-      child: Text(label),
-    );
+  String _permissionSubtitle(String key) {
+    return switch (key) {
+      GuardianChildSharePermissions.schoolKey =>
+        'Stundenplan und schulische Termine',
+      GuardianChildSharePermissions.mealKey => 'Mensa und Speiseplan',
+      GuardianChildSharePermissions.choirKey => 'Chor-Termine und Proben',
+      GuardianChildSharePermissions.homeworkKey => 'Deine Aufgabenliste',
+      _ => '',
+    };
   }
 }
 
-class _SecondaryActionButton extends StatelessWidget {
-  const _SecondaryActionButton({
-    required this.label,
-    required this.color,
-    required this.onPressed,
+class _ReviewStep extends StatelessWidget {
+  const _ReviewStep({
+    super.key,
+    required this.guardianName,
+    required this.permissions,
+    required this.theme,
+    required this.scheme,
   });
 
-  final String label;
-  final Color color;
-  final VoidCallback onPressed;
+  final String guardianName;
+  final GuardianChildSharePermissions permissions;
+  final ThemeData theme;
+  final ColorScheme scheme;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return TextButton(
-      onPressed: onPressed,
-      style: TextButton.styleFrom(
-        foregroundColor: color,
-        minimumSize: const Size.fromHeight(48),
-        shape: const StadiumBorder(),
-        textStyle: theme.textTheme.bodyLarge?.copyWith(
-          fontSize: 17,
-          fontWeight: FontWeight.w500,
-          letterSpacing: -0.41,
+    final enabledLabels = guardianSharePermissionOptions
+        .where((option) => permissions.isEnabled(option.key))
+        .map((option) => option.label)
+        .toList(growable: false);
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          'Zusammenfassung',
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+          textAlign: TextAlign.center,
         ),
-      ),
-      child: Text(label),
+        const SizedBox(height: 12),
+        Text(
+          '$guardianName erhält nach der Verknüpfung Zugriff auf:',
+          style: theme.textTheme.bodyLarge,
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 16),
+        if (enabledLabels.isEmpty)
+          Text(
+            'Nichts — du teilst vorerst keine Bereiche.',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: scheme.onSurface.withValues(alpha: 0.65),
+              fontStyle: FontStyle.italic,
+            ),
+            textAlign: TextAlign.center,
+          )
+        else
+          ...enabledLabels.map(
+            (label) => Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.check_circle_outline,
+                    size: 18,
+                    color: scheme.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(label, style: theme.textTheme.bodyLarge),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

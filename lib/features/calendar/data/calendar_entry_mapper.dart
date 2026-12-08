@@ -38,7 +38,8 @@ class CalendarEntryMapper {
 
     final rawType = _asString(_rowValue(row, 'type'));
     final backendType = CalendarEventTypeCodec.fromBackend(rawType);
-    final choir = _parseChoir(_rowValue(row, 'choir'));
+    final choirs = parseChoirs(_rowValue(row, 'choir'));
+    final choir = choirs.isEmpty ? BackendChoir.unknown : choirs.first;
     final voices = _parseVoices(_asString(_rowValue(row, 'voices')));
     final voice = voices.isEmpty ? BackendVoice.unknown : voices.first;
     final schoolTrack = BackendSchoolTrackCodec.fromBackend(
@@ -69,6 +70,7 @@ class CalendarEntryMapper {
       type: domainType,
       subjectId: subjectId,
       choir: choir,
+      choirs: choirs,
       voice: voice,
       voices: voices,
       schoolTrack: schoolTrack,
@@ -97,7 +99,8 @@ class CalendarEntryMapper {
     final backendType = CalendarEventTypeCodec.fromBackend(rawType);
     final eventName = _asString(_rowValue(row, 'event_name')) ?? '';
     final description = _asString(_rowValue(row, 'description'));
-    final choir = _parseChoir(_rowValue(row, 'choir'));
+    final choirs = parseChoirs(_rowValue(row, 'choir'));
+    final choir = choirs.isEmpty ? BackendChoir.unknown : choirs.first;
     final voices = _parseVoices(_asString(_rowValue(row, 'voices')));
     final schoolTrackRaw = _asString(_rowValue(row, 'schooltrack'));
     final dietRaw = _asString(_rowValue(row, 'diet'));
@@ -135,6 +138,7 @@ class CalendarEntryMapper {
       type: domainType,
       subjectId: subjectId,
       choir: choir,
+      choirs: choirs,
       voice: voice,
       voices: voices,
       schoolTrack: schoolTrack,
@@ -146,6 +150,13 @@ class CalendarEntryMapper {
       seriesId: parsedSeriesId,
       recurrenceId: parsedRecurrenceId,
       isRecurringInstance: isRecurringInstance,
+      isTrip: parseIsTrip(_rowValue(row, 'is_trip')),
+      firstScheduleStart: _parseDateTimeOrNull(
+        _rowValue(row, 'first_schedule_start'),
+      ),
+      lastScheduleEnd: _parseDateTimeOrNull(
+        _rowValue(row, 'last_schedule_end'),
+      ),
     );
   }
 
@@ -222,9 +233,25 @@ class CalendarEntryMapper {
     return AppDateTime.parseDatabaseTimeOnDate(seriesStart, raw);
   }
 
-  static BackendChoir _parseChoir(Object? raw) {
-    final token = PostgresEnumArrayCodec.decodeFirstToken(_asString(raw));
-    return BackendChoirCodec.fromBackend(token);
+  /// Alle bekannten Chöre aus Array-/JSON-/Skalar-Darstellung (ohne Duplikate).
+  static List<BackendChoir> parseChoirs(Object? raw) {
+    final out = <BackendChoir>[];
+    for (final token in PostgresEnumArrayCodec.decodeTokens(_asString(raw))) {
+      final parsed = BackendChoirCodec.fromBackend(token);
+      if (parsed != BackendChoir.unknown && !out.contains(parsed)) {
+        out.add(parsed);
+      }
+    }
+    return out;
+  }
+
+  /// Liest `is_trip` robust (0/1, bool, 'true'/'false', '1'/'0').
+  static bool parseIsTrip(Object? raw) {
+    if (raw == null) return false;
+    if (raw is bool) return raw;
+    if (raw is num) return raw != 0;
+    final text = raw.toString().trim().toLowerCase();
+    return text == '1' || text == 'true' || text == 't';
   }
 
   static List<BackendVoice> _parseVoices(String? voicesRaw) {

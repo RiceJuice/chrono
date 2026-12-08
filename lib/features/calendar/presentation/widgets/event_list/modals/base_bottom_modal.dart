@@ -5,12 +5,15 @@ import 'package:chronoapp/core/widgets/app_modal_sheet.dart';
 import 'package:chronoapp/core/widgets/app_smooth_event_modal_sheet.dart';
 import 'package:chronoapp/core/widgets/event_modal_sheet_physics.dart';
 import 'package:chronoapp/core/widgets/event_schedule_scroll_coordinator.dart';
+import 'package:chronoapp/features/calendar/domain/calendar_entry_span.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
+import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/schedule_day_carousel_dots.dart';
 import 'package:chronoapp/features/calendar/domain/preview/calendar_appearance_config.dart';
 import 'package:chronoapp/features/calendar/domain/preview/calendar_settings_kind.dart';
 import 'package:chronoapp/features/calendar/event_editor/presentation/widgets/admin_edit_button.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/calendar_providers.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/event_schedules_providers.dart';
+import 'package:chronoapp/features/calendar/presentation/providers/meal_alternatives_provider.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/subjects_providers.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/calendar_now_anchor.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/calendar_appearance_bottom_sheet.dart';
@@ -30,7 +33,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-export 'package:chronoapp/core/widgets/app_modal_sheet.dart' show kAppModalSheetMotion;
+export 'package:chronoapp/core/widgets/app_modal_sheet.dart'
+    show kAppModalSheetMotion;
 
 /// Alias für bestehende Importe im Kalender-Feature.
 const AnimationStyle kCalendarBottomSheetMotion = kAppModalSheetMotion;
@@ -38,7 +42,12 @@ const AnimationStyle kCalendarBottomSheetMotion = kAppModalSheetMotion;
 class BaseBottomModal extends ConsumerStatefulWidget {
   final CalendarEntry entry;
 
-  const BaseBottomModal({super.key, required this.entry});
+  /// Tag, an dem der Termin angetippt wurde (Tagesliste); bei mehrtägigen
+  /// Terminen die Startseite des Ablauf-Karussells. Ohne Angabe gilt der
+  /// gewählte Kalendertag, sonst heute, sonst der erste Reisetag.
+  final DateTime? day;
+
+  const BaseBottomModal({super.key, required this.entry, this.day});
 
   static bool isEventSheetType(CalendarEntryType type) =>
       type == CalendarEntryType.event || type == CalendarEntryType.breakType;
@@ -47,17 +56,20 @@ class BaseBottomModal extends ConsumerStatefulWidget {
     BuildContext context, {
     required CalendarEntry entry,
     double? minHeight,
+    DateTime? day,
   }) {
+    final tappedDay =
+        day ?? ProviderScope.containerOf(context).read(selectedDayProvider);
     if (isEventSheetType(entry.type)) {
       return AppSmoothModalSheet.show<T>(
         context: context,
-        builder: (_) => BaseBottomModal(entry: entry),
+        builder: (_) => BaseBottomModal(entry: entry, day: tappedDay),
       );
     }
     return AppModalSheet.show<T>(
       context: context,
       useSafeArea: false,
-      builder: (_) => BaseBottomModal(entry: entry),
+      builder: (_) => BaseBottomModal(entry: entry, day: tappedDay),
     );
   }
 
@@ -72,18 +84,36 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
   late final AnimationController _morphController;
   late final Animation<double> _morph;
   bool _appearanceActive = false;
+
+  /// Bei Mahlzeiten mit Alternativen: Id des gerade sichtbaren Gerichts. Wird
+  /// bei jedem Aufbau gegen die aktuellen Alternativen aufgelöst, damit keine
+  /// veraltete Kopie oder ein gelöschtes Gericht verwendet wird.
+  String? _visibleMealId;
   CalendarAppearanceBySubject? _subjectAppearance;
   final GlobalKey<CalendarAppearanceSubjectPanelState> _subjectPanelKey =
       GlobalKey();
   final EventScheduleScrollCoordinator _scheduleScrollCoordinator =
       EventScheduleScrollCoordinator();
 
+  final ScheduleDayCarouselHandle _dayCarouselHandle =
+      ScheduleDayCarouselHandle();
+
   CalendarEntry get _liveEntry {
     final anchor = widget.entry;
-    final anchorDay = AppDateTime.localDay(anchor.startTime);
-    final dayEntries =
-        ref.watch(calendarEntriesForDayProvider(anchorDay)).asData?.value;
-    if (dayEntries != null) {
+    // Mehrtägige Termine erscheinen an jedem Reisetag: angetippter Tag,
+    // Starttag und alle Span-Tage durchsuchen (zusätzlich die Id über alle
+    // Einträge, siehe unten).
+    final candidateDays = <DateTime>{
+      if (widget.day != null) AppDateTime.localDay(widget.day!),
+      AppDateTime.localDay(anchor.startTime),
+      ...calendarEntrySpan(anchor).days,
+    };
+    for (final day in candidateDays) {
+      final dayEntries = ref
+          .watch(calendarEntriesForDayProvider(day))
+          .asData
+          ?.value;
+      if (dayEntries == null) continue;
       for (final entry in dayEntries) {
         if (entry.id == anchor.id) return entry;
       }
@@ -133,6 +163,7 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
 
   @override
   void dispose() {
+    _dayCarouselHandle.dispose();
     _morphController.dispose();
     super.dispose();
   }
@@ -153,10 +184,7 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
     final entry = _liveEntry;
     final subjectId = entry.accentPreferenceKey;
     final config = subjectId != null
-        ? CalendarAppearanceBySubject(
-            subjectId: subjectId,
-            previewEntry: entry,
-          )
+        ? CalendarAppearanceBySubject(subjectId: subjectId, previewEntry: entry)
         : const CalendarAppearanceByKind(CalendarSettingsKind.school);
 
     if (!_supportsAccentMorph) {
@@ -196,8 +224,12 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
   Widget _buildSheet(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final t = _morph.value;
+    // Mahlzeiten mit Alternativen: Karten (surface) auf abgesetztem Grund.
+    final mealCarousel =
+        _liveEntry.type == CalendarEntryType.meal &&
+        watchMealAlternatives(ref, _liveEntry).hasMultiple;
     final sheetSurface = Color.lerp(
-      scheme.surface,
+      mealCarousel ? scheme.surfaceContainerHigh : scheme.surface,
       scheme.surfaceContainerHigh,
       t,
     )!;
@@ -253,9 +285,11 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            SingleChildScrollView(
-              child: _buildModalContent(morph),
-            ),
+            if (_liveEntry.type == CalendarEntryType.meal)
+              // Die Mahlzeit scrollt selbst (Karussell der Alternativen).
+              _buildModalContent(morph)
+            else
+              SingleChildScrollView(child: _buildModalContent(morph)),
             const Positioned(
               top: 0,
               left: 0,
@@ -288,10 +322,8 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
   }) {
     final entry = _liveEntry;
     final scheme = Theme.of(context).colorScheme;
-    final hasSchedules = ref
-            .watch(eventSchedulesForEntryProvider(entry.id))
-            .value
-            ?.isNotEmpty ??
+    final hasSchedules =
+        ref.watch(eventSchedulesForEntryProvider(entry.id)).value?.isNotEmpty ??
         false;
 
     return Stack(
@@ -318,6 +350,8 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
                   sheetScrollController: scrollController,
                   scrollCoordinator: _scheduleScrollCoordinator,
                   sheetSurfaceColor: sheetSurface,
+                  tappedDay: widget.day,
+                  dayCarouselHandle: _dayCarouselHandle,
                 ),
               ],
             ),
@@ -349,23 +383,51 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
             iconColor: scheme.onSurfaceVariant,
           ),
         ),
+        ScheduleDayCarouselDots(handle: _dayCarouselHandle),
         _buildAdminEditButtonPositioned(),
       ],
     );
   }
 
-  Positioned _buildAdminEditButtonPositioned() {
+  Widget _buildAdminEditButtonPositioned() {
     const inset = 6.0;
     const buttonSide = 44.0;
-    final hasTopRightButton = _liveEntry.type == CalendarEntryType.lesson;
-    final top = hasTopRightButton
+    final live = _liveEntry;
+    final hasTopRightButton = live.type == CalendarEntryType.lesson;
+    var top = hasTopRightButton
         ? kBottomModalHeaderHeight - buttonSide - inset
         : inset;
+    var right = inset;
+    var entry = live;
 
-    return Positioned(
+    if (live.type == CalendarEntryType.meal) {
+      final alternatives = watchMealAlternatives(ref, live);
+      if (alternatives.hasMultiple) {
+        // Sichtbares Gericht; fehlt die Id (z. B. Alternative entfallen),
+        // gilt die angetippte Karte.
+        final index = alternatives.entries.indexWhere(
+          (e) => e.id == _visibleMealId,
+        );
+        final visibleIndex = index < 0 ? alternatives.startIndex : index;
+        entry = alternatives.entries[visibleIndex];
+        // Innerhalb der sichtbaren Karte, nicht über der angeschnittenen
+        // Vorschau rechts daneben (nur die letzte Seite sitzt bündig rechts).
+        final isLast = visibleIndex == alternatives.entries.length - 1;
+        final previewWidth = isLast
+            ? 0.0
+            : MediaQuery.sizeOf(context).width *
+                  (1 - kMealAlternativesViewportFraction);
+        top = kMealAlternativesCardInset + inset;
+        right = kMealAlternativesCardInset + inset + previewWidth;
+      }
+    }
+
+    return AnimatedPositioned(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
       top: top,
-      right: inset,
-      child: AdminEditButton(entry: _liveEntry),
+      right: right,
+      child: AdminEditButton(entry: entry),
     );
   }
 
@@ -479,7 +541,13 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
     final entry = _liveEntry;
     return switch (entry.type) {
       CalendarEntryType.lesson => LessonBottomModal(entry: entry),
-      CalendarEntryType.meal => MealBottomModal(entry: entry),
+      CalendarEntryType.meal => MealBottomModal(
+        entry: entry,
+        onVisibleEntryIdChanged: (id) {
+          if (id == _visibleMealId) return;
+          setState(() => _visibleMealId = id);
+        },
+      ),
       CalendarEntryType.event => EventBottomModalHeader(entry: entry),
       CalendarEntryType.breakType => EventBottomModalHeader(entry: entry),
       CalendarEntryType.choir => ChorBottomModal(entry: entry),
@@ -506,7 +574,8 @@ class _EventSheetAnchorScrollGate extends StatefulWidget {
       _EventSheetAnchorScrollGateState();
 }
 
-class _EventSheetAnchorScrollGateState extends State<_EventSheetAnchorScrollGate> {
+class _EventSheetAnchorScrollGateState
+    extends State<_EventSheetAnchorScrollGate> {
   @override
   void initState() {
     super.initState();
@@ -525,7 +594,8 @@ class _EventSheetAnchorScrollGateState extends State<_EventSheetAnchorScrollGate
       widget.isFullyExpanded.addListener(_onFullyExpandedChanged);
       _onFullyExpandedChanged();
     }
-    if (!oldWidget.requiresExpandedViewport && widget.requiresExpandedViewport) {
+    if (!oldWidget.requiresExpandedViewport &&
+        widget.requiresExpandedViewport) {
       widget.scrollCoordinator.requireExpandedViewportForAnchorScroll();
       _onFullyExpandedChanged();
     }

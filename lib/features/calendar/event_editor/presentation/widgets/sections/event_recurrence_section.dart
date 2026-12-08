@@ -1,18 +1,18 @@
 import 'package:chronoapp/core/haptics/app_haptics.dart';
+import 'package:chronoapp/core/theme/theme_tokens.dart';
 import 'package:chronoapp/core/time/app_date_time.dart';
-import 'package:flutter/cupertino.dart';
+import 'package:chronoapp/core/widgets/app_hairline_divider.dart';
+import 'package:flutter/material.dart';
 import 'package:rrule/rrule.dart';
 
 import '../../../domain/calendar_event_form_state.dart';
-import '../event_form_checklist_row.dart';
 import '../event_form_island.dart';
 import '../event_form_island_row.dart';
-import '../event_form_menu_row.dart';
 import '../pickers/event_date_time_pickers.dart';
 import '../pickers/event_inline_date_picker.dart';
 import '../pickers/event_picker_pill.dart';
 
-enum _RecurrenceField { seriesStart, seriesEnd }
+enum _RecurrenceField { weekdays, seriesStart, seriesEnd }
 
 class EventRecurrenceSection extends StatefulWidget {
   const EventRecurrenceSection({
@@ -45,127 +45,155 @@ class _EventRecurrenceSectionState extends State<EventRecurrenceSection> {
   bool _isActive(_RecurrenceField field) => _activeField == field;
 
   @override
+  void didUpdateWidget(covariant EventRecurrenceSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final freq = widget.state.seriesEdit?.frequency;
+    if (freq != Frequency.weekly && _activeField == _RecurrenceField.weekdays) {
+      setState(() => _activeField = null);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final series = widget.state.seriesEdit;
     if (series == null) return const SizedBox.shrink();
 
+    final scheme = Theme.of(context).colorScheme;
+
     return EventFormIsland(
-      header: 'Wiederholung',
       children: [
-        EventFormMenuRow<Frequency>(
-          label: 'Wiederholen',
-          options: const [
-            EventFormMenuOption(value: Frequency.daily, label: 'Täglich'),
-            EventFormMenuOption(value: Frequency.weekly, label: 'Wöchentlich'),
-            EventFormMenuOption(value: Frequency.monthly, label: 'Monatlich'),
-          ],
-          selected: series.frequency,
-          onSelected: (freq) {
-            if (freq == null) return;
-            widget.onChanged(
-              widget.state.copyWith(
-                seriesEdit: series.copyWith(frequency: freq),
-              ),
-            );
-          },
-        ),
-        if (series.frequency == Frequency.weekly)
-          EventFormChecklistRow<int>(
-            label: 'Wochentage',
-            options: [
-              for (final day in _WeekdayLabels.weekdayOrder)
-                EventFormMenuOption(
-                  value: day,
-                  label: _WeekdayLabels.labels[day]!,
-                ),
-            ],
-            selected: series.weekdays,
-            requireOne: true,
-            emptyLabel: 'Auswählen',
-            allLabel: 'Jeden Tag',
-            summaryFor: (chosen) => _WeekdayLabels.formatSelection({
-              for (final option in chosen) option.value,
-            }),
-            onChanged: (days) {
-              widget.onChanged(
-                widget.state.copyWith(
-                  seriesEdit: series.copyWith(weekdays: days),
-                ),
-              );
-            },
-          ),
-        _ExpandableRecurrenceBlock(
-          row: EventFormIslandRow(
-            label: 'Beginn',
-            trailing: EventPickerPill(
-              label: EventDateTimePickers.formatDateShort(series.seriesStart),
-              isActive: _isActive(_RecurrenceField.seriesStart),
-              onTap: () => _toggleField(_RecurrenceField.seriesStart),
-            ),
-          ),
-          expandedChild: _isActive(_RecurrenceField.seriesStart)
-              ? EventInlineDatePicker(
-                  value: series.seriesStart,
-                  onChanged: (day) {
-                    widget.onChanged(
-                      widget.state.copyWith(
-                        seriesEdit: series.copyWith(seriesStart: day),
-                      ),
-                    );
-                  },
-                )
-              : null,
-        ),
-        _ExpandableRecurrenceBlock(
-          row: EventFormIslandRow(
-            label: 'Ende',
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (series.seriesEnd != null)
-                  CupertinoButton(
-                    padding: EdgeInsets.zero,
-                    minimumSize: const Size(36, 36),
-                    onPressed: () {
-                      AppHaptics.selection();
-                      setState(() => _activeField = null);
-                      widget.onChanged(
-                        widget.state.copyWith(
-                          seriesEdit: series.copyWith(clearSeriesEnd: true),
-                        ),
-                      );
-                    },
-                    child: Icon(
-                      CupertinoIcons.xmark_circle_fill,
-                      size: 20,
-                      semanticLabel: 'Serienende entfernen',
-                      color: CupertinoColors.tertiaryLabel.resolveFrom(context),
-                    ),
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _FrequencyRow(
+              frequency: series.frequency,
+              onChanged: (freq) {
+                widget.onChanged(
+                  widget.state.copyWith(
+                    seriesEdit: series.copyWith(frequency: freq),
                   ),
-                EventPickerPill(
-                  label: series.seriesEnd == null
-                      ? 'Nie'
-                      : EventDateTimePickers.formatDateShort(series.seriesEnd!),
-                  isActive: _isActive(_RecurrenceField.seriesEnd),
-                  onTap: () => _toggleField(_RecurrenceField.seriesEnd),
-                ),
-              ],
+                );
+              },
             ),
-          ),
-          expandedChild: _isActive(_RecurrenceField.seriesEnd)
-              ? EventInlineDatePicker(
-                  value: series.seriesEnd ?? AppDateTime.todayLocal(),
-                  onChanged: (day) {
-                    widget.onChanged(
-                      widget.state.copyWith(
-                        seriesEdit: series.copyWith(seriesEnd: day),
+            if (series.frequency == Frequency.weekly) ...[
+              _islandDivider(),
+              _ExpandableRecurrenceBlock(
+                row: EventFormIslandRow(
+                  label: 'Wochentage',
+                  trailing: EventPickerPill(
+                    label: _WeekdayLabels.formatSelection(series.weekdays),
+                    isActive: _isActive(_RecurrenceField.weekdays),
+                    onTap: () => _toggleField(_RecurrenceField.weekdays),
+                  ),
+                ),
+                expandedChild: _isActive(_RecurrenceField.weekdays)
+                    ? _InlineWeekdayPicker(
+                        weekdays: series.weekdays,
+                        onChanged: (days) {
+                          widget.onChanged(
+                            widget.state.copyWith(
+                              seriesEdit: series.copyWith(weekdays: days),
+                            ),
+                          );
+                        },
+                      )
+                    : null,
+              ),
+            ],
+            _islandDivider(),
+            _ExpandableRecurrenceBlock(
+              row: EventFormIslandRow(
+                label: 'Serienbeginn',
+                trailing: EventPickerPill(
+                  label: EventDateTimePickers.formatDate(series.seriesStart),
+                  isActive: _isActive(_RecurrenceField.seriesStart),
+                  onTap: () => _toggleField(_RecurrenceField.seriesStart),
+                ),
+              ),
+              expandedChild: _isActive(_RecurrenceField.seriesStart)
+                  ? _inlineDatePicker(
+                      scheme,
+                      value: series.seriesStart,
+                      onChanged: (day) {
+                        widget.onChanged(
+                          widget.state.copyWith(
+                            seriesEdit: series.copyWith(seriesStart: day),
+                          ),
+                        );
+                      },
+                    )
+                  : null,
+            ),
+            _islandDivider(),
+            _ExpandableRecurrenceBlock(
+              row: EventFormIslandRow(
+                label: 'Serienende',
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    EventPickerPill(
+                      label: series.seriesEnd == null
+                          ? 'Kein Ende'
+                          : EventDateTimePickers.formatDate(series.seriesEnd!),
+                      isActive: _isActive(_RecurrenceField.seriesEnd),
+                      onTap: () => _toggleField(_RecurrenceField.seriesEnd),
+                    ),
+                    if (series.seriesEnd != null) ...[
+                      const SizedBox(width: AppSpacing.s),
+                      TextButton(
+                        onPressed: () {
+                          AppHaptics.selection();
+                          widget.onChanged(
+                            widget.state.copyWith(
+                              seriesEdit: series.copyWith(clearSeriesEnd: true),
+                            ),
+                          );
+                        },
+                        child: Text(
+                          'Entfernen',
+                          style: Theme.of(context).textTheme.labelMedium,
+                        ),
                       ),
-                    );
-                  },
-                )
-              : null,
+                    ],
+                  ],
+                ),
+              ),
+              expandedChild: _isActive(_RecurrenceField.seriesEnd)
+                  ? _inlineDatePicker(
+                      scheme,
+                      value: series.seriesEnd ?? AppDateTime.todayLocal(),
+                      onChanged: (day) {
+                        widget.onChanged(
+                          widget.state.copyWith(
+                            seriesEdit: series.copyWith(seriesEnd: day),
+                          ),
+                        );
+                      },
+                    )
+                  : null,
+            ),
+          ],
         ),
       ],
+    );
+  }
+
+  Widget _islandDivider() {
+    return const Padding(
+      padding: EdgeInsets.symmetric(horizontal: AppSpacing.l),
+      child: AppHairlineDivider.horizontal(),
+    );
+  }
+
+  Widget _inlineDatePicker(
+    ColorScheme scheme, {
+    required DateTime value,
+    required ValueChanged<DateTime> onChanged,
+  }) {
+    return ColoredBox(
+      color: scheme.surfaceContainerHigh,
+      child: EventInlineDatePicker(value: value, onChanged: onChanged),
     );
   }
 }
@@ -197,6 +225,43 @@ class _ExpandableRecurrenceBlock extends StatelessWidget {
   }
 }
 
+class _FrequencyRow extends StatelessWidget {
+  const _FrequencyRow({
+    required this.frequency,
+    required this.onChanged,
+  });
+
+  final Frequency frequency;
+  final ValueChanged<Frequency> onChanged;
+
+  static const _options = <(Frequency, String)>[
+    (Frequency.daily, 'Täglich'),
+    (Frequency.weekly, 'Wöchentlich'),
+    (Frequency.monthly, 'Monatlich'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return EventFormIslandRow(
+      label: 'Wiederholung',
+      trailing: DropdownButton<Frequency>(
+        value: frequency,
+        isDense: true,
+        underline: const SizedBox.shrink(),
+        items: [
+          for (final (freq, label) in _options)
+            DropdownMenuItem(value: freq, child: Text(label)),
+        ],
+        onChanged: (value) {
+          if (value == null) return;
+          AppHaptics.selection();
+          onChanged(value);
+        },
+      ),
+    );
+  }
+}
+
 class _WeekdayLabels {
   _WeekdayLabels._();
 
@@ -220,20 +285,55 @@ class _WeekdayLabels {
     DateTime.sunday: 'Sonntag',
   };
 
-  static const shortLabels = <int, String>{
-    DateTime.monday: 'Mo',
-    DateTime.tuesday: 'Di',
-    DateTime.wednesday: 'Mi',
-    DateTime.thursday: 'Do',
-    DateTime.friday: 'Fr',
-    DateTime.saturday: 'Sa',
-    DateTime.sunday: 'So',
-  };
-
   static String formatSelection(Set<int> weekdays) {
     if (weekdays.isEmpty) return 'Auswählen';
     final sorted = weekdays.toList()..sort();
-    if (sorted.length == 1) return labels[sorted.first]!;
-    return sorted.map((d) => shortLabels[d]!).join(', ');
+    return sorted.map((d) => labels[d]!).join(', ');
+  }
+}
+
+class _InlineWeekdayPicker extends StatelessWidget {
+  const _InlineWeekdayPicker({
+    required this.weekdays,
+    required this.onChanged,
+  });
+
+  final Set<int> weekdays;
+  final ValueChanged<Set<int>> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    return ColoredBox(
+      color: scheme.surfaceContainerHigh,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final day in _WeekdayLabels.weekdayOrder)
+            CheckboxListTile(
+              value: weekdays.contains(day),
+              title: Text(_WeekdayLabels.labels[day]!),
+              dense: true,
+              controlAffinity: ListTileControlAffinity.leading,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.l,
+              ),
+              onChanged: (selected) {
+                final next = Set<int>.from(weekdays);
+                if (selected == true) {
+                  next.add(day);
+                } else {
+                  next.remove(day);
+                }
+                if (next.isNotEmpty) {
+                  AppHaptics.selection();
+                  onChanged(next);
+                }
+              },
+            ),
+        ],
+      ),
+    );
   }
 }

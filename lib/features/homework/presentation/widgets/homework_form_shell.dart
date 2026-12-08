@@ -2,8 +2,6 @@ import 'package:chronoapp/core/theme/theme_tokens.dart';
 import 'package:chronoapp/core/widgets/app_glass_icon_button.dart';
 import 'package:chronoapp/core/widgets/app_hairline_divider.dart';
 import 'package:chronoapp/core/widgets/app_sheet_drag_handle.dart';
-import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
-import 'package:chronoapp/features/school_assessments/domain/subject_lesson_local_days.dart';
 import 'package:figma_squircle/figma_squircle.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -11,33 +9,6 @@ import 'package:flutter/material.dart';
 bool homeworkUsesCupertino(BuildContext context) =>
     Theme.of(context).platform == TargetPlatform.iOS ||
     Theme.of(context).platform == TargetPlatform.macOS;
-
-/// Chrono-Akzentfarbe fuer Schrift und Symbole im Aufgaben-Formular, auch in
-/// den nativen iOS-Ansichten statt des System-Blaus.
-Color homeworkTintColor(BuildContext context) {
-  final theme = Theme.of(context);
-  return theme.brightness == Brightness.dark
-      ? theme.colorScheme.primary
-      : theme.colorScheme.secondary;
-}
-
-/// Unterrichtstage eines Fachs ab heute als yyyy-MM-dd fuer die nativen
-/// Kalender.
-List<String> homeworkLessonDayStrings({
-  required List<CalendarEntry> entries,
-  required String subjectId,
-  DateTime? now,
-}) {
-  final today = DateUtils.dateOnly(now ?? DateTime.now());
-  final days = subjectLessonLocalDays(
-    entries: entries,
-    subjectId: subjectId,
-  ).where((day) => !day.isBefore(today)).toList()..sort();
-  return [
-    for (final day in days)
-      '${day.year}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}',
-  ];
-}
 
 enum HomeworkCreateKind { task, assessment }
 

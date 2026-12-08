@@ -17,6 +17,9 @@ class LessionCard extends ConsumerWidget {
   final CalendarEntry entry;
   final bool applyPastStyling;
   final bool showTimeColumn;
+
+  /// Tag der Liste (lokal); bestimmt bei Reisen die Zeiten der Zeitspalte.
+  final DateTime? day;
   final bool weekGridCompact;
   final bool? showInlineTimeRange;
   final double? listTileHorizontalPadding;
@@ -32,6 +35,7 @@ class LessionCard extends ConsumerWidget {
     required this.entry,
     this.applyPastStyling = false,
     this.showTimeColumn = true,
+    this.day,
     this.weekGridCompact = false,
     this.showInlineTimeRange,
     this.listTileHorizontalPadding,
@@ -57,15 +61,16 @@ class LessionCard extends ConsumerWidget {
         ? null
         : ref.watch(schoolAssessmentForLessonKeyProvider(assessmentLookupKey));
     final previewAssessment = assessment == null && assessmentLookupKey != null
-        ? ref.watch(schoolAssessmentPreviewForLessonKeyProvider(assessmentLookupKey))
+        ? ref.watch(
+            schoolAssessmentPreviewForLessonKeyProvider(assessmentLookupKey),
+          )
         : null;
 
     final homeworkCount = openTasks.length;
-    final showCornerIndicators = !modalHeaderPreview &&
+    final showCornerIndicators =
+        !modalHeaderPreview &&
         weekGridCompact &&
-        (homeworkCount > 0 ||
-            assessment != null ||
-            previewAssessment != null);
+        (homeworkCount > 0 || assessment != null || previewAssessment != null);
 
     final titleOverride = assessment?.kind.label;
 
@@ -76,6 +81,7 @@ class LessionCard extends ConsumerWidget {
           entry: entry,
           applyPastStyling: applyPastStyling,
           showTimeColumn: showTimeColumn,
+          day: day,
           weekGridCompact: weekGridCompact,
           showInlineTimeRange: showInlineTimeRange,
           listTileHorizontalPadding: listTileHorizontalPadding,

@@ -1,5 +1,4 @@
 import 'package:chronoapp/core/push/push_notification_service.dart';
-import 'package:chronoapp/core/theme/app_color_schemes.dart';
 import 'package:chronoapp/core/theme/theme_tokens.dart';
 import 'package:chronoapp/core/widgets/app_dialog.dart';
 import 'package:chronoapp/core/widgets/app_glass_back_button.dart';
@@ -68,14 +67,13 @@ class _SettingsDeleteAccountPageState
 
   bool get _canSubmit {
     if (!_understood || _busy) return false;
-    if (_confirmationController.text.trim() != _confirmationPhrase) {
-      return false;
-    }
+    if (_confirmationController.text.trim() != _confirmationPhrase) return false;
     if (_requiresPassword) {
       return _passwordController.text.isNotEmpty;
     }
     final email = _accountEmail?.toLowerCase();
-    return email != null && _emailController.text.trim().toLowerCase() == email;
+    return email != null &&
+        _emailController.text.trim().toLowerCase() == email;
   }
 
   Future<void> _onDeletePressed() async {
@@ -105,11 +103,11 @@ class _SettingsDeleteAccountPageState
     setState(() => _busy = true);
     try {
       await PushNotificationService().clearTokenOnLogout();
-      await ref
-          .read(authRepositoryProvider)
-          .deleteAccount(
-            password: _requiresPassword ? _passwordController.text : null,
-            confirmationEmail: _requiresPassword ? null : _emailController.text,
+      await ref.read(authRepositoryProvider).deleteAccount(
+            password:
+                _requiresPassword ? _passwordController.text : null,
+            confirmationEmail:
+                _requiresPassword ? null : _emailController.text,
           );
       if (!context.mounted) return;
       await HapticFeedback.heavyImpact();
@@ -118,7 +116,9 @@ class _SettingsDeleteAccountPageState
       _showError(e.message);
     } catch (_) {
       if (!mounted) return;
-      _showError('Konto konnte nicht gelöscht werden. Bitte erneut versuchen.');
+      _showError(
+        'Konto konnte nicht gelöscht werden. Bitte erneut versuchen.',
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -232,11 +232,12 @@ class _SettingsDeleteAccountPageState
                               controlAffinity: ListTileControlAffinity.leading,
                               title: Text(
                                 'Ich verstehe, dass alle meine Daten unwiderruflich gelöscht werden und ich keinen Zugriff mehr auf mein Konto habe.',
-                                style: Theme.of(context).textTheme.bodyMedium
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodyMedium
                                     ?.copyWith(
-                                      color: scheme.onSurface.withValues(
-                                        alpha: 0.88,
-                                      ),
+                                      color: scheme.onSurface
+                                          .withValues(alpha: 0.88),
                                       height: 1.45,
                                     ),
                               ),
@@ -275,21 +276,22 @@ class _SettingsDeleteAccountPageState
                                   controller: _emailController,
                                   hintText: _accountEmail ?? 'deine@email.de',
                                   keyboardType: TextInputType.emailAddress,
-                                  validator: _fieldErrors.merge(_emailFieldId, (
-                                    value,
-                                  ) {
-                                    final input = value?.trim().toLowerCase();
-                                    final email = _accountEmail
-                                        ?.trim()
-                                        .toLowerCase();
-                                    if (input == null || input.isEmpty) {
-                                      return 'Bitte E-Mail-Adresse eingeben.';
-                                    }
-                                    if (email == null || input != email) {
-                                      return 'E-Mail stimmt nicht mit deinem Konto überein.';
-                                    }
-                                    return null;
-                                  }),
+                                  validator: _fieldErrors.merge(
+                                    _emailFieldId,
+                                    (value) {
+                                      final input = value?.trim().toLowerCase();
+                                      final email = _accountEmail
+                                          ?.trim()
+                                          .toLowerCase();
+                                      if (input == null || input.isEmpty) {
+                                        return 'Bitte E-Mail-Adresse eingeben.';
+                                      }
+                                      if (email == null || input != email) {
+                                        return 'E-Mail stimmt nicht mit deinem Konto überein.';
+                                      }
+                                      return null;
+                                    },
+                                  ),
                                   onChanged: (_) {
                                     _onFieldEdited(_emailFieldId);
                                     _onFormChanged();
@@ -350,12 +352,13 @@ class _SettingsDeleteAccountPageState
                     height: 60,
                     child: FilledButton(
                       style: FilledButton.styleFrom(
-                        backgroundColor: scheme.destructiveFill,
-                        foregroundColor: scheme.onDestructive,
-                        disabledBackgroundColor: scheme.destructiveFill
-                            .withValues(alpha: AppOpacity.disabled),
-                        disabledForegroundColor: scheme.onDestructive
-                            .withValues(alpha: AppOpacity.disabled),
+                        backgroundColor: scheme.error,
+                        foregroundColor: scheme.onError,
+                        disabledBackgroundColor:
+                            scheme.error.withValues(alpha: AppOpacity.disabled),
+                        disabledForegroundColor: scheme.onError.withValues(
+                          alpha: AppOpacity.disabled,
+                        ),
                         shape: AppSquircle.shape(AppRadius.l),
                       ),
                       onPressed: _canSubmit ? _onDeletePressed : null,
@@ -366,7 +369,7 @@ class _SettingsDeleteAccountPageState
                               child: CircularProgressIndicator(
                                 strokeWidth: 2.5,
                                 valueColor: AlwaysStoppedAnimation<Color>(
-                                  scheme.onDestructive,
+                                  scheme.onError,
                                 ),
                               ),
                             )
@@ -394,7 +397,9 @@ class _DangerWarningCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: scheme.errorContainer.withValues(alpha: 0.45),
         borderRadius: AppSquircle.borderRadius(AppRadius.l),
-        border: Border.all(color: scheme.error.withValues(alpha: 0.35)),
+        border: Border.all(
+          color: scheme.error.withValues(alpha: 0.35),
+        ),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),

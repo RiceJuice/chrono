@@ -1,5 +1,4 @@
 import 'package:chronoapp/core/database/backend_connector.dart';
-import 'package:chronoapp/core/widgets/main_tab_reselect.dart';
 import 'package:chronoapp/core/theme/theme_mode_provider.dart';
 import 'package:chronoapp/core/widgets/app_modal_sheet.dart';
 import 'package:chronoapp/core/widgets/app_toast.dart';
@@ -110,10 +109,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(mainTabReselectProvider, (_, event) {
-      if (event?.tab != MainTab.settings) return;
-      resetMainTabToRoot(context, scrollController: _scrollController);
-    });
     final ownProfileAsync = ref.watch(syncedProfileProvider);
     final gateData = ref.watch(profileGateDataProvider);
     final ownProfile = ownProfileAsync.asData?.value;

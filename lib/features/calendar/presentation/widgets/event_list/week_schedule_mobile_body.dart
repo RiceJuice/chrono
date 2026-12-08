@@ -733,6 +733,7 @@ class _WeekScheduleMobileBodyState extends ConsumerState<WeekScheduleMobileBody>
 
     final computedBounds = computeWeekScheduleBoundsOrDefault(
       regularFocusEntries,
+      days: focusWeekDays,
     );
 
     if (allWeekDataReady) {
