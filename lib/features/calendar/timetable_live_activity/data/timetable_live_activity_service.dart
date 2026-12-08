@@ -1,11 +1,5 @@
-import 'dart:convert';
-import 'dart:io' show Platform;
-
 import 'package:chronoapp/features/calendar/live_activity/data/schedule_live_activity_service.dart';
-import 'package:chronoapp/features/calendar/live_activity/live_activity_constants.dart';
 import 'package:chronoapp/features/calendar/timetable_live_activity/domain/timetable_live_activity_snapshot.dart';
-import 'package:flutter/foundation.dart';
-import 'package:live_activities/live_activities.dart';
 
 /// Wrapper für Stundenplan-Live-Activities (teilt Plugin-Init mit Ablaufplan).
 class TimetableLiveActivityService {
@@ -37,39 +31,5 @@ class TimetableLiveActivityService {
 
   set onUrlScheme(void Function(dynamic data)? handler) {
     _sharedService.onUrlScheme = handler;
-  }
-}
-
-/// Android im Hintergrund: Server-Push (Stundenplan oder Ablaufplan) direkt
-/// auf die Live-Activity-Benachrichtigung anwenden, ohne die App zu starten.
-/// iOS erhält diese Pushes über ActivityKit und braucht das nicht.
-Future<void> applyLiveActivityPush(Map<String, String> data) async {
-  if (kIsWeb || !Platform.isAndroid) return;
-  final activityId = data['activity-id'];
-  final rawState = data['content-state'];
-  if (activityId == null || rawState == null) return;
-
-  try {
-    final plugin = LiveActivities();
-    await plugin.init(
-      appGroupId: kLiveActivityAppGroupId,
-      urlScheme: kLiveActivityUrlScheme,
-      requestAndroidNotificationPermission: false,
-    );
-    if (data['event'] == 'end') {
-      await plugin.endActivity(activityId);
-      return;
-    }
-    final state = jsonDecode(rawState);
-    if (state is Map) {
-      await plugin.createOrUpdateActivity(
-        activityId,
-        Map<String, dynamic>.from(state),
-      );
-    }
-  } catch (e, st) {
-    if (kDebugMode) {
-      debugPrint('[TimetableLiveActivity] push apply failed: $e\n$st');
-    }
   }
 }

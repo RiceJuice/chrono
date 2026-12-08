@@ -3,7 +3,6 @@ import 'package:chronoapp/core/haptics/app_haptics.dart';
 import 'package:chronoapp/core/theme/theme_tokens.dart';
 import 'package:chronoapp/core/widgets/app_modal_sheet.dart';
 import 'package:chronoapp/core/widgets/main_shell_scaffold.dart';
-import 'package:chronoapp/core/widgets/main_tab_reselect.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_subject.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/subjects_providers.dart';
 import 'package:chronoapp/features/homework/domain/models/homework_peer_suggestion.dart';
@@ -17,6 +16,7 @@ import 'package:cupertino_native_better/cupertino_native_better.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:chronoapp/features/homework/presentation/widgets/homework_task_form_sheet.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class HomeworkPage extends ConsumerWidget {
@@ -88,10 +88,6 @@ class HomeworkPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    ref.listen(mainTabReselectProvider, (_, event) {
-      if (event?.tab != MainTab.homework) return;
-      resetMainTabToRoot(context);
-    });
     final tasksAsync = ref.watch(visibleHomeworkTasksProvider);
     final peerSuggestionsAsync = ref.watch(pendingPeerSuggestionsProvider);
     final readOnly = ref.watch(isGuardianHomeworkReadOnlyProvider);
@@ -181,7 +177,7 @@ class HomeworkPage extends ConsumerWidget {
                         key: ValueKey(task.id),
                         onEdit: readOnly
                             ? null
-                            : () => HomeworkCreateFormSheet.show(
+                            : () => HomeworkTaskFormSheet.show(
                                 context,
                                 task: task,
                               ),

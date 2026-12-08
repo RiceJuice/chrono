@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:chronoapp/core/theme/app_color_schemes.dart';
 import 'package:chronoapp/features/settings/presentation/helpers/settings_icons.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -11,7 +10,7 @@ class SettingsTile extends StatelessWidget {
   const SettingsTile({
     super.key,
     required this.title,
-    this.icon,
+    required this.icon,
     this.subtitle,
     this.enabled = true,
     this.isDestructive = false,
@@ -20,7 +19,7 @@ class SettingsTile extends StatelessWidget {
   });
 
   final String title;
-  final IconData? icon;
+  final IconData icon;
   final String? subtitle;
   final bool enabled;
   final bool isDestructive;
@@ -29,18 +28,13 @@ class SettingsTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final useDestructiveFill = enabled && isDestructive;
+    final scheme = Theme.of(context).colorScheme;
     final effectiveContentColor = enabled
-        ? (useDestructiveFill ? Colors.white : scheme.onSurface)
-        : scheme.outline;
-    final secondaryColor = enabled
-        ? (useDestructiveFill ? Colors.white : scheme.onSurfaceVariant)
+        ? (isDestructive ? scheme.error : scheme.onSurface)
         : scheme.outline;
     final value = subtitle?.trim();
 
-    final tile = InkWell(
+    return InkWell(
       onTap: enabled && onTap != null
           ? () {
               HapticFeedback.selectionClick();
@@ -53,16 +47,18 @@ class SettingsTile extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(
             children: [
-              if (icon case final leadingIcon?) ...[
-                PhosphorIcon(leadingIcon, size: 22, color: secondaryColor),
-                const SizedBox(width: 16),
-              ],
+              PhosphorIcon(
+                icon,
+                size: 22,
+                color: enabled ? scheme.onSurfaceVariant : scheme.outline,
+              ),
+              const SizedBox(width: 16),
               Expanded(
                 child: Text(
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyLarge?.copyWith(
+                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                     color: effectiveContentColor,
                     fontWeight: FontWeight.w600,
                   ),
@@ -77,8 +73,8 @@ class SettingsTile extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.right,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: secondaryColor,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: enabled ? scheme.onSurfaceVariant : scheme.outline,
                     ),
                   ),
                 ),
@@ -88,17 +84,13 @@ class SettingsTile extends StatelessWidget {
                   PhosphorIcon(
                     SettingsIcons.chevron,
                     size: 18,
-                    color: secondaryColor,
+                    color: enabled ? scheme.onSurfaceVariant : scheme.outline,
                   ),
             ],
           ),
         ),
       ),
     );
-
-    return useDestructiveFill
-        ? Material(color: AppColorSchemes.destructiveFill, child: tile)
-        : tile;
   }
 }
 

@@ -1,4 +1,3 @@
-import ActivityKit
 import Flutter
 import UIKit
 import SwiftUI
@@ -7,18 +6,12 @@ import SwiftUI
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var homeworkCreateChannel: HomeworkCreateChannel?
   private var musicLessonEditorChannel: AnyObject?
-  private var tuningForkHaptics: TuningForkHapticsChannel?
   private var dismissHomeworkUndo: (() -> Void)?
-  /// ChronoNativeTabBar (iOS 26+); typed as AnyObject for older deployment targets.
-  private var nativeTabBar: AnyObject?
 
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
-    if #available(iOS 16.1, *) {
-      LiveActivityTokenReporter.start()
-    }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -27,10 +20,6 @@ import SwiftUI
     if #available(iOS 26.0, *),
        let searchRegistrar = engineBridge.pluginRegistry.registrar(forPlugin: "ChronoNativeSearch") {
       searchRegistrar.register(ChronoSearchFactory(messenger: searchRegistrar.messenger()), withId: "chrono/native_search")
-    }
-    if #available(iOS 26.0, *),
-       let tabBarRegistrar = engineBridge.pluginRegistry.registrar(forPlugin: "ChronoNativeTabBar") {
-      nativeTabBar = ChronoNativeTabBar(messenger: tabBarRegistrar.messenger())
     }
     if let switchRegistrar = engineBridge.pluginRegistry.registrar(forPlugin: "ChronoSettingsSwitch") {
       let messenger = switchRegistrar.messenger()
@@ -45,28 +34,6 @@ import SwiftUI
       musicLessonEditorChannel = MusicLessonEditorChannel(messenger: musicRegistrar.messenger()) { [weak self] in
         self?.keyWindow
       }
-    }
-    if let colorRegistrar = engineBridge.pluginRegistry.registrar(forPlugin: "ChronoColorPicker") {
-      FlutterMethodChannel(name: "chrono/color_picker", binaryMessenger: colorRegistrar.messenger())
-        .setMethodCallHandler { [weak self] call, result in
-          guard call.method == "pickAndConfirm" else { result(FlutterMethodNotImplemented); return }
-          guard let options = call.arguments as? [String: Any],
-                let root = self?.keyWindow?.rootViewController else {
-            result(FlutterError(code: "unavailable", message: nil, details: nil))
-            return
-          }
-          ChronoColorPicker.present(from: root, options: options, result: result)
-        }
-    }
-    if let hapticsRegistrar = engineBridge.pluginRegistry.registrar(forPlugin: "ChronoTuningForkHaptics") {
-      tuningForkHaptics = TuningForkHapticsChannel(messenger: hapticsRegistrar.messenger())
-    }
-    if #available(iOS 26.0, *),
-       let noteBarRegistrar = engineBridge.pluginRegistry.registrar(forPlugin: "ChronoTuningNoteTabBar") {
-      noteBarRegistrar.register(
-        TuningNoteTabBarFactory(messenger: noteBarRegistrar.messenger()),
-        withId: "chrono/tuning_note_bar"
-      )
     }
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "HomeworkDatePicker") else { return }
     registrar.register(HomeworkContextMenuFactory(messenger: registrar.messenger()),
@@ -88,7 +55,7 @@ import SwiftUI
     }
     let channel = FlutterMethodChannel(name: "chrono/homework_date", binaryMessenger: registrar.messenger())
     channel.setMethodCallHandler { [weak self] call, result in
-      guard call.method == "pickDate", let args = call.arguments as? [String: Any] else {
+      guard call.method == "pickDate", let args = call.arguments as? [String: String] else {
         result(FlutterMethodNotImplemented); return
       }
       guard let root = self?.keyWindow?.rootViewController else {
@@ -163,229 +130,26 @@ import SwiftUI
   }
 }
 
-private final class ChronoColorPicker: UIViewController, UIColorPickerViewControllerDelegate,
-  UIAdaptivePresentationControllerDelegate {
-  private let picker = UIColorPickerViewController()
-  private let tintColor: UIColor
-  private var result: FlutterResult?
-
-  static func present(from root: UIViewController, options: [String: Any], result: @escaping FlutterResult) {
-    var presenter = root
-    while let presented = presenter.presentedViewController { presenter = presented }
-    guard !(presenter is ChronoColorPicker), presenter.viewIfLoaded?.window != nil, !presenter.isBeingDismissed,
-          let selected = options["color"] as? Int, let tint = options["tint"] as? Int else {
-      result(FlutterError(code: "unavailable", message: nil, details: nil))
-      return
-    }
-
-    let sheet = ChronoColorPicker(
-      selected: selected, tint: tint, isDark: options["isDark"] as? Bool == true, result: result
-    )
-    presenter.present(sheet, animated: true)
-    sheet.presentationController?.delegate = sheet
-  }
-
-  private init(selected: Int, tint: Int, isDark: Bool, result: @escaping FlutterResult) {
-    self.tintColor = Self.color(from: tint)
-    self.result = result
-    super.init(nibName: nil, bundle: nil)
-    modalPresentationStyle = .formSheet
-    preferredContentSize = CGSize(width: 440, height: 620)
-    overrideUserInterfaceStyle = isDark ? .dark : .light
-    picker.supportsAlpha = false
-    picker.selectedColor = Self.color(from: selected)
-    picker.delegate = self
-  }
-
-  required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
-
-  override func viewDidLoad() {
-    super.viewDidLoad()
-    view.backgroundColor = .systemBackground
-    view.tintColor = tintColor
-
-    let toolbar = UIToolbar()
-    toolbar.items = [
-      UIBarButtonItem(title: "Abbrechen", style: .plain, target: self, action: #selector(cancel)),
-      UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil),
-      UIBarButtonItem(title: "Hinzufügen", style: .done, target: self, action: #selector(confirm)),
-    ]
-    toolbar.translatesAutoresizingMaskIntoConstraints = false
-
-    addChild(picker)
-    let pickerView = picker.view!
-    pickerView.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(pickerView)
-    view.addSubview(toolbar)
-    NSLayoutConstraint.activate([
-      pickerView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-      pickerView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      pickerView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-      pickerView.bottomAnchor.constraint(equalTo: toolbar.topAnchor),
-      toolbar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      toolbar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-      toolbar.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
-      toolbar.heightAnchor.constraint(equalToConstant: 44),
-    ])
-    picker.didMove(toParent: self)
-  }
-
-  func colorPickerViewControllerDidFinish(_ viewController: UIColorPickerViewController) {
-    cancel()
-  }
-
-  func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
-    finish(nil, dismissSheet: false)
-  }
-
-  @objc private func cancel() {
-    finish(nil)
-  }
-
-  @objc private func confirm() {
-    view.endEditing(true)
-    let color = picker.selectedColor
-    let srgb = CGColorSpace(name: CGColorSpace.sRGB)
-    let converted = srgb.flatMap { color.cgColor.converted(to: $0, intent: .defaultIntent, options: nil) }
-    let displayColor = converted.map { UIColor(cgColor: $0) } ?? color
-    var red: CGFloat = 0
-    var green: CGFloat = 0
-    var blue: CGFloat = 0
-    guard displayColor.getRed(&red, green: &green, blue: &blue, alpha: nil) else {
-      finish(FlutterError(code: "invalid_color", message: nil, details: nil))
-      return
-    }
-    let value = 0xFF000000 | (Self.byte(red) << 16) | (Self.byte(green) << 8) | Self.byte(blue)
-    finish(value)
-  }
-
-  private func finish(_ value: Any?, dismissSheet: Bool = true) {
-    guard let result else { return }
-    self.result = nil
-    if dismissSheet, presentingViewController != nil, !isBeingDismissed {
-      dismiss(animated: true) { result(value) }
-    } else {
-      result(value)
-    }
-  }
-
-  private static func byte(_ component: CGFloat) -> Int {
-    Int((min(max(component, 0), 1) * 255).rounded())
-  }
-
-  private static func color(from value: Int) -> UIColor {
-    UIColor(
-      red: CGFloat((value >> 16) & 0xFF) / 255,
-      green: CGFloat((value >> 8) & 0xFF) / 255,
-      blue: CGFloat(value & 0xFF) / 255,
-      alpha: 1
-    )
-  }
-}
-
-/// Gleicher Typname wie in der Widget Extension: ActivityKit ordnet Activities
-/// darueber zu. Hier werden nur die Push-Tokens gelesen.
-@available(iOS 16.1, *)
-struct LiveActivitiesAppAttributes: ActivityAttributes {
-  struct ContentState: Codable, Hashable {}
-  var id = UUID()
-}
-
-/// Meldet den Update-Token jeder Live Activity (Stundenplan, Ablaufplan) an den Server, auch
-/// wenn iOS die Activity per Push gestartet und die App nur im Hintergrund
-/// geweckt hat. Das live_activities-Plugin beobachtet nur selbst gestartete
-/// Activities, ohne diesen Token kommen Stundenwechsel nie an.
-@available(iOS 16.1, *)
-@MainActor
-private enum LiveActivityTokenReporter {
-  private static let endpoint =
-    URL(string: "https://chrbvfaknykaycwumuba.supabase.co/functions/v1/live-activity")!
-  private static var observedActivityIds = Set<String>()
-
-  static func start() {
-    for activity in Activity<LiveActivitiesAppAttributes>.activities {
-      observe(activity)
-    }
-    Task {
-      for await activity in Activity<LiveActivitiesAppAttributes>.activityUpdates {
-        observe(activity)
-      }
-    }
-  }
-
-  private static func observe(_ activity: Activity<LiveActivitiesAppAttributes>) {
-    guard observedActivityIds.insert(activity.id).inserted else { return }
-    Task {
-      for await tokenData in activity.pushTokenUpdates {
-        await report(
-          token: tokenData.map { String(format: "%02x", $0) }.joined(),
-          activityUuid: activity.attributes.id.uuidString
-        )
-      }
-    }
-  }
-
-  /// [activityUuid] ordnet den Token der Activity zu: Stundenplan und
-  /// Ablaufplan koennen gleichzeitig laufen.
-  private static func report(token: String, activityUuid: String) async {
-    // Installations-ID aus SharedPreferences (PushDeviceRepository).
-    guard let deviceId = UserDefaults.standard.string(forKey: "flutter.push_device_install_id")
-    else { return }
-    var request = URLRequest(url: endpoint)
-    request.httpMethod = "POST"
-    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    request.httpBody = try? JSONSerialization.data(withJSONObject: [
-      "mode": "token",
-      "device_id": deviceId,
-      "token": token,
-      "activity_uuid": activityUuid,
-    ])
-    _ = try? await URLSession.shared.data(for: request)
-  }
-}
-
 private final class HomeworkDatePickerController: UIViewController {
-  var arguments: [String: Any] = [:]
+  var arguments: [String: String] = [:]
   var completion: FlutterResult?
   private let picker = UIDatePicker()
-  private var selectedDay = Date()
-  private var calendarHelpers: [NSObject] = []
-  private let calendar = Calendar(identifier: .gregorian)
   private let formatter: DateFormatter = {
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.calendar = Calendar(identifier: .gregorian)
     formatter.dateFormat = "yyyy-MM-dd"
     return formatter
   }()
-  private func date(_ key: String) -> Date? {
-    (arguments[key] as? String).flatMap(formatter.date(from:))
-  }
   override func viewDidLoad() {
     super.viewDidLoad()
     view.backgroundColor = .systemBackground
     isModalInPresentation = true
-    if let tint = (arguments["tint"] as? NSNumber)?.intValue {
-      view.tintColor = UIColor(chronoARGB: tint)
-    }
-    if let isDark = arguments["isDark"] as? Bool {
-      overrideUserInterfaceStyle = isDark ? .dark : .light
-    }
-    let minimum = date("minimum")
-    let maximum = date("maximum")
-    selectedDay = date("initial") ?? Date()
-    let dayView: UIView
-    if #available(iOS 16.0, *) {
-      dayView = makeCalendar(minimum: minimum, maximum: maximum)
-    } else {
-      picker.datePickerMode = .date
-      picker.locale = Locale(identifier: "de_DE")
-      picker.preferredDatePickerStyle = .inline
-      picker.minimumDate = minimum
-      picker.maximumDate = maximum
-      picker.date = selectedDay
-      dayView = picker
-    }
+    picker.datePickerMode = .date
+    picker.locale = Locale(identifier: "de_DE")
+    picker.preferredDatePickerStyle = .inline
+    picker.minimumDate = arguments["minimum"].flatMap(formatter.date(from:))
+    picker.maximumDate = arguments["maximum"].flatMap(formatter.date(from:))
+    picker.date = arguments["initial"].flatMap(formatter.date(from:)) ?? Date()
     let cancel = UIButton(type: .system)
     cancel.setTitle("Abbrechen", for: .normal)
     cancel.addTarget(self, action: #selector(cancelled), for: .touchUpInside)
@@ -398,7 +162,7 @@ private final class HomeworkDatePickerController: UIViewController {
     title.font = .preferredFont(forTextStyle: .headline)
     title.textAlignment = .center
     done.titleLabel?.font = .preferredFont(forTextStyle: .headline)
-    let stack = UIStackView(arrangedSubviews: [buttons, title, dayView])
+    let stack = UIStackView(arrangedSubviews: [buttons, title, picker])
     stack.axis = .vertical
     stack.spacing = 12
     stack.translatesAutoresizingMaskIntoConstraints = false
@@ -419,40 +183,8 @@ private final class HomeworkDatePickerController: UIViewController {
       sheet.prefersGrabberVisible = true
     }
   }
-  @available(iOS 16.0, *)
-  private func makeCalendar(minimum: Date?, maximum: Date?) -> UICalendarView {
-    let calendarView = UICalendarView()
-    calendarView.calendar = calendar
-    calendarView.locale = Locale(identifier: "de_DE")
-    if let minimum, let maximum, minimum <= maximum {
-      calendarView.availableDateRange = DateInterval(start: minimum, end: maximum)
-    }
-    let decorator = HomeworkLessonDayDecorator()
-    let handler = HomeworkDaySelectionHandler(day: selectedDay) { [weak self] day in
-      self?.selectedDay = day
-    }
-    calendarHelpers = [decorator, handler]
-    calendarView.delegate = decorator
-    let dayComponents = calendar.dateComponents([.year, .month, .day], from: selectedDay)
-    let selection = UICalendarSelectionSingleDate(delegate: handler)
-    selection.setSelected(dayComponents, animated: false)
-    calendarView.selectionBehavior = selection
-    calendarView.visibleDateComponents = dayComponents
-    decorator.update(
-      calendarView,
-      lessonDays: homeworkDayKeys(arguments["markedDays"] as? [String] ?? []),
-      color: (arguments["markColor"] as? NSNumber).map { UIColor(chronoARGB: $0.intValue) }
-    )
-    return calendarView
-  }
   @objc private func cancelled() { finish(nil) }
-  @objc private func confirmed() {
-    if #available(iOS 16.0, *) {
-      finish(formatter.string(from: selectedDay))
-    } else {
-      finish(formatter.string(from: picker.date))
-    }
-  }
+  @objc private func confirmed() { finish(formatter.string(from: picker.date)) }
   private func finish(_ value: String?) {
     dismiss(animated: true) { self.completion?(value); self.completion = nil }
   }

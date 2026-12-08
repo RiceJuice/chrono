@@ -8,12 +8,13 @@ import 'package:chronoapp/features/calendar/presentation/providers/calendar_acce
 import 'package:chronoapp/features/calendar/presentation/providers/calendar_providers.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/calendar_settings_preview_entry_provider.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/subjects_providers.dart';
-import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/calendar_accent_picker.dart';
+import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/accent_picker_colors.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/calendar_appearance_subject_panel.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/calendar_settings_filter_widgets.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/bottom_modal_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class CalendarAppearanceBottomSheet extends ConsumerStatefulWidget {
@@ -312,19 +313,21 @@ class _AccentColorPickerSection extends ConsumerWidget {
     final overrides = ref.watch(calendarAccentOverridesProvider);
     final currentColor = overrides[accentType] ?? fallback;
 
-    return CalendarAccentPicker(
-      key: ValueKey(accentType),
-      currentColor: currentColor,
-      canReset: overrides.containsKey(accentType),
-      onResetColor: () => ref
-          .read(calendarAccentOverridesProvider.notifier)
-          .clearOverride(accentType),
-      onColorChanged: (color) {
-        HapticFeedback.selectionClick();
-        ref
-            .read(calendarAccentOverridesProvider.notifier)
-            .setOverride(accentType, color);
-      },
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: BlockPicker(
+        key: ValueKey('${accentType.name}-${currentColor.toARGB32()}'),
+        pickerColor: currentColor,
+        availableColors: kCalendarAccentPickerColors,
+        layoutBuilder: calendarAccentBlockPickerLayout,
+        itemBuilder: calendarAccentBlockPickerItem,
+        onColorChanged: (color) {
+          HapticFeedback.selectionClick();
+          ref
+              .read(calendarAccentOverridesProvider.notifier)
+              .setOverride(accentType, color);
+        },
+      ),
     );
   }
 }

@@ -1,9 +1,15 @@
 import 'package:intl/intl.dart';
 
+import 'app_clock.dart';
+
+/// Datums- und Zeithilfen der App.
+///
+/// Ohne ausdrückliches `now:` gilt die zentrale Uhr [AppClock] (mit
+/// Studienzeit, falls gesetzt).
 class AppDateTime {
   const AppDateTime._();
 
-  static DateTime nowLocal() => DateTime.now().toLocal();
+  static DateTime nowLocal() => AppClock.now().toLocal();
 
   static DateTime toLocal(DateTime value) => value.toLocal();
 
@@ -63,7 +69,7 @@ class AppDateTime {
   }
 
   static DateTime todayLocal({DateTime? now}) =>
-      localDay(now ?? DateTime.now());
+      localDay(now ?? AppClock.now());
 
   static bool isSameLocalDay(DateTime a, DateTime b) {
     final aDay = localDay(a);
@@ -74,7 +80,7 @@ class AppDateTime {
   }
 
   static bool isTodayLocal(DateTime value, {DateTime? now}) {
-    return isSameLocalDay(value, now ?? DateTime.now());
+    return isSameLocalDay(value, now ?? AppClock.now());
   }
 
   static bool isBeforeTodayLocal(DateTime value, {DateTime? now}) {
@@ -82,7 +88,7 @@ class AppDateTime {
   }
 
   static bool isPastInstant(DateTime value, {DateTime? now}) {
-    return value.toLocal().isBefore((now ?? DateTime.now()).toLocal());
+    return value.toLocal().isBefore((now ?? AppClock.now()).toLocal());
   }
 
   static DateTime asUtcInstant(DateTime value) {
@@ -93,7 +99,12 @@ class AppDateTime {
     DateTime value,
   ) {
     final startLocal = localDay(value);
-    final endLocal = startLocal.add(const Duration(days: 1));
+    // Kalendertag-Arithmetik: an Umstelltagen hat der Tag 23 oder 25 Stunden.
+    final endLocal = DateTime(
+      startLocal.year,
+      startLocal.month,
+      startLocal.day + 1,
+    );
     return (startLocal.toUtc(), endLocal.toUtc());
   }
 

@@ -1,4 +1,4 @@
-import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:chronoapp/core/widgets/app_modal_sheet.dart';
 import 'package:chronoapp/features/settings/data/models/profile_avatar.dart';
@@ -8,11 +8,9 @@ import 'package:chronoapp/features/settings/presentation/providers/profile_avata
 import 'package:chronoapp/features/settings/presentation/widgets/profile_avatar.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/profile_avatar_editor.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 const profile = ProfileSnapshot(
@@ -90,106 +88,6 @@ Future<void> openEditor(
 }
 
 void main() {
-  setUp(() => SharedPreferences.setMockInitialValues({}));
-
-  testWidgets(
-    'iOS opens its picker directly and only adds a confirmed color',
-    (tester) async {
-      const channel = MethodChannel('chrono/color_picker');
-      final calls = <MethodCall>[];
-      var reply = Completer<int?>();
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
-        call,
-      ) async {
-        calls.add(call);
-        return reply.future;
-      });
-      addTearDown(
-        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          channel,
-          null,
-        ),
-      );
-      await openEditor(
-        tester,
-        RecordingAvatarRepository(),
-        brightness: Brightness.dark,
-      );
-
-      final addColor = find.byTooltip('Eigene Farbe hinzufügen');
-      await tester.ensureVisible(addColor);
-      await tester.tap(addColor);
-      await tester.pumpAndSettle();
-      expect(calls.single.method, 'pickAndConfirm');
-      expect(calls.single.arguments['isDark'], isTrue);
-      expect(find.text('Eigene Farbe hinzufügen'), findsNothing);
-      expect(find.byTooltip('Hinzufügen'), findsNothing);
-      expect(find.byTooltip('Eigene Farbe #123456'), findsNothing);
-
-      reply.complete(null);
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('Eigene Farbe #123456'), findsNothing);
-
-      reply = Completer<int?>();
-      await tester.tap(addColor);
-      await tester.pumpAndSettle();
-      expect(calls, hasLength(2));
-
-      reply.complete(0xff123456);
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('Hinzufügen'), findsNothing);
-      expect(find.byTooltip('Eigene Farbe #123456'), findsOneWidget);
-      final preview = tester.widget<ProfileAvatarView>(
-        find.byType(ProfileAvatarView).first,
-      );
-      expect(preview.color, 0xff123456);
-
-      final reset = find.byTooltip('Auf Standardfarbe zurücksetzen');
-      await tester.ensureVisible(reset);
-      await tester.tap(reset);
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<ProfileAvatarView>(find.byType(ProfileAvatarView).first)
-            .color,
-        isNull,
-      );
-      expect(find.byTooltip('Eigene Farbe #123456'), findsOneWidget);
-    },
-    variant: const TargetPlatformVariant({TargetPlatform.iOS}),
-  );
-
-  testWidgets(
-    'long pressing the selected palette color resets the profile preview',
-    (tester) async {
-      SharedPreferences.setMockInitialValues({
-        'custom_palette_colors': ['ff123456', 'ffabcdef'],
-      });
-      final repository = RecordingAvatarRepository();
-      await openEditor(tester, repository);
-
-      final color = find.byTooltip('Eigene Farbe #ABCDEF');
-      await tester.ensureVisible(color);
-      await tester.tap(color);
-      await tester.pumpAndSettle();
-      final preview = find.byType(ProfileAvatarView).first;
-      expect(tester.widget<ProfileAvatarView>(preview).color, 0xffabcdef);
-
-      await tester.longPress(color);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Löschen'));
-      await tester.pumpAndSettle();
-      expect(color, findsNothing);
-      expect(find.byTooltip('Eigene Farbe #123456'), findsOneWidget);
-      expect(tester.widget<ProfileAvatarView>(preview).color, isNull);
-      expect(repository.calls, 0);
-    },
-    variant: const TargetPlatformVariant({
-      TargetPlatform.iOS,
-      TargetPlatform.android,
-    }),
-  );
-
   testWidgets('initials editor fits a small screen with enlarged text', (
     tester,
   ) async {

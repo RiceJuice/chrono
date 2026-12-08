@@ -58,7 +58,10 @@ class WeekScheduleGrid extends ConsumerWidget {
               .toList(growable: false),
         )
         .toList(growable: false);
-    final bounds = computeWeekScheduleBoundsOrDefault(regularEntriesByDay);
+    final bounds = computeWeekScheduleBoundsOrDefault(
+      regularEntriesByDay,
+      days: weekDays,
+    );
 
     final totalHeight = bounds.heightForHourHeight(resolvedHourHeight);
 

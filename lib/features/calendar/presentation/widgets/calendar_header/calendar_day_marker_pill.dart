@@ -5,6 +5,7 @@ import 'package:chronoapp/core/time/app_date_time.dart';
 import 'package:flutter/material.dart';
 import '../../../domain/models/calendar_entry.dart';
 import 'calendar_marker_color_palette.dart';
+import 'calendar_multi_day_bar.dart';
 import 'calendar_marker_color_resolver.dart';
 
 export 'calendar_marker_color_palette.dart';
@@ -69,6 +70,11 @@ Map<DateTime, CalendarDayMarkerData> buildCalendarDayMarkers(
     }
     // Break entries use the multi-day range bar and must not appear in day pills.
     if (entry.type == CalendarEntryType.breakType) {
+      continue;
+    }
+    // Mehrtägige Termine (z. B. Reisen) werden als durchgehender Balken
+    // gezeichnet, siehe [buildMultiDayBarPieces].
+    if (isCalendarMultiDayBarEntry(entry)) {
       continue;
     }
     final start = AppDateTime.toLocal(entry.startTime);

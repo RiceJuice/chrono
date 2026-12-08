@@ -1,6 +1,6 @@
 <div align="center">
 
-# Chrono
+# 🗓️ Chrono
 
 **Dein persönlicher All-in-One-Kalender · Your Personal All-in-One Calendar**
 
@@ -12,11 +12,11 @@
 
 ---
 
-Wer bei den Regensburger Domspatzen ist, kennt das Problem: Chorplan hier, Stundenplan da, der Speiseplan irgendwo auf einem Aushang, Konzerttermine in einer anderen Mail – und man verliert den Überblick.
+Wer bei den Regensburger Domspatzen ist, kennt das Problem: Chorplan hier, Stundenplan da, der Speiseplan irgendwo auf einem Aushang, Konzerttermine in einer anderen mail – und man verliert den Überblick.
 
 Chrono soll das ändern.
 
-Keine fünf verschiedenen Nachrichten mehr. Kein ständiges Suchen. Alles an einem Ort, auf dich persönlich zugeschnitten.
+Keine fünf verschiedenen nachrichten mehr. Kein ständiges Suchen. Alles an einem Ort, auf dich persönlich zugeschnitten.
 
 ---
 
@@ -36,30 +36,30 @@ Und das Wichtigste: Du siehst nur, was für *dich* relevant ist.
 
 ## Stand der Dinge
 
-Schon da:
-
-- Kalender mit Chor-, Stimmen- und Essensfiltern sowie Terminserien
-- Stundenplan mit Live Activity (iOS) und Home-Screen-Widgets
-- Hausaufgaben und Schulaufgaben bzw. Leistungsnachweise
-- Benutzer-Accounts mit Google- und Apple-Login, inklusive Eltern-Kopplung
-- Push-Benachrichtigungen
-- Offline-Modus über PowerSync
-- Hell- und Dunkelmodus
+Das Flutter-Grundgerüst steht, die Struktur ist da – aber die eigentlichen Features kommen erst noch. Diese README beschreibt, wo die Reise hingeht, nicht wo sie gerade ist.
 
 ---
 
 ## Roadmap
 
-Was noch kommt:
+Was noch kommt, in ungefähr dieser Reihenfolge:
 
+- Chorplan-System
+- Stundenplan-Integration
+- Konzert- und Event-System
 - Speiseplan-Anbindung
 - Vertretungsplan
+- Benutzer-Accounts
+- Push-Benachrichtigungen
+- Dark Mode
+- Offline-Modus
+- Home-Screen-Widgets
 
 ---
 
 ## Lokal aufsetzen
 
-Du brauchst Flutter mit Dart SDK ab 3.11 (siehe `pubspec.yaml`).
+Du brauchst Flutter (≥ 3.0) und Dart (≥ 3.0), der Rest ergibt sich:
 
 ```bash
 git clone https://github.com/RiceJuice/chrono.git
@@ -67,14 +67,6 @@ cd chrono
 flutter pub get
 flutter run
 ```
-
-Optionale Überschreibungen (z. B. `POWERSYNC_URL` oder Google-Client-IDs) laufen über
-`--dart-define-from-file=config/dart_defines.local.json`; Vorlage ist
-`config/dart_defines.example.json`.
-
-Für die Supabase-CLI (Migrationen) gibt es Hilfsskripte unter `scripts/`;
-die Zugangsdaten kommen nach `config/supabase.local.env`
-(Vorlage: `config/supabase.local.env.example`).
 
 ---
 

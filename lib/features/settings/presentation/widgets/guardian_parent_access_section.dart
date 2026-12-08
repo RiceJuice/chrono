@@ -1,14 +1,11 @@
 import 'dart:async';
 
 import 'package:chronoapp/core/auth/auth_user_id_provider.dart';
-import 'package:chronoapp/core/theme/theme_tokens.dart';
-import 'package:chronoapp/core/widgets/app_hairline_divider.dart';
 import 'package:chronoapp/core/widgets/app_toast.dart';
 import 'package:chronoapp/features/login/data/guardian_link_repository.dart';
 import 'package:chronoapp/features/login/domain/models/guardian_child_link.dart';
 import 'package:chronoapp/features/login/domain/models/guardian_child_share_permissions.dart';
 import 'package:chronoapp/features/login/presentation/providers/guardian_link_providers.dart';
-import 'package:chronoapp/features/login/presentation/widgets/guardian_share_permission_list.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/settings_island.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/settings_section_label.dart';
 import 'package:flutter/material.dart';
@@ -42,8 +39,10 @@ class GuardianParentAccessSection extends ConsumerWidget {
               child: Text(
                 'Was deine Eltern sehen dürfen',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
+                      color: Theme.of(context)
+                          .colorScheme
+                          .onSurfaceVariant,
+                    ),
               ),
             ),
             for (final link in confirmed) ...[
@@ -68,8 +67,7 @@ class _GuardianAccessCard extends ConsumerStatefulWidget {
 }
 
 class _GuardianAccessCardState extends ConsumerState<_GuardianAccessCard> {
-  late GuardianChildSharePermissions _permissions =
-      widget.link.sharePermissions;
+  late GuardianChildSharePermissions _permissions = widget.link.sharePermissions;
   bool _saving = false;
 
   @override
@@ -87,9 +85,7 @@ class _GuardianAccessCardState extends ConsumerState<_GuardianAccessCard> {
       _saving = true;
     });
     try {
-      await ref
-          .read(guardianLinkRepositoryProvider)
-          .updateSharePermissions(
+      await ref.read(guardianLinkRepositoryProvider).updateSharePermissions(
             linkId: widget.link.id,
             sharePermissions: next,
           );
@@ -106,18 +102,14 @@ class _GuardianAccessCardState extends ConsumerState<_GuardianAccessCard> {
   void _toggle(String key, bool value) {
     if (_saving) return;
     final next = switch (key) {
-      GuardianChildSharePermissions.schoolKey => _permissions.copyWith(
-        shareSchool: value,
-      ),
-      GuardianChildSharePermissions.mealKey => _permissions.copyWith(
-        shareMeal: value,
-      ),
-      GuardianChildSharePermissions.choirKey => _permissions.copyWith(
-        shareChoir: value,
-      ),
-      GuardianChildSharePermissions.homeworkKey => _permissions.copyWith(
-        shareHomework: value,
-      ),
+      GuardianChildSharePermissions.schoolKey =>
+        _permissions.copyWith(shareSchool: value),
+      GuardianChildSharePermissions.mealKey =>
+        _permissions.copyWith(shareMeal: value),
+      GuardianChildSharePermissions.choirKey =>
+        _permissions.copyWith(shareChoir: value),
+      GuardianChildSharePermissions.homeworkKey =>
+        _permissions.copyWith(shareHomework: value),
       _ => _permissions.copyWith(extra: {..._permissions.extra, key: value}),
     };
     unawaited(_save(next));
@@ -127,13 +119,15 @@ class _GuardianAccessCardState extends ConsumerState<_GuardianAccessCard> {
   Widget build(BuildContext context) {
     return SettingsIsland(
       children: [
-        ListTile(title: Text(widget.link.guardianDisplayName)),
-        const AppHairlineDivider.horizontal(indent: AppSpacing.l),
-        GuardianSharePermissionList(
-          permissions: _permissions,
-          enabled: !_saving,
-          onChanged: _toggle,
+        ListTile(
+          title: Text(widget.link.guardianDisplayName),
         ),
+        for (final option in guardianSharePermissionOptions)
+          SwitchListTile(
+            title: Text(option.label),
+            value: _permissions.isEnabled(option.key),
+            onChanged: _saving ? null : (value) => _toggle(option.key, value),
+          ),
       ],
     );
   }

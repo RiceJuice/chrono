@@ -205,191 +205,163 @@ class _HomeworkTaskFormSheetState extends ConsumerState<HomeworkTaskFormSheet> {
       ).textTheme.bodyLarge?.copyWith(color: scheme.onSurfaceVariant),
     );
 
-    final tint = homeworkTintColor(context);
-    final themed = Theme.of(context).copyWith(
-      textSelectionTheme: TextSelectionThemeData(
-        cursorColor: tint,
-        selectionHandleColor: tint,
-        selectionColor: tint.withValues(alpha: 0.3),
-      ),
-    );
-
-    return Theme(
-      data: themed,
-      child: CupertinoTheme(
-        data: CupertinoTheme.of(context).copyWith(primaryColor: tint),
-        child: ColoredBox(
-          color: homeworkUsesCupertino(context)
-              ? CupertinoColors.systemGroupedBackground.resolveFrom(context)
-              : scheme.surface,
-          child: SafeArea(
-            top: false,
-            bottom: true,
-            child: Form(
-              key: _formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (!widget.embedded)
-                    HomeworkFormModalHeader(
-                      title: widget.task == null
-                          ? 'Neue Aufgabe'
-                          : 'Aufgabe bearbeiten',
-                    ),
-                  Expanded(
-                    child: ListView(
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      padding: EdgeInsets.fromLTRB(
-                        AppSpacing.xl,
-                        widget.embedded ? AppSpacing.l : AppSpacing.s,
-                        AppSpacing.xl,
-                        AppSpacing.l + bottomInset,
-                      ),
+    return ColoredBox(
+      color: homeworkUsesCupertino(context)
+          ? CupertinoColors.systemGroupedBackground.resolveFrom(context)
+          : scheme.surface,
+      child: SafeArea(
+        top: false,
+        bottom: true,
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!widget.embedded)
+                HomeworkFormModalHeader(
+                  title: widget.task == null
+                      ? 'Neue Aufgabe'
+                      : 'Aufgabe bearbeiten',
+                ),
+              Expanded(
+                child: ListView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: EdgeInsets.fromLTRB(
+                    AppSpacing.xl,
+                    widget.embedded ? AppSpacing.l : AppSpacing.s,
+                    AppSpacing.xl,
+                    AppSpacing.l + bottomInset,
+                  ),
+                  children: [
+                    const HomeworkFormSectionLabel(label: 'Titel'),
+                    HomeworkFormGroup(
                       children: [
-                        const HomeworkFormSectionLabel(label: 'Titel'),
-                        HomeworkFormGroup(
-                          children: [
-                            HomeworkFormField(
-                              padding: const EdgeInsets.fromLTRB(
-                                AppSpacing.l,
-                                AppSpacing.l + 2,
-                                AppSpacing.l,
-                                AppSpacing.l + 2,
-                              ),
-                              child: homeworkUsesCupertino(context)
-                                  ? CupertinoTextField(
-                                      controller: _titleController,
-                                      placeholder: 'Was ist zu tun?',
-                                      padding: EdgeInsets.zero,
-                                      decoration: null,
-                                      minLines: 1,
-                                      maxLines: 3,
-                                      textCapitalization:
-                                          TextCapitalization.sentences,
-                                      textInputAction: TextInputAction.next,
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.bodyLarge,
-                                      onChanged: (_) => setState(() {}),
-                                    )
-                                  : TextFormField(
-                                      controller: _titleController,
-                                      autofocus: !widget.embedded,
-                                      minLines: 1,
-                                      maxLines: 3,
-                                      textCapitalization:
-                                          TextCapitalization.sentences,
-                                      textInputAction: TextInputAction.next,
-                                      scrollPadding: EdgeInsets.only(
-                                        bottom: bottomInset + 120,
-                                      ),
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.bodyLarge,
-                                      decoration: fieldDecoration.copyWith(
-                                        hintText: 'Was ist zu tun?',
-                                      ),
-                                      validator: (value) {
-                                        if (value == null ||
-                                            value.trim().isEmpty) {
-                                          return 'Bitte einen Titel eingeben.';
-                                        }
-                                        return null;
-                                      },
-                                      onChanged: (_) => setState(() {}),
-                                    ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: AppSpacing.xl),
-                        const HomeworkFormSectionLabel(
-                          label: 'Beschreibung · optional',
-                        ),
-                        HomeworkFormGroup(
-                          children: [
-                            HomeworkFormField(
-                              padding: const EdgeInsets.fromLTRB(
-                                AppSpacing.l,
-                                AppSpacing.l + 2,
-                                AppSpacing.l,
-                                AppSpacing.l + 2,
-                              ),
-                              child: homeworkUsesCupertino(context)
-                                  ? CupertinoTextField(
-                                      controller: _descriptionController,
-                                      placeholder:
-                                          'Seiten oder weitere Details',
-                                      padding: EdgeInsets.zero,
-                                      decoration: null,
-                                      minLines: 2,
-                                      maxLines: 5,
-                                      textCapitalization:
-                                          TextCapitalization.sentences,
-                                      textInputAction: TextInputAction.newline,
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.bodyLarge,
-                                    )
-                                  : TextFormField(
-                                      controller: _descriptionController,
-                                      minLines: 2,
-                                      maxLines: 5,
-                                      textCapitalization:
-                                          TextCapitalization.sentences,
-                                      textInputAction: TextInputAction.done,
-                                      scrollPadding: EdgeInsets.only(
-                                        bottom: bottomInset + 120,
-                                      ),
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.bodyLarge,
-                                      decoration: fieldDecoration.copyWith(
-                                        hintText: 'Optional',
-                                      ),
-                                      onFieldSubmitted: (_) {
-                                        FocusManager.instance.primaryFocus
-                                            ?.unfocus();
-                                      },
-                                    ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: AppSpacing.xl),
-                        const HomeworkFormSectionLabel(
-                          label: 'Fach & Fälligkeit',
-                        ),
-                        HomeworkDueSection(
-                          selectedSubjectId: _selectedSubjectId,
-                          selectedDay: _selectedDay,
-                          onDayChanged: (day) => setState(() {
-                            _selectedDay = day;
-                            _dueNextLesson = false;
-                          }),
-                          onSubjectChanged: _onSubjectChanged,
-                          dueNextLesson: _dueNextLesson,
-                          onDueNextLessonChanged: (value) {
-                            setState(() => _dueNextLesson = value);
-                          },
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.only(top: AppSpacing.xl),
-                          child: HomeworkFormFooter(
-                            busy: _saving,
-                            submitEnabled: _canCreate,
-                            submitLabel: 'Aufgabe speichern',
-                            onSubmit: () {
-                              AppHaptics.light();
-                              _onCreate();
-                            },
+                        HomeworkFormField(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.l,
+                            AppSpacing.l + 2,
+                            AppSpacing.l,
+                            AppSpacing.l + 2,
                           ),
+                          child: homeworkUsesCupertino(context)
+                              ? CupertinoTextField(
+                                  controller: _titleController,
+                                  placeholder: 'Was ist zu tun?',
+                                  padding: EdgeInsets.zero,
+                                  decoration: null,
+                                  minLines: 1,
+                                  maxLines: 3,
+                                  textCapitalization:
+                                      TextCapitalization.sentences,
+                                  textInputAction: TextInputAction.next,
+                                  style: Theme.of(context).textTheme.bodyLarge,
+                                  onChanged: (_) => setState(() {}),
+                                )
+                              : TextFormField(
+                                  controller: _titleController,
+                                  autofocus: !widget.embedded,
+                                  minLines: 1,
+                                  maxLines: 3,
+                                  textCapitalization:
+                                      TextCapitalization.sentences,
+                                  textInputAction: TextInputAction.next,
+                                  scrollPadding: EdgeInsets.only(
+                                    bottom: bottomInset + 120,
+                                  ),
+                                  style: Theme.of(context).textTheme.bodyLarge,
+                                  decoration: fieldDecoration.copyWith(
+                                    hintText: 'Was ist zu tun?',
+                                  ),
+                                  validator: (value) {
+                                    if (value == null || value.trim().isEmpty) {
+                                      return 'Bitte einen Titel eingeben.';
+                                    }
+                                    return null;
+                                  },
+                                  onChanged: (_) => setState(() {}),
+                                ),
                         ),
                       ],
                     ),
-                  ),
-                ],
+                    const SizedBox(height: AppSpacing.xl),
+                    const HomeworkFormSectionLabel(label: 'Notizen · optional'),
+                    HomeworkFormGroup(
+                      children: [
+                        HomeworkFormField(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.l,
+                            AppSpacing.l + 2,
+                            AppSpacing.l,
+                            AppSpacing.l + 2,
+                          ),
+                          child: homeworkUsesCupertino(context)
+                              ? CupertinoTextField(
+                                  controller: _descriptionController,
+                                  placeholder:
+                                      'Notizen, Seiten oder weitere Details',
+                                  padding: EdgeInsets.zero,
+                                  decoration: null,
+                                  minLines: 2,
+                                  maxLines: 5,
+                                  textCapitalization:
+                                      TextCapitalization.sentences,
+                                  textInputAction: TextInputAction.newline,
+                                  style: Theme.of(context).textTheme.bodyLarge,
+                                )
+                              : TextFormField(
+                                  controller: _descriptionController,
+                                  minLines: 2,
+                                  maxLines: 5,
+                                  textCapitalization:
+                                      TextCapitalization.sentences,
+                                  textInputAction: TextInputAction.done,
+                                  scrollPadding: EdgeInsets.only(
+                                    bottom: bottomInset + 120,
+                                  ),
+                                  style: Theme.of(context).textTheme.bodyLarge,
+                                  decoration: fieldDecoration.copyWith(
+                                    hintText: 'Optional',
+                                  ),
+                                  onFieldSubmitted: (_) {
+                                    FocusManager.instance.primaryFocus
+                                        ?.unfocus();
+                                  },
+                                ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.xl),
+                    const HomeworkFormSectionLabel(label: 'Fach & Fälligkeit'),
+                    HomeworkDueSection(
+                      selectedSubjectId: _selectedSubjectId,
+                      selectedDay: _selectedDay,
+                      onDayChanged: (day) => setState(() {
+                        _selectedDay = day;
+                        _dueNextLesson = false;
+                      }),
+                      onSubjectChanged: _onSubjectChanged,
+                      dueNextLesson: _dueNextLesson,
+                      onDueNextLessonChanged: (value) {
+                        setState(() => _dueNextLesson = value);
+                      },
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpacing.xl),
+                      child: HomeworkFormFooter(
+                        busy: _saving,
+                        submitEnabled: _canCreate,
+                        submitLabel: 'Aufgabe speichern',
+                        onSubmit: () {
+                          AppHaptics.light();
+                          _onCreate();
+                        },
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
+            ],
           ),
         ),
       ),

@@ -94,6 +94,10 @@ class _DayPageState extends ConsumerState<DayPage> {
         key: ValueKey<String>('calendar-entry-${entry.id}'),
         entry: entry,
         applyPastStyling: shouldApplyPastStyling,
+        // Studienversion R13: Hinweis auf einen Ablaufplan am Termin.
+        showScheduleIndicator: true,
+        // Studienversion R14: Reisezeiten der Zeitspalte nach Tag.
+        day: widget.date,
       ),
       DayScheduleLessonRowItem() => _buildLessonRow(
         item: item,
@@ -217,6 +221,7 @@ class _DayPageState extends ConsumerState<DayPage> {
         final listItems = buildDayScheduleListItems(
           entries: regularEntries,
           ownSchoolTracks: ownSchoolTracks,
+          day: widget.date,
         );
         final hasBreakSummary = breakEntries.isNotEmpty;
 
@@ -257,52 +262,50 @@ class _DayPageState extends ConsumerState<DayPage> {
         _scheduleInitialScrollbarReveal();
 
         final listView = ListView.builder(
-            controller: _scrollController,
-            padding: EdgeInsets.only(
-              top: AppSpacing.m,
-              bottom: AppSpacing.m + MediaQuery.paddingOf(context).bottom,
-            ),
-            itemCount:
+          controller: _scrollController,
+          padding: EdgeInsets.only(
+            top: AppSpacing.m,
+            bottom: AppSpacing.m + MediaQuery.paddingOf(context).bottom,
+          ),
+          itemCount:
+              listItems.length +
+              (hasNowAnchor ? 1 : 0) +
+              (hasBreakSummary ? 1 : 0),
+          itemBuilder: (context, index) {
+            final lastIndex =
                 listItems.length +
                 (hasNowAnchor ? 1 : 0) +
-                (hasBreakSummary ? 1 : 0),
-            itemBuilder: (context, index) {
-              final lastIndex =
-                  listItems.length +
-                  (hasNowAnchor ? 1 : 0) +
-                  (hasBreakSummary ? 1 : 0) -
-                  1;
-              final Widget row;
-              if (hasBreakSummary && index == 0) {
-                row = _buildBreakSummaryRow(breakEntries);
-              } else if (hasNowAnchor &&
-                  index == nowAnchorBuilderIndex &&
-                  listItems.isNotEmpty) {
-                row = SizedBox(key: _nowAnchorKey, height: 1);
-              } else {
-                final localIndex = hasBreakSummary ? index - 1 : index;
-                final isAfterNowAnchor =
-                    hasNowAnchor &&
-                    localIndex > nowAnchorBuilderIndex - listStartOffset;
-                final itemIndex = isAfterNowAnchor
-                    ? localIndex - 1
-                    : localIndex;
-                final item = listItems[itemIndex];
-                row = _buildListItem(
-                  item: item,
-                  shouldApplyPastStyling: shouldApplyPastStyling,
-                );
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  row,
-                  if (index != lastIndex) const SizedBox(height: AppSpacing.s),
-                ],
+                (hasBreakSummary ? 1 : 0) -
+                1;
+            final Widget row;
+            if (hasBreakSummary && index == 0) {
+              row = _buildBreakSummaryRow(breakEntries);
+            } else if (hasNowAnchor &&
+                index == nowAnchorBuilderIndex &&
+                listItems.isNotEmpty) {
+              row = SizedBox(key: _nowAnchorKey, height: 1);
+            } else {
+              final localIndex = hasBreakSummary ? index - 1 : index;
+              final isAfterNowAnchor =
+                  hasNowAnchor &&
+                  localIndex > nowAnchorBuilderIndex - listStartOffset;
+              final itemIndex = isAfterNowAnchor ? localIndex - 1 : localIndex;
+              final item = listItems[itemIndex];
+              row = _buildListItem(
+                item: item,
+                shouldApplyPastStyling: shouldApplyPastStyling,
               );
-            },
-          );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                row,
+                if (index != lastIndex) const SizedBox(height: AppSpacing.s),
+              ],
+            );
+          },
+        );
 
         return _buildPlatformScrollbar(
           context: context,

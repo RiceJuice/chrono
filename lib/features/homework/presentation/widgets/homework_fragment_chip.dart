@@ -52,9 +52,9 @@ class HomeworkFragmentChip extends StatelessWidget {
         child: Text(
           fragment.displayText,
           style: Theme.of(context).textTheme.labelLarge?.copyWith(
-            color: fg,
-            fontWeight: FontWeight.w600,
-          ),
+                color: fg,
+                fontWeight: FontWeight.w600,
+              ),
         ),
       ),
     );

@@ -1,7 +1,8 @@
 import 'package:chronoapp/features/calendar/presentation/providers/calendar_accent_overrides_provider.dart';
+import 'package:chronoapp/features/calendar/presentation/providers/event_schedules_providers.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/calendar_card_image_strip.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/calendar_entry_cached_image.dart';
-import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/calendar_short_entry_line.dart';
+import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/event_schedule_indicator.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/text_content.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/time_column.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/base_bottom_modal.dart';
@@ -18,6 +19,9 @@ class EventCard extends StatefulWidget {
   final CalendarEntry entry;
   final bool applyPastStyling;
   final bool showTimeColumn;
+
+  /// Tag der Liste (lokal); bestimmt bei Reisen die Zeiten der Zeitspalte.
+  final DateTime? day;
   final bool weekGridCompact;
   final bool? showInlineTimeRange;
   final double? listTileHorizontalPadding;
@@ -26,11 +30,15 @@ class EventCard extends StatefulWidget {
   final double? neighborGlassTintAlpha;
   final bool homeWidgetSnapshot;
 
+  /// Studienversion R13: Anzeige „Ablaufplan vorhanden“ (nur Tagesliste).
+  final bool showScheduleIndicator;
+
   const EventCard({
     super.key,
     required this.entry,
     this.applyPastStyling = false,
     this.showTimeColumn = true,
+    this.day,
     this.weekGridCompact = false,
     this.showInlineTimeRange,
     this.listTileHorizontalPadding,
@@ -38,6 +46,7 @@ class EventCard extends StatefulWidget {
     this.neighborGlassBlurSigma,
     this.neighborGlassTintAlpha,
     this.homeWidgetSnapshot = false,
+    this.showScheduleIndicator = false,
   });
 
   @override
@@ -64,7 +73,17 @@ class _EventCardState extends State<EventCard> {
           temporalState: temporalState,
           applyPastStyling: widget.applyPastStyling,
         );
-        return _buildCard(context, theme, entry, style);
+        final showScheduleIndicator =
+            widget.showScheduleIndicator &&
+            !widget.weekGridCompact &&
+            watchEventHasSchedule(ref, entry.id);
+        return _buildCard(
+          context,
+          theme,
+          entry,
+          style,
+          showScheduleIndicator: showScheduleIndicator,
+        );
       },
     );
   }
@@ -73,8 +92,9 @@ class _EventCardState extends State<EventCard> {
     BuildContext context,
     ThemeData theme,
     CalendarEntry entry,
-    CalendarCardStyle style,
-  ) {
+    CalendarCardStyle style, {
+    required bool showScheduleIndicator,
+  }) {
     final scheme = theme.colorScheme;
     final hasImageCandidate =
         !widget.homeWidgetSnapshot &&
@@ -91,38 +111,27 @@ class _EventCardState extends State<EventCard> {
           borderRadius: BorderRadius.circular(AppRadius.s),
           onTap: () {
             HapticFeedback.heavyImpact();
-            BaseBottomModal.show(context, entry: widget.entry);
+            BaseBottomModal.show(context, entry: widget.entry, day: widget.day);
           },
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final shortLine = calendarUsesShortEntryLine(constraints);
-              return Ink(
-                height: double.infinity,
-                padding: shortLine ? null : AppInsets.eventCardContentCompact,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(AppRadius.s),
-                  color: style.cardBackgroundColor,
-                ),
-                child: shortLine
-                    ? CalendarShortEntryLine(
-                        entry: entry,
-                        primaryTextColor: style.primaryTextColor,
-                        secondaryTextColor: style.secondaryTextColor,
-                      )
-                    : Align(
-                        alignment: Alignment.topLeft,
-                        child: CalendarCompactCardText(
-                          entry: entry,
-                          primaryTextColor: style.primaryTextColor,
-                          secondaryTextColor: style.secondaryTextColor,
-                          wantInlineTimeRange: wantTimeRange,
-                          showChoirAboveTitle: true,
-                          titleFontSize: 14,
-                          titleFontWeight: FontWeight.w500,
-                        ),
-                      ),
-              );
-            },
+          child: Ink(
+            height: double.infinity,
+            padding: AppInsets.eventCardContentCompact,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadius.s),
+              color: style.cardBackgroundColor,
+            ),
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: CalendarCompactCardText(
+                entry: entry,
+                primaryTextColor: style.primaryTextColor,
+                secondaryTextColor: style.secondaryTextColor,
+                wantInlineTimeRange: wantTimeRange,
+                showChoirAboveTitle: true,
+                titleFontSize: 14,
+                titleFontWeight: FontWeight.w500,
+              ),
+            ),
           ),
         ),
       );
@@ -138,7 +147,7 @@ class _EventCardState extends State<EventCard> {
         child: InkWell(
           onTap: () {
             HapticFeedback.heavyImpact();
-            BaseBottomModal.show(context, entry: widget.entry);
+            BaseBottomModal.show(context, entry: widget.entry, day: widget.day);
           },
           child: IntrinsicHeight(
             child: Row(
@@ -153,6 +162,7 @@ class _EventCardState extends State<EventCard> {
                     ),
                     child: TimeColumn(
                       entry: entry,
+                      day: widget.day,
                       textColor: style.timeTextColor,
                       alignToContentHeight: true,
                       suppressEdgeNudge: widget.modalHeaderPreview,
@@ -189,17 +199,12 @@ class _EventCardState extends State<EventCard> {
                                     ),
                                     const SizedBox(height: 2),
                                   ],
-                                  Text(
-                                    entry.eventName,
-                                    textHeightBehavior:
-                                        _compactTextHeightBehavior,
-                                    style: theme.textTheme.titleMedium
-                                        ?.copyWith(
-                                          color: style.primaryTextColor,
-                                          height: 1,
-                                          fontSize: 17,
-                                          fontWeight: FontWeight.w500,
-                                        ),
+                                  _buildTitle(
+                                    theme,
+                                    entry,
+                                    style,
+                                    showScheduleIndicator:
+                                        showScheduleIndicator,
                                   ),
                                   if (trimmedLocation.isNotEmpty) ...[
                                     const SizedBox(
@@ -270,6 +275,44 @@ class _EventCardState extends State<EventCard> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildTitle(
+    ThemeData theme,
+    CalendarEntry entry,
+    CalendarCardStyle style, {
+    required bool showScheduleIndicator,
+  }) {
+    final titleStyle = theme.textTheme.titleMedium?.copyWith(
+      color: style.primaryTextColor,
+      height: 1,
+      fontSize: 17,
+      fontWeight: FontWeight.w500,
+    );
+    if (!showScheduleIndicator) {
+      return Text(
+        entry.eventName,
+        textHeightBehavior: _compactTextHeightBehavior,
+        style: titleStyle,
+      );
+    }
+    // Studienversion R13: Die Anzeige steht am Ende der Titelzeile und läuft
+    // bei langen Titeln mit dem Umbruch mit.
+    return Text.rich(
+      TextSpan(
+        text: entry.eventName,
+        children: [
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: EventScheduleIndicator(
+              cardBackgroundColor: style.cardBackgroundColor,
+            ),
+          ),
+        ],
+      ),
+      textHeightBehavior: _compactTextHeightBehavior,
+      style: titleStyle,
     );
   }
 }

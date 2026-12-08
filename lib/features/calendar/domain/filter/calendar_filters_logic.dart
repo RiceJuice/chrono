@@ -25,16 +25,20 @@ bool calendarEntryMatchesFilters({
   }
 
   if (filters.choirs.isNotEmpty && _isChoirCategoryEntry(entry.type)) {
-    final value = normalizeCalendarFilterText(entry.choir.toBackend());
-    if (!_matchesCategory(
-      selectedValues: filters.choirs,
-      entryValue: value,
-      isUnknown: entry.choir == BackendChoir.unknown,
-      hideUnknownWhenFilterActive: _hideUnknownChoirMetadata(
+    // Termine können mehreren Chören gehören: ein Treffer genügt.
+    final choirValues = entry.choirs
+        .where((choir) => choir != BackendChoir.unknown)
+        .map((choir) => normalizeCalendarFilterText(choir.toBackend()))
+        .whereType<String>()
+        .toList(growable: false);
+    if (choirValues.isEmpty) {
+      if (_hideUnknownChoirMetadata(
         entryType: entry.type,
         hideUnknownWhenFilterActive: hideUnknownWhenFilterActive,
-      ),
-    )) {
+      )) {
+        return false;
+      }
+    } else if (!choirValues.any(filters.choirs.contains)) {
       return false;
     }
   }
@@ -50,12 +54,8 @@ bool calendarEntryMatchesFilters({
         fallback != null) {
       values.add(fallback);
     }
-    final hasVoiceMatch = values.any(filters.voices.contains);
-    final hideUnknownVoice = _hideUnknownChoirMetadata(
-      entryType: entry.type,
-      hideUnknownWhenFilterActive: hideUnknownWhenFilterActive,
-    );
-    if (!hasVoiceMatch && (hideUnknownVoice || values.isNotEmpty)) {
+    // Ohne eingetragene Stimmen gilt der Termin für alle Stimmen.
+    if (values.isNotEmpty && !values.any(filters.voices.contains)) {
       return false;
     }
   }

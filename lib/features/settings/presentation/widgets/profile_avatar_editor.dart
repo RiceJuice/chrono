@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../../../../core/widgets/app_color_palette.dart';
 import '../../../../core/widgets/app_modal_sheet.dart';
 import '../../data/models/profile_avatar.dart';
 import '../../data/models/profile_snapshot.dart';
@@ -118,7 +117,6 @@ class _ProfileAvatarEditorState extends ConsumerState<ProfileAvatarEditor> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final busy = _saving || _picking;
-    final customColor = _color == null ? null : Color(_color!);
     final loadedPhoto =
         widget.initialPhoto ??
         (widget.initial.path == null
@@ -281,24 +279,20 @@ class _ProfileAvatarEditorState extends ConsumerState<ProfileAvatarEditor> {
                 ] else ...[
                   Text('Hintergrundfarbe', style: theme.textTheme.titleSmall),
                   const SizedBox(height: 16),
-                  AppColorPalette(
-                    initialColor:
-                        customColor ?? profileDefaultBackground(context),
-                    selectedCustomColor:
-                        profileAvatarColors.any((entry) => entry.$2 == _color)
-                        ? null
-                        : customColor,
-                    dimension: 46,
+                  Wrap(
+                    alignment: WrapAlignment.center,
                     spacing: 12,
-                    shape: const CircleBorder(),
-                    onColorChanged: busy
-                        ? null
-                        : (color) => _selectColor(color.toARGB32()),
-                    canReset: _color != null,
-                    onResetColor: () async => _selectColor(null),
-                    presets: [
+                    runSpacing: 12,
+                    children: [
+                      _colorButton(
+                        context,
+                        'Standard',
+                        null,
+                        profileDefaultBackground(context),
+                        busy,
+                      ),
                       for (final (label, color) in profileAvatarColors)
-                        _colorButton(label, color, busy),
+                        _colorButton(context, label, color, Color(color), busy),
                     ],
                   ),
                 ],
@@ -334,11 +328,6 @@ class _ProfileAvatarEditorState extends ConsumerState<ProfileAvatarEditor> {
       _usePhoto = usePhoto;
       _error = null;
     });
-  }
-
-  void _selectColor(int? color) {
-    HapticFeedback.selectionClick();
-    setState(() => _color = color);
   }
 
   Widget _modeChoice({
@@ -408,9 +397,14 @@ class _ProfileAvatarEditorState extends ConsumerState<ProfileAvatarEditor> {
     );
   }
 
-  Widget _colorButton(String label, int value, bool busy) {
+  Widget _colorButton(
+    BuildContext context,
+    String label,
+    int? value,
+    Color color,
+    bool busy,
+  ) {
     final selected = _color == value;
-    final color = Color(value);
     return Semantics(
       label: label,
       selected: selected,
@@ -424,7 +418,12 @@ class _ProfileAvatarEditorState extends ConsumerState<ProfileAvatarEditor> {
             shape: const CircleBorder(),
             child: InkWell(
               customBorder: const CircleBorder(),
-              onTap: busy ? null : () => _selectColor(value),
+              onTap: busy
+                  ? null
+                  : () {
+                      HapticFeedback.selectionClick();
+                      setState(() => _color = value);
+                    },
               child: selected
                   ? Icon(
                       Icons.check_rounded,

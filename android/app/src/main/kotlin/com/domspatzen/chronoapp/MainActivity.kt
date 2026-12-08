@@ -1,5 +1,6 @@
 package com.domspatzen.chronoapp
 
+import com.istornz.live_activities.LiveActivityManagerHolder
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -31,5 +32,6 @@ class MainActivity : FlutterActivity() {
                     dialog.show()
                 }
             }
+        LiveActivityManagerHolder.instance = ChronoLiveActivityManager(this)
     }
 }

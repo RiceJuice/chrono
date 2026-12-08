@@ -1,3 +1,4 @@
+import 'package:chronoapp/core/time/app_clock.dart';
 import 'package:chronoapp/core/time/app_date_time.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
 import 'package:chronoapp/features/calendar/domain/models/event_schedule.dart';
@@ -14,7 +15,7 @@ abstract final class CalendarNowAnchor {
     List<CalendarEntry> entries, {
     DateTime? now,
   }) {
-    final clock = now ?? DateTime.now();
+    final clock = now ?? AppClock.now();
     for (var i = 0; i < entries.length; i++) {
       final localEnd = AppDateTime.toLocal(entries[i].endTime);
       if (localEnd.isAfter(clock)) return i;
@@ -26,48 +27,44 @@ abstract final class CalendarNowAnchor {
     List<EventSchedule> schedules, {
     DateTime? now,
   }) {
-    final clock = now ?? DateTime.now();
+    final clock = now ?? AppClock.now();
     for (var i = 0; i < schedules.length; i++) {
-      final end = scheduleActiveUntilAt(schedules, i);
+      final end = scheduleEffectiveEndAt(schedules, i);
       if (AppDateTime.toLocal(end).isAfter(clock)) return i;
     }
     return schedules.length;
   }
 
-  /// Eingetragene Endzeit oder Start des nächsten Punkts.
-  ///
-  /// `null`, wenn der Punkt offen endet (letzter Punkt ohne Endzeit). Es wird
-  /// bewusst keine Dauer erfunden.
-  static DateTime? scheduleEffectiveEnd(
+  /// Effektives Segmentende: explizite [endTime], sonst Start des nächsten
+  /// Punkts am selben Tag, sonst +45 Minuten, höchstens bis zum Tagesende
+  /// (der letzte Punkt eines Tages läuft nicht über Nacht in den Folgetag).
+  static DateTime scheduleEffectiveEnd(
     EventSchedule schedule, {
     EventSchedule? next,
   }) {
     if (schedule.endTime != null) {
       return AppDateTime.toLocal(schedule.endTime!);
     }
+    final start = AppDateTime.toLocal(schedule.startTime);
     if (next != null) {
-      return AppDateTime.toLocal(next.startTime);
+      final nextStart = AppDateTime.toLocal(next.startTime);
+      if (AppDateTime.isSameLocalDay(start, nextStart)) return nextStart;
     }
-    return null;
+    final fallback = start.add(const Duration(minutes: 45));
+    final dayEnd = AppDateTime.addLocalCalendarDays(
+      AppDateTime.localDay(start),
+      1,
+    );
+    return fallback.isAfter(dayEnd) ? dayEnd : fallback;
   }
 
-  /// Bis wann ein Punkt als laufend gilt. Offene Punkte laufen bis zum Ende
-  /// ihres Kalendertags. Nur für Vergangen-/Jetzt-Logik, nie zur Anzeige.
-  static DateTime scheduleActiveUntil(
-    EventSchedule schedule, {
-    EventSchedule? next,
-  }) {
-    return scheduleEffectiveEnd(schedule, next: next) ??
-        AppDateTime.addLocalCalendarDays(schedule.startTime, 1);
-  }
-
-  static DateTime scheduleActiveUntilAt(
+  static DateTime scheduleEffectiveEndAt(
     List<EventSchedule> schedules,
     int index,
   ) {
     final schedule = schedules[index];
     final next = index + 1 < schedules.length ? schedules[index + 1] : null;
-    return scheduleActiveUntil(schedule, next: next);
+    return scheduleEffectiveEnd(schedule, next: next);
   }
 
   static bool scheduleIsPast(
@@ -76,7 +73,7 @@ abstract final class CalendarNowAnchor {
     DateTime? now,
   }) {
     return AppDateTime.isPastInstant(
-      scheduleActiveUntil(schedule, next: next),
+      scheduleEffectiveEnd(schedule, next: next),
       now: now,
     );
   }
@@ -93,7 +90,7 @@ abstract final class CalendarNowAnchor {
     List<EventSchedule> schedules, {
     DateTime? now,
   }) {
-    final clock = now ?? DateTime.now();
+    final clock = now ?? AppClock.now();
     for (var i = 0; i < schedules.length; i++) {
       final schedule = schedules[i];
       if (!scheduleApplyPastStyling(schedule, now: now)) continue;

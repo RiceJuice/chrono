@@ -1,4 +1,3 @@
-import 'package:chronoapp/core/theme/app_color_schemes.dart';
 import 'package:chronoapp/core/widgets/app_apply_button.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -310,9 +309,6 @@ class _FlutterLessonEditorState extends State<_FlutterLessonEditor> {
               ),
               if (widget.saved != null)
                 TextButton(
-                  style: TextButton.styleFrom(
-                    foregroundColor: theme.colorScheme.destructive,
-                  ),
                   onPressed: () =>
                       Navigator.pop(context, (lesson: null) as MusicLessonEdit),
                   child: const Text('Termin entfernen'),

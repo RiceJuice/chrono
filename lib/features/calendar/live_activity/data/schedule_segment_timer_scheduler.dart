@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:chronoapp/core/time/app_clock.dart';
+
 /// Plant Einmal-Timer für Segment-Starts und Tagesenden (kein periodisches Polling).
 class ScheduleSegmentTimerScheduler {
   final Map<String, Timer> _timers = {};
@@ -19,7 +21,7 @@ class ScheduleSegmentTimerScheduler {
   }) {
     cancelAll();
 
-    final now = DateTime.now();
+    final now = AppClock.now();
 
     for (final start in starts) {
       if (!start.at.isAfter(now)) continue;

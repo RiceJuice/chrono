@@ -1,1 +1,2 @@
-ios/ci_scripts/*.sh text eol=lfscripts/*.sh text eol=lf
+ios/ci_scripts/*.sh text eol=lf
+scripts/*.sh text eol=lf

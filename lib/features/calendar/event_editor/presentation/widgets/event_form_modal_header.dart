@@ -41,105 +41,89 @@ class EventFormModalHeader extends StatelessWidget {
     final scheme = theme.colorScheme;
     final showAttach = onAttachMedia != null;
 
-    final titleStyle = theme.textTheme.titleMedium?.copyWith(
-      fontSize: 17,
-      fontWeight: FontWeight.w600,
-      letterSpacing: -0.41,
-      color: scheme.onSurface,
-    );
-    final titleWidget = contrastImagePath != null
-        ? _AdaptiveTitleText(
-            title: title,
-            imagePath: contrastImagePath!,
-            textAlign: titleAlign,
-            baseStyle: titleStyle,
-          )
-        : Text(
-            title,
-            textAlign: titleAlign,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: titleStyle,
-          );
-
-    // Wie eine iOS-Navigationsleiste: Titel exakt mittig, Aktionen aussen.
-    final sideInset = showAttach ? 112.0 : 64.0;
-
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        AppSpacing.l,
+        AppSpacing.s,
         AppSpacing.m,
-        AppSpacing.l,
+        AppSpacing.s,
         AppSpacing.s,
       ),
-      child: SizedBox(
-        height: 48,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: sideInset),
-              child: Align(
-                alignment: titleAlign == TextAlign.start
-                    ? Alignment.centerLeft
-                    : Alignment.center,
-                child: titleWidget,
+      child: Row(
+        children: [
+          AppGlassIconButton(
+            icon: Icons.close,
+            tooltip: 'Schließen',
+            iconSize: 22,
+            onPressed: () {
+              AppHaptics.selection();
+              onClose();
+            },
+          ),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(
+                left: titleAlign == TextAlign.start ? AppSpacing.s : 0,
+                right: showAttach ? AppSpacing.xs : 0,
               ),
+              child: contrastImagePath != null
+                  ? _AdaptiveTitleText(
+                      title: title,
+                      imagePath: contrastImagePath!,
+                      textAlign: titleAlign,
+                      baseStyle: theme.textTheme.titleMedium?.copyWith(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    )
+                  : Text(
+                      title,
+                      textAlign: titleAlign,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontSize: 18,
+                        color: scheme.onSurface,
+                      ),
+                    ),
             ),
-            Row(
-              children: [
-                AppGlassIconButton(
-                  icon: Icons.close,
-                  tooltip: 'Abbrechen',
-                  iconSize: 20,
-                  onPressed: () {
-                    AppHaptics.selection();
-                    onClose();
-                  },
-                ),
-                const Spacer(),
-                if (showAttach) ...[
-                  AppGlassIconButton(
-                    icon: AppGlassIconButton.attachMediaIcon,
-                    tooltip: 'Bild oder Dokument hochladen',
-                    iconSize: 20,
-                    preferMaterial: true,
-                    enabled: !saving && !attachingMedia,
-                    materialBackgroundColor:
-                        theme.colorScheme.surfaceContainerHighest,
-                    onPressed: () {
-                      AppHaptics.selection();
-                      onAttachMedia!();
-                    },
-                    child: attachingMedia
-                        ? const SizedBox.square(
-                            dimension: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : null,
-                  ),
-                  const SizedBox(width: AppSpacing.s),
-                ],
-                AppGlassIconButton(
-                  icon: Icons.check,
-                  tooltip: saveTooltip,
-                  iconSize: 20,
-                  enabled: !saving && !attachingMedia,
-                  onPressed: () {
-                    AppHaptics.selection();
-                    unawaited(onSave());
-                  },
-                  child: saving
-                      ? const SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : null,
-                ),
-              ],
+          ),
+          if (showAttach) ...[
+            AppGlassIconButton(
+              icon: AppGlassIconButton.attachMediaIcon,
+              tooltip: 'Bild oder Dokument hochladen',
+              iconSize: 22,
+              preferMaterial: true,
+              enabled: !saving && !attachingMedia,
+              materialBackgroundColor:
+                  theme.colorScheme.surfaceContainerHighest,
+              onPressed: () {
+                AppHaptics.selection();
+                onAttachMedia!();
+              },
+              child: attachingMedia
+                  ? const SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : null,
             ),
+            const SizedBox(width: AppSpacing.xs),
           ],
-        ),
+          AppGlassIconButton(
+            icon: Icons.check,
+            tooltip: saveTooltip,
+            iconSize: 22,
+            enabled: !saving && !attachingMedia,
+            onPressed: () {
+              AppHaptics.selection();
+              unawaited(onSave());
+            },
+            child: saving
+                ? const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : null,
+          ),
+        ],
       ),
     );
   }
