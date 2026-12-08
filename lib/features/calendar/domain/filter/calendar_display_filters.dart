@@ -1,4 +1,5 @@
 import '../../../../core/time/app_date_time.dart';
+import '../calendar_entry_choir.dart';
 import '../calendar_entry_span.dart';
 import '../models/calendar_entry.dart';
 import 'calendar_filters_logic.dart';
@@ -82,6 +83,7 @@ List<CalendarEntry> applyCalendarDisplayFilters({
                 mealSlotsWithDietAlternatives: mealSlotsWithAlternatives,
               ),
       )
+      .map((entry) => calendarEntryWithOwnChoirFirst(entry, filters.defaultChoirs))
       .toList(growable: false);
   return hideCalendarEntriesOnTripDays(
     suppressCalendarEntriesOverlappedByEvents(filtered),

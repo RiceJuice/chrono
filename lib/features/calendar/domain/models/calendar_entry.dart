@@ -116,7 +116,7 @@ class CalendarEntry {
       accentColor: accentColor ?? this.accentColor,
       type: type,
       choir: choirs == null
-          ? this.choir
+          ? choir
           : (choirs.isEmpty ? BackendChoir.unknown : choirs.first),
       choirs: choirs ?? this.choirs,
       voice: voice,
