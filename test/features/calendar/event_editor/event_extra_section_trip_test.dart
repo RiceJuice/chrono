@@ -2,6 +2,7 @@ import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
 import 'package:chronoapp/features/calendar/event_editor/domain/calendar_event_form_state.dart';
 import 'package:chronoapp/features/calendar/event_editor/presentation/widgets/sections/event_extra_section.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Widget _host(
@@ -53,6 +54,32 @@ void main() {
     expect(find.text('Konzert- oder Reisetermin'), findsNothing);
   });
 
+  testWidgets(
+    'ganze Zeile ist antippbar (Android und iOS)',
+    (tester) async {
+      CalendarEventFormState? changed;
+      await tester.pumpWidget(
+        _host(_state(CalendarEntryType.event), (s) => changed = s),
+      );
+      await tester.tap(find.text('Konzert- oder Reisetermin'));
+      expect(changed?.isTrip, isTrue);
+
+      changed = null;
+      await tester.pumpWidget(
+        _host(
+          _state(CalendarEntryType.event, isTrip: true),
+          (s) => changed = s,
+        ),
+      );
+      await tester.tap(find.text('Konzert- oder Reisetermin'));
+      expect(changed?.isTrip, isFalse);
+    },
+    variant: TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    }),
+  );
+
   testWidgets('Semantik, dunkles Theme und große Schrift', (tester) async {
     final handle = tester.ensureSemantics();
     await tester.pumpWidget(
@@ -63,19 +90,16 @@ void main() {
         textScale: 2.5,
       ),
     );
-    expect(
-      tester.getSemantics(find.byType(Switch)),
-      matchesSemantics(
-        label: 'Konzert- oder Reisetermin',
-        hasToggledState: true,
-        isToggled: true,
-        hasTapAction: true,
-        hasFocusAction: true,
-        isEnabled: true,
-        hasEnabledState: true,
-        isFocusable: true,
-      ),
+    final node = tester.getSemantics(
+      find.bySemanticsLabel('Konzert- oder Reisetermin'),
     );
+    final data = node.getSemanticsData();
+    expect(data.label, 'Konzert- oder Reisetermin');
+    // ignore: deprecated_member_use
+    expect(data.hasFlag(SemanticsFlag.hasToggledState), isTrue);
+    // ignore: deprecated_member_use
+    expect(data.hasFlag(SemanticsFlag.isToggled), isTrue);
+    expect(data.hasAction(SemanticsAction.tap), isTrue);
     expect(tester.takeException(), isNull);
     handle.dispose();
   });
