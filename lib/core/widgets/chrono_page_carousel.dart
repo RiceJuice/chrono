@@ -193,25 +193,6 @@ class _ChronoPageCarouselState extends State<ChronoPageCarousel> {
     widget.onPageChanged?.call(index);
   }
 
-  void _animateTo(int page) {
-    final target = _clampPage(page);
-    if (target == _current) return;
-    final controller = _controller;
-    if (!controller.hasClients) return;
-    controller.animateToPage(
-      target,
-      duration: const Duration(milliseconds: 280),
-      curve: Curves.easeOutCubic,
-    );
-  }
-
-  String _label(int page) {
-    final builder = widget.pageLabelBuilder;
-    return builder != null
-        ? builder(page, widget.itemCount)
-        : 'Seite ${page + 1} von ${widget.itemCount}';
-  }
-
   Widget _buildPage(BuildContext context, int index) {
     // Nur die aktive Seite ist für VoiceOver/TalkBack sichtbar; die
     // angeschnittene Vorschau bleibt rein visuell.
@@ -288,23 +269,80 @@ class _ChronoPageCarouselState extends State<ChronoPageCarousel> {
   }
 
   Widget _buildDots(BuildContext context) {
+    return ChronoPageDots(
+      controller: _controller,
+      itemCount: widget.itemCount,
+      fallbackPage: _current,
+      activeDotColor: widget.activeDotColor,
+      pageLabelBuilder: widget.pageLabelBuilder,
+    );
+  }
+}
+
+/// Schwebende Seitenpunkte (Kapsel mit einem Punkt je Seite) für einen
+/// [PageController]. Wird von [ChronoPageCarousel] genutzt und kann allein
+/// verwendet werden, wenn die Punkte nicht im Seiteninhalt, sondern an
+/// anderer Stelle (zum Beispiel am unteren Rand eines scrollenden Sheets)
+/// sitzen sollen.
+class ChronoPageDots extends StatelessWidget {
+  const ChronoPageDots({
+    super.key,
+    required this.controller,
+    required this.itemCount,
+    this.fallbackPage = 0,
+    this.activeDotColor,
+    this.pageLabelBuilder,
+  });
+
+  final PageController controller;
+  final int itemCount;
+
+  /// Aktive Seite, solange der Controller noch keinen PageView trägt.
+  final int fallbackPage;
+  final Color? activeDotColor;
+  final String Function(int page, int total)? pageLabelBuilder;
+
+  double _pageValue() {
+    if (controller.hasClients && controller.positions.length == 1) {
+      final page = controller.page;
+      if (page != null) return page;
+    }
+    return fallbackPage.toDouble();
+  }
+
+  String _label(int page) {
+    final builder = pageLabelBuilder;
+    return builder != null
+        ? builder(page, itemCount)
+        : 'Seite ${page + 1} von $itemCount';
+  }
+
+  void _animateTo(int page) {
+    if (!controller.hasClients) return;
+    controller.animateToPage(
+      page.clamp(0, itemCount - 1),
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final activeColor = widget.activeDotColor ?? scheme.primary;
+    final activeColor = activeDotColor ?? scheme.primary;
     final inactiveColor = scheme.onSurface.withValues(alpha: 0.28);
 
     return AnimatedBuilder(
-      animation: _controller,
+      animation: controller,
       builder: (context, _) {
-        final active = _pageValue().round().clamp(0, widget.itemCount - 1);
+        final active = _pageValue().round().clamp(0, itemCount - 1);
         return Semantics(
           container: true,
           label: 'Seitenwechsel',
           value: _label(active),
-          increasedValue: active < widget.itemCount - 1
-              ? _label(active + 1)
-              : null,
+          increasedValue: active < itemCount - 1 ? _label(active + 1) : null,
           decreasedValue: active > 0 ? _label(active - 1) : null,
-          onIncrease: active < widget.itemCount - 1
+          onIncrease: active < itemCount - 1
               ? () => _animateTo(active + 1)
               : null,
           onDecrease: active > 0 ? () => _animateTo(active - 1) : null,
@@ -326,7 +364,7 @@ class _ChronoPageCarouselState extends State<ChronoPageCarousel> {
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
-                  children: List.generate(widget.itemCount, (index) {
+                  children: List.generate(itemCount, (index) {
                     final selected = index == active;
                     return Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 4),
