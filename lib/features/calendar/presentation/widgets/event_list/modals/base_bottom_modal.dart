@@ -7,7 +7,6 @@ import 'package:chronoapp/core/widgets/event_modal_sheet_physics.dart';
 import 'package:chronoapp/core/widgets/event_schedule_scroll_coordinator.dart';
 import 'package:chronoapp/features/calendar/domain/calendar_entry_span.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
-import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/schedule_day_carousel_dots.dart';
 import 'package:chronoapp/features/calendar/domain/preview/calendar_appearance_config.dart';
 import 'package:chronoapp/features/calendar/domain/preview/calendar_settings_kind.dart';
 import 'package:chronoapp/features/calendar/event_editor/presentation/widgets/admin_edit_button.dart';
@@ -95,9 +94,6 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
   final EventScheduleScrollCoordinator _scheduleScrollCoordinator =
       EventScheduleScrollCoordinator();
 
-  final ScheduleDayCarouselHandle _dayCarouselHandle =
-      ScheduleDayCarouselHandle();
-
   CalendarEntry get _liveEntry {
     final anchor = widget.entry;
     // Mehrtägige Termine erscheinen an jedem Reisetag: angetippter Tag,
@@ -163,7 +159,6 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
 
   @override
   void dispose() {
-    _dayCarouselHandle.dispose();
     _morphController.dispose();
     super.dispose();
   }
@@ -224,12 +219,8 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
   Widget _buildSheet(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final t = _morph.value;
-    // Mahlzeiten mit Alternativen: Karten (surface) auf abgesetztem Grund.
-    final mealCarousel =
-        _liveEntry.type == CalendarEntryType.meal &&
-        watchMealAlternatives(ref, _liveEntry).hasMultiple;
     final sheetSurface = Color.lerp(
-      mealCarousel ? scheme.surfaceContainerHigh : scheme.surface,
+      scheme.surface,
       scheme.surfaceContainerHigh,
       t,
     )!;
@@ -286,7 +277,7 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
           clipBehavior: Clip.none,
           children: [
             if (_liveEntry.type == CalendarEntryType.meal)
-              // Die Mahlzeit scrollt selbst (Karussell der Alternativen).
+              // Die Mahlzeit scrollt selbst (Seiten der Alternativen).
               _buildModalContent(morph)
             else
               SingleChildScrollView(child: _buildModalContent(morph)),
@@ -351,7 +342,6 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
                   scrollCoordinator: _scheduleScrollCoordinator,
                   sheetSurfaceColor: sheetSurface,
                   tappedDay: widget.day,
-                  dayCarouselHandle: _dayCarouselHandle,
                 ),
               ],
             ),
@@ -383,7 +373,6 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
             iconColor: scheme.onSurfaceVariant,
           ),
         ),
-        ScheduleDayCarouselDots(handle: _dayCarouselHandle),
         _buildAdminEditButtonPositioned(),
       ],
     );
@@ -394,31 +383,21 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
     const buttonSide = 44.0;
     final live = _liveEntry;
     final hasTopRightButton = live.type == CalendarEntryType.lesson;
-    var top = hasTopRightButton
+    final top = hasTopRightButton
         ? kBottomModalHeaderHeight - buttonSide - inset
         : inset;
-    var right = inset;
     var entry = live;
 
     if (live.type == CalendarEntryType.meal) {
       final alternatives = watchMealAlternatives(ref, live);
       if (alternatives.hasMultiple) {
         // Sichtbares Gericht; fehlt die Id (z. B. Alternative entfallen),
-        // gilt die angetippte Karte.
+        // gilt die angetippte Alternative.
         final index = alternatives.entries.indexWhere(
           (e) => e.id == _visibleMealId,
         );
-        final visibleIndex = index < 0 ? alternatives.startIndex : index;
-        entry = alternatives.entries[visibleIndex];
-        // Innerhalb der sichtbaren Karte, nicht über der angeschnittenen
-        // Vorschau rechts daneben (nur die letzte Seite sitzt bündig rechts).
-        final isLast = visibleIndex == alternatives.entries.length - 1;
-        final previewWidth = isLast
-            ? 0.0
-            : MediaQuery.sizeOf(context).width *
-                  (1 - kMealAlternativesViewportFraction);
-        top = kMealAlternativesCardInset + inset;
-        right = kMealAlternativesCardInset + inset + previewWidth;
+        entry =
+            alternatives.entries[index < 0 ? alternatives.startIndex : index];
       }
     }
 
@@ -426,7 +405,7 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOutCubic,
       top: top,
-      right: right,
+      right: inset,
       child: AdminEditButton(entry: entry),
     );
   }

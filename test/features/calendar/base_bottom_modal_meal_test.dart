@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:chronoapp/core/database/backend_enums.dart';
 import 'package:chronoapp/core/theme/app_theme.dart';
+import 'package:chronoapp/core/widgets/chrono_segmented_switcher.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
 import 'package:chronoapp/features/calendar/event_editor/presentation/providers/is_admin_provider.dart';
 import 'package:chronoapp/features/calendar/event_editor/presentation/widgets/admin_edit_button.dart';
@@ -96,59 +97,57 @@ void main() {
   String adminEntryId(WidgetTester tester) =>
       tester.widget<AdminEditButton>(find.byType(AdminEditButton)).entry.id;
 
-  testWidgets('eine Alternative: wie bisher, ohne Karussell und Punkte', (
+  testWidgets('eine Alternative: einfache Ansicht ohne Umschalter', (
     tester,
   ) async {
     await pump(tester, _schnitzel, [_schnitzel]);
     expect(find.byType(PageView), findsNothing);
-    expect(
-      find.byKey(const ValueKey('chrono_page_carousel_dots')),
-      findsNothing,
-    );
+    expect(find.byType(ChronoSegmentedSwitcher), findsNothing);
     expect(find.text('Jägerschnitzel'), findsOneWidget);
     expect(sheetColor(tester), AppTheme.light.colorScheme.surface);
     expect(adminEntryId(tester), 'r');
   });
 
-  testWidgets('zwei Alternativen: Karussell, Punkte, abgesetzter Grund', (
+  testWidgets('zwei Alternativen: Umschalter und Seiten auf normalem Grund', (
     tester,
   ) async {
     await pump(tester, _zucchini, [_schnitzel, _zucchini]);
     expect(find.byType(PageView), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('chrono_page_carousel_dots')),
-      findsOneWidget,
-    );
-    expect(sheetColor(tester), AppTheme.light.colorScheme.surfaceContainerHigh);
+    expect(find.byType(ChronoSegmentedSwitcher), findsOneWidget);
+    expect(find.text('Klassisch'), findsOneWidget);
+    expect(find.text('Vegetarisch'), findsOneWidget);
+    expect(sheetColor(tester), AppTheme.light.colorScheme.surface);
   });
 
-  testWidgets('Bearbeiten folgt der sichtbaren Seite, nach Wegfall der '
-      'Alternative zurück auf die angetippte Karte', (tester) async {
+  testWidgets('Bearbeiten sitzt oben rechts über dem Umschalter und folgt der '
+      'sichtbaren Seite; nach Wegfall der Alternative zurück auf die '
+      'angetippte', (tester) async {
     await pump(tester, _zucchini, [_schnitzel, _zucchini]);
     expect(adminEntryId(tester), 'v');
-    final firstRight = tester.getRect(find.byType(AdminEditButton)).right;
+    final button = tester.getRect(find.byType(AdminEditButton));
+    final modal = tester.getRect(find.byType(BaseBottomModal));
+    expect(button.top - modal.top, 6);
+    expect(modal.right - button.right, 6);
+    final switcher = tester.getRect(find.byType(ChronoSegmentedSwitcher));
+    expect(
+      button.bottom,
+      lessThanOrEqualTo(switcher.top),
+      reason: 'keine Überlappung',
+    );
 
     await tester.fling(find.byType(PageView), const Offset(-300, 0), 1500);
     await tester.pumpAndSettle();
     expect(adminEntryId(tester), 'r');
-    // Letzte Seite sitzt bündig rechts: Schaltfläche rückt nach rechts.
-    expect(
-      tester.getRect(find.byType(AdminEditButton)).right,
-      greaterThan(firstRight),
-    );
+    expect(tester.getRect(find.byType(AdminEditButton)), button);
+
+    // Antippen des Umschalters blättert zurück.
+    await tester.tap(find.text('Vegetarisch'));
+    await tester.pumpAndSettle();
+    expect(adminEntryId(tester), 'v');
 
     dayEntries.add([_zucchini]);
     await tester.pumpAndSettle();
     expect(find.byType(PageView), findsNothing);
     expect(adminEntryId(tester), 'v');
-  });
-
-  testWidgets('Bearbeiten-Schaltfläche liegt auf Seite 1 nicht über der '
-      'Vorschau', (tester) async {
-    await pump(tester, _zucchini, [_schnitzel, _zucchini]);
-    final width = tester.getSize(find.byType(BaseBottomModal)).width;
-    final button = tester.getRect(find.byType(AdminEditButton));
-    // Sichtbare Karte endet bei 0.9 * Breite minus Kartenabstand.
-    expect(button.right, lessThanOrEqualTo(width * 0.9 - 6));
   });
 }

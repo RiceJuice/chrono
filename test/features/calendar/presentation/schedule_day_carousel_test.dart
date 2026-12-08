@@ -1,5 +1,6 @@
 import 'package:chronoapp/core/theme/app_theme.dart';
 import 'package:chronoapp/core/widgets/chrono_page_carousel.dart';
+import 'package:chronoapp/core/widgets/chrono_segmented_switcher.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
 import 'package:chronoapp/features/calendar/domain/models/event_schedule.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/calendar_providers.dart';
@@ -101,10 +102,10 @@ void main() {
   ) async {
     await _pump(tester, entry: _trip(), schedules: _tripSchedules);
     expect(find.byType(ChronoPageCarousel), findsOneWidget);
-    expect(find.byKey(const ValueKey('chrono_page_dot_0')), findsOneWidget);
-    expect(find.byKey(const ValueKey('chrono_page_dot_1')), findsOneWidget);
+    expect(find.byType(ChronoSegmentedSwitcher), findsOneWidget);
+    expect(find.text('Sa 11.07.'), findsOneWidget);
+    expect(find.text('So 12.07.'), findsOneWidget);
     expect(find.text('Punkt A1'), findsWidgets);
-    expect(find.textContaining('Tag 1 von 2'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 
@@ -117,7 +118,6 @@ void main() {
       schedules: _tripSchedules,
       day: DateTime(2026, 7, 12),
     );
-    expect(find.textContaining('Tag 2 von 2').hitTestable(), findsOneWidget);
     expect(find.text('Punkt B1').hitTestable(), findsOneWidget);
 
     await tester.drag(
@@ -125,18 +125,64 @@ void main() {
       const Offset(300, 0),
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('Tag 1 von 2').hitTestable(), findsOneWidget);
     expect(find.text('Punkt A1').hitTestable(), findsOneWidget);
+    // Der Umschalter folgt dem Wischen: Tag 1 gewählt.
+    final switcher = tester.widget<ChronoSegmentedSwitcher>(
+      find.byType(ChronoSegmentedSwitcher),
+    );
+    expect(switcher.selectedIndex, 0);
   });
 
-  testWidgets('eintaegig: unveraendert, keine Punkte', (tester) async {
+  testWidgets('Kopf des Sheets folgt dem gewählten Tag', (tester) async {
+    await _pump(tester, entry: _trip(), schedules: _tripSchedules);
+    expect(find.text('Samstag, 11. Juli'), findsOneWidget);
+    expect(find.textContaining('Tag 1 von 2'), findsOneWidget);
+    expect(find.textContaining('ab 09:15 Uhr'), findsOneWidget);
+
+    await tester.tap(find.text('So 12.07.'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sonntag, 12. Juli'), findsOneWidget);
+    expect(find.text('Samstag, 11. Juli'), findsNothing);
+    expect(find.textContaining('Tag 2 von 2 · 11.–12. Juli'), findsOneWidget);
+    expect(find.textContaining('bis'), findsWidgets);
+  });
+
+  testWidgets('Antippen des Umschalters wechselt den Tag', (tester) async {
+    await _pump(tester, entry: _trip(), schedules: _tripSchedules);
+    expect(find.text('Punkt A1').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('So 12.07.'));
+    await tester.pumpAndSettle();
+    expect(find.text('Punkt B1').hitTestable(), findsOneWidget);
+    final switcher = tester.widget<ChronoSegmentedSwitcher>(
+      find.byType(ChronoSegmentedSwitcher),
+    );
+    expect(switcher.selectedIndex, 1);
+  });
+
+  testWidgets('Umschalter: Semantik nennt Wochentag, Datum und Tag x von y', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await _pump(tester, entry: _trip(), schedules: _tripSchedules);
+    expect(
+      find.semantics.byLabel('Samstag, 11. Juli, Tag 1 von 2'),
+      findsOneWidget,
+    );
+    expect(
+      find.semantics.byLabel('Sonntag, 12. Juli, Tag 2 von 2'),
+      findsOneWidget,
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('eintaegig: unveraendert, kein Umschalter', (tester) async {
     await _pump(
       tester,
       entry: _single(),
       schedules: [_s('X1', _l(12, 10), _l(12, 11))],
     );
     expect(find.byType(ChronoPageCarousel), findsNothing);
-    expect(find.byKey(const ValueKey('chrono_page_dot_0')), findsNothing);
+    expect(find.byType(ChronoSegmentedSwitcher), findsNothing);
     expect(find.text('Punkt X1'), findsOneWidget);
   });
 
@@ -152,7 +198,7 @@ void main() {
         textScale: 2,
       );
       expect(tester.takeException(), isNull);
-      expect(find.byKey(const ValueKey('chrono_page_dot_1')), findsOneWidget);
+      expect(find.byType(ChronoSegmentedSwitcher), findsOneWidget);
     });
   }
 }

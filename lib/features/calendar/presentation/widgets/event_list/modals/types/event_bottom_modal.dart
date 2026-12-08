@@ -4,7 +4,6 @@ import 'package:chronoapp/core/time/app_date_time.dart';
 import 'package:chronoapp/features/calendar/domain/calendar_entry_span.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
 import 'package:chronoapp/features/calendar/domain/schedule_day_pages.dart';
-import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/schedule_day_carousel_dots.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/event_schedules_providers.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/bottom_modal_images.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/bottom_modal_schedule_section.dart';
@@ -59,7 +58,6 @@ class EventBottomModalSchedulePane extends ConsumerWidget {
     this.scrollCoordinator,
     this.sheetSurfaceColor,
     this.tappedDay,
-    this.dayCarouselHandle,
   });
 
   final String eventId;
@@ -71,7 +69,6 @@ class EventBottomModalSchedulePane extends ConsumerWidget {
 
   /// Tag, an dem der Termin angetippt wurde (Startseite des Tageskarussells).
   final DateTime? tappedDay;
-  final ScheduleDayCarouselHandle? dayCarouselHandle;
 
   static TextStyle _eventTitleStyle(BuildContext context) {
     return GoogleFonts.libreBaskerville(
@@ -91,8 +88,12 @@ class EventBottomModalSchedulePane extends ConsumerWidget {
     );
   }
 
-  Widget _eventDetailBlock(BuildContext context) {
+  Widget _eventDetailBlock(
+    BuildContext context, {
+    ScheduleDayHeader? dayHeader,
+  }) {
     return BottomModalText(
+      dayHeader: dayHeader,
       entry: entry,
       layout: BottomModalTextLayout.event,
       includeScheduleSection: false,
@@ -132,7 +133,6 @@ class EventBottomModalSchedulePane extends ConsumerWidget {
                   tappedDay: tappedDay,
                   today: AppDateTime.todayLocal(),
                 ),
-          dayCarouselHandle: dayCarouselHandle,
           eventLayout: true,
           scrollable: sliverLayout,
           sheetScrollController: sheetScrollController,
@@ -142,6 +142,14 @@ class EventBottomModalSchedulePane extends ConsumerWidget {
           scrollableDetailBlock: sliverLayout
               ? _eventDetailBlock(context)
               : null,
+          scrollableDetailBuilder: dayPages == null
+              ? null
+              : (index) => _eventDetailBlock(
+                  context,
+                  dayHeader: scheduleDayHeader(entry, [
+                    for (final p in dayPages) p.day,
+                  ], index),
+                ),
           stickyHeaderSurfaceColor: sliverLayout ? sheetSurfaceColor : null,
         );
         if (sliverLayout) return section;

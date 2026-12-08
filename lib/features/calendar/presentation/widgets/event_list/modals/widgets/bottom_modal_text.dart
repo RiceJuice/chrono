@@ -14,6 +14,7 @@ import 'package:chronoapp/features/school_assessments/domain/school_assessment_l
 import 'package:chronoapp/features/school_assessments/presentation/providers/school_assessment_providers.dart';
 import 'package:chronoapp/features/homework/presentation/widgets/homework_lesson_pending_hint.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/lesson_assessment_create_section.dart';
+import 'package:chronoapp/features/calendar/domain/schedule_day_pages.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -40,10 +41,14 @@ class BottomModalText extends ConsumerWidget {
     this.includeScheduleSection = true,
     this.eventPart = BottomModalEventTextPart.full,
     this.titleSuffix,
+    this.dayHeader,
   });
 
   final CalendarEntry entry;
   final TextStyle? titleStyle;
+
+  /// Datum und Zeit eines gewählten Reisetags statt der Gesamtspanne.
+  final ScheduleDayHeader? dayHeader;
 
   /// Optionales Element hinter dem Titel (nur Standard-Layout).
   final Widget? titleSuffix;
@@ -61,6 +66,7 @@ class BottomModalText extends ConsumerWidget {
         titleStyle: titleStyle,
         includeScheduleSection: includeScheduleSection,
         part: eventPart,
+        dayHeader: dayHeader,
       );
     }
 
@@ -78,12 +84,14 @@ class _EventBottomModalTextContent extends ConsumerWidget {
     this.titleStyle,
     this.includeScheduleSection = true,
     this.part = BottomModalEventTextPart.full,
+    this.dayHeader,
   });
 
   final CalendarEntry entry;
   final TextStyle? titleStyle;
   final bool includeScheduleSection;
   final BottomModalEventTextPart part;
+  final ScheduleDayHeader? dayHeader;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -126,6 +134,7 @@ class _EventBottomModalTextContent extends ConsumerWidget {
           startTime: entry.startTime,
           endTime: entry.endTime,
           location: locationText,
+          dayHeader: dayHeader,
         ),
         if (noteText.isNotEmpty) ...[
           const SizedBox(height: EventBottomModalTypography.gapSection),
@@ -212,11 +221,13 @@ class _EventInlineInfoSection extends StatelessWidget {
     required this.startTime,
     required this.endTime,
     required this.location,
+    this.dayHeader,
   });
 
   final DateTime startTime;
   final DateTime endTime;
   final String location;
+  final ScheduleDayHeader? dayHeader;
 
   String _formatDate() {
     if (AppDateTime.isSameLocalDay(startTime, endTime)) {
@@ -250,17 +261,34 @@ class _EventInlineInfoSection extends StatelessWidget {
       children: [
         _EventInlineInfoRow(
           icon: Icons.calendar_today_rounded,
-          text: _formatDate(),
+          text: dayHeader?.dateText ?? _formatDate(),
           textStyle: textStyle,
           iconColor: iconColor,
         ),
         const SizedBox(height: EventBottomModalTypography.gapInlineInfoRows),
         _EventInlineInfoRow(
           icon: Icons.schedule_rounded,
-          text: _formatTimeRange(),
+          text: dayHeader?.timeText ?? _formatTimeRange(),
           textStyle: textStyle,
           iconColor: iconColor,
         ),
+        if (dayHeader != null) ...[
+          const SizedBox(height: EventBottomModalTypography.gapInlineInfoRows),
+          Padding(
+            padding: const EdgeInsets.only(
+              left:
+                  EventBottomModalTypography.inlineInfoIconSize +
+                  EventBottomModalTypography.inlineInfoIconGap,
+            ),
+            child: Text(
+              dayHeader!.rangeText,
+              style: textStyle.copyWith(
+                fontSize: (textStyle.fontSize ?? 15) - 2,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
         if (location.isNotEmpty) ...[
           const SizedBox(height: EventBottomModalTypography.gapInlineInfoRows),
           _EventInlineInfoRow(

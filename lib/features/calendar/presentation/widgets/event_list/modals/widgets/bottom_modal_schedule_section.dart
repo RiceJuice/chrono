@@ -2,15 +2,14 @@ import 'dart:async';
 
 import 'package:chronoapp/core/haptics/app_haptics.dart';
 import 'package:chronoapp/core/theme/theme_tokens.dart';
-import 'package:chronoapp/core/time/app_date_time.dart';
 import 'package:chronoapp/core/widgets/chrono_page_carousel.dart';
 import 'package:chronoapp/core/widgets/event_schedule_scroll_coordinator.dart';
 import 'package:chronoapp/features/calendar/domain/schedule_day_pages.dart';
-import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/schedule_day_carousel_dots.dart';
+import 'package:chronoapp/core/widgets/chrono_segmented_switcher.dart';
 import 'package:chronoapp/features/calendar/live_activity/presentation/schedule_list_filter_provider.dart';
 import 'package:chronoapp/features/calendar/domain/filter/event_schedule_filter.dart';
 import 'package:chronoapp/features/calendar/domain/models/event_schedule.dart';
-import 'package:chronoapp/features/calendar/presentation/providers/filter/calendar/calendar_filters_provider.dart';
+import 'package:chronoapp/features/calendar/presentation/providers/calendar_providers.dart';
 import 'package:chronoapp/features/calendar/presentation/theme/calendar_presentation_theme.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/calendar_now_anchor.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/event_bottom_modal_typography.dart';
@@ -34,10 +33,10 @@ class BottomModalScheduleSection extends ConsumerStatefulWidget {
     this.stickyImages,
     this.stickyTitleBlock,
     this.scrollableDetailBlock,
+    this.scrollableDetailBuilder,
     this.stickyHeaderSurfaceColor,
     this.dayPages,
     this.initialDayIndex = 0,
-    this.dayCarouselHandle,
   });
 
   final List<EventSchedule> schedules;
@@ -55,6 +54,10 @@ class BottomModalScheduleSection extends ConsumerStatefulWidget {
   /// Beschreibung, Eckdaten, Notiz — scrollt zwischen Titel und Ablauf.
   final Widget? scrollableDetailBlock;
 
+  /// Wie [scrollableDetailBlock], aber abhängig vom gewählten Reisetag (Index);
+  /// hat Vorrang, sobald Tagesseiten gezeigt werden.
+  final Widget Function(int dayIndex)? scrollableDetailBuilder;
+
   /// Sheet-Hintergrund für den gepinnten Block.
   final Color? stickyHeaderSurfaceColor;
 
@@ -64,9 +67,6 @@ class BottomModalScheduleSection extends ConsumerStatefulWidget {
 
   /// Startseite des Tageskarussells.
   final int initialDayIndex;
-
-  /// Meldet das Karussell für die schwebenden Punkte am Sheet-Rand an.
-  final ScheduleDayCarouselHandle? dayCarouselHandle;
 
   @override
   ConsumerState<BottomModalScheduleSection> createState() =>
@@ -96,7 +96,8 @@ class _BottomModalScheduleSectionState
   bool _scrollHintHasHiddenAbove = false;
 
   PageController? _dayController;
-  List<DateTime>? _attachedDays;
+  int _dayIndex = 0;
+  bool _dayAnimating = false;
 
   bool get _useDayCarousel =>
       widget.scrollable && (widget.dayPages?.length ?? 0) > 1;
@@ -115,12 +116,8 @@ class _BottomModalScheduleSectionState
     widget.scrollCoordinator?.onUserScroll = _cancelPendingAnchorJump;
     _attachActiveScrollListener();
     if (_useDayCarousel) {
-      _dayController = PageController(
-        initialPage: widget.initialDayIndex.clamp(
-          0,
-          widget.dayPages!.length - 1,
-        ),
-      );
+      _dayIndex = widget.initialDayIndex.clamp(0, widget.dayPages!.length - 1);
+      _dayController = PageController(initialPage: _dayIndex);
     }
     final persisted = ref.read(scheduleListFilterProvider).value;
     if (persisted != null) {
@@ -153,10 +150,7 @@ class _BottomModalScheduleSectionState
   void dispose() {
     _detachActiveScrollListener();
     final dayController = _dayController;
-    if (dayController != null) {
-      widget.dayCarouselHandle?.detach(dayController);
-      dayController.dispose();
-    }
+    dayController?.dispose();
     _scrollUpHintPulseController.dispose();
     widget.scrollCoordinator?.onUserScroll = null;
     if (!widget.scrollable) {
@@ -320,7 +314,6 @@ class _BottomModalScheduleSectionState
     final anchorScheduleIndex = widget.scrollable && !_useDayCarousel
         ? _anchorScheduleIndex(visibleSchedules)
         : null;
-    if (_useDayCarousel) _syncDayCarouselHandle();
     _scrollHintHasHiddenAbove =
         anchorScheduleIndex != null && anchorScheduleIndex > 0;
 
@@ -361,7 +354,11 @@ class _BottomModalScheduleSectionState
               backgroundColor: widget.stickyHeaderSurfaceColor!,
               child: widget.stickyTitleBlock!,
             ),
-          if (widget.scrollableDetailBlock != null)
+          if (widget.dayPages != null && widget.scrollableDetailBuilder != null)
+            SliverToBoxAdapter(
+              child: widget.scrollableDetailBuilder!(_dayIndex),
+            )
+          else if (widget.scrollableDetailBlock != null)
             SliverToBoxAdapter(child: widget.scrollableDetailBlock!),
           EventModalStickyHeaderSliver(
             backgroundColor: widget.stickyHeaderSurfaceColor!,
@@ -417,14 +414,6 @@ class _BottomModalScheduleSectionState
     );
   }
 
-  void _syncDayCarouselHandle() {
-    final controller = _dayController;
-    final handle = widget.dayCarouselHandle;
-    if (controller == null || handle == null) return;
-    final days = _attachedDays ??= [for (final p in widget.dayPages!) p.day];
-    handle.attach(controller, days);
-  }
-
   Widget _buildScheduleBody({
     required double gap,
     required int? anchorScheduleIndex,
@@ -440,12 +429,44 @@ class _BottomModalScheduleSectionState
     );
   }
 
+  Future<void> _selectDay(int index) async {
+    final controller = _dayController;
+    if (controller == null || !controller.hasClients) return;
+    setState(() {
+      _dayIndex = index;
+      _dayAnimating = true;
+    });
+    try {
+      await controller.animateToPage(
+        index,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+    } finally {
+      _dayAnimating = false;
+    }
+    _syncCalendarDay(index);
+  }
+
+  /// Der gewählte Reisetag wird auch im Kalender oben ausgewählt, damit man
+  /// nach dem Schließen auf diesem Tag steht.
+  void _syncCalendarDay(int index) {
+    final pages = widget.dayPages;
+    if (!mounted || pages == null || index < 0 || index >= pages.length) {
+      return;
+    }
+    ref
+        .read(selectedDayProvider.notifier)
+        .update(pages[index].day, haptic: false);
+  }
+
   /// Tageskarussell als Box im Sheet-Scroll.
   ///
-  /// Der Ablauf bleibt Teil des vertikalen Sheet-Scrolls (Kopf, Bilder und
-  /// Schließen-Geste unverändert). Damit jede Seite eine sinnvolle Höhe hat,
-  /// bekommt das Karussell die Höhe der größten Seite: unsichtbare, aber
-  /// mitgemessene Kopien aller Seiten bestimmen die Stack-Größe, das
+  /// Oben steht der Tages-Umschalter (scrollt mit dem Inhalt), darunter die
+  /// Tagesseiten. Der Ablauf bleibt Teil des vertikalen Sheet-Scrolls (Kopf,
+  /// Bilder und Schließen-Geste unverändert). Damit jede Seite eine sinnvolle
+  /// Höhe hat, bekommt das Karussell die Höhe der größten Seite: unsichtbare,
+  /// aber mitgemessene Kopien aller Seiten bestimmen die Stack-Größe, das
   /// [ChronoPageCarousel] füllt sie. Kein verschachtelter vertikaler Scroll,
   /// daher keine Konflikte mit dem Sheet; Filterwechsel animieren Kopien und
   /// sichtbare Seite gleich.
@@ -453,28 +474,50 @@ class _BottomModalScheduleSectionState
     final pages = widget.dayPages!;
     final controller = _dayController!;
     return SliverToBoxAdapter(
-      child: Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Stack(
-          children: [
-            for (var i = 0; i < pages.length; i++)
-              Visibility(
-                visible: false,
-                maintainSize: true,
-                maintainState: true,
-                maintainAnimation: true,
-                child: _buildDayPage(i, gap),
-              ),
-            Positioned.fill(
-              child: ChronoPageCarousel(
-                controller: controller,
-                itemCount: pages.length,
-                showDots: false,
-                itemBuilder: (context, index) => _buildDayPage(index, gap),
-              ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ChronoSegmentedSwitcher(
+            key: const ValueKey('schedule-day-switcher'),
+            padding: const EdgeInsets.fromLTRB(
+              EventBottomModalTypography.contentHorizontal,
+              AppSpacing.xs,
+              EventBottomModalTypography.contentHorizontal,
+              EventBottomModalTypography.gapLabelBody,
             ),
-          ],
-        ),
+            labels: [for (final p in pages) scheduleDaySwitcherLabel(p.day)],
+            semanticLabels: [
+              for (var i = 0; i < pages.length; i++)
+                scheduleDaySemanticLabel(pages[i].day, i, pages.length),
+            ],
+            selectedIndex: _dayIndex,
+            onChanged: _selectDay,
+          ),
+          Stack(
+            children: [
+              for (var i = 0; i < pages.length; i++)
+                Visibility(
+                  visible: false,
+                  maintainSize: true,
+                  maintainState: true,
+                  maintainAnimation: true,
+                  child: _buildDayPage(i, gap),
+                ),
+              Positioned.fill(
+                child: ChronoPageCarousel(
+                  controller: controller,
+                  itemCount: pages.length,
+                  onPageChanged: (index) {
+                    if (_dayAnimating) return;
+                    setState(() => _dayIndex = index);
+                    _syncCalendarDay(index);
+                  },
+                  itemBuilder: (context, index) => _buildDayPage(index, gap),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -485,32 +528,16 @@ class _BottomModalScheduleSectionState
     final page = pages[index];
     final all = widget.schedules;
     final hasVisible = page.schedules.any((s) => _isVisible(s, _filter));
-    final titleStyle = EventBottomModalTypography.bodyStyle(
-      scheme,
-    ).copyWith(color: scheme.onSurfaceVariant, fontWeight: FontWeight.w600);
 
     return Padding(
       key: ValueKey('schedule-day-page-$index'),
-      padding: EdgeInsets.fromLTRB(
-        EventBottomModalTypography.contentHorizontal,
-        0,
-        EventBottomModalTypography.contentHorizontal,
-        chronoPageCarouselDotsReserve(context),
+      padding: const EdgeInsets.symmetric(
+        horizontal: EventBottomModalTypography.contentHorizontal,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Padding(
-            padding: const EdgeInsets.only(
-              bottom: EventBottomModalTypography.gapLabelBody,
-            ),
-            child: Text(
-              '${AppDateTime.formatLocalFullWeekdayDate(page.day)} '
-              '· Tag ${index + 1} von ${pages.length}',
-              style: titleStyle,
-            ),
-          ),
           for (var i = 0; i < page.schedules.length; i++)
             Builder(
               builder: (context) {
