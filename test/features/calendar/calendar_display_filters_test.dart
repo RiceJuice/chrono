@@ -174,4 +174,123 @@ void main() {
       expect(result, [event, holiday]);
     });
   });
+
+  group('hideCalendarEntriesOnTripDays', () {
+    CalendarEntry trip({List<BackendChoir>? choirs}) {
+      return CalendarEntry(
+        id: 'trip',
+        eventName: 'Konzertreise',
+        startTime: DateTime(2026, 7, 12, 16),
+        endTime: DateTime(2026, 7, 12, 18),
+        accentColor: Colors.blue,
+        type: CalendarEntryType.event,
+        choir: choirs?.first ?? BackendChoir.unknown,
+        choirs: choirs,
+        isTrip: true,
+        firstScheduleStart: DateTime(2026, 7, 11, 9, 15),
+        lastScheduleEnd: DateTime(2026, 7, 13),
+      );
+    }
+
+    CalendarEntry lessonAt(int day) {
+      final start = DateTime(2026, 7, day, 9);
+      return CalendarEntry(
+        id: 'lesson-$day',
+        eventName: 'Mathe',
+        startTime: start,
+        endTime: start.add(const Duration(hours: 1)),
+        accentColor: Colors.green,
+        type: CalendarEntryType.lesson,
+      );
+    }
+
+    CalendarEntry mealAt(int day) =>
+        _meal(id: 'meal-$day', startTime: DateTime(2026, 7, day, 12));
+
+    List<String> ids(List<CalendarEntry> entries) =>
+        entries.map((e) => e.id).toList();
+
+    test('entfernt Unterricht und Mahlzeiten am 11. und 12.07., nicht am 13.07.',
+        () {
+      final all = [
+        trip(),
+        for (final d in [10, 11, 12, 13]) ...[lessonAt(d), mealAt(d)],
+      ];
+      final result = hideCalendarEntriesOnTripDays(all);
+      expect(ids(result), [
+        'trip',
+        'lesson-10',
+        'meal-10',
+        'lesson-13',
+        'meal-13',
+      ]);
+    });
+
+    test('mehrtägige Termine ohne is_trip blenden nichts aus', () {
+      final notTrip = trip().copyWith(isTrip: false);
+      final all = [notTrip, lessonAt(11), mealAt(12)];
+      expect(hideCalendarEntriesOnTripDays(all), all);
+    });
+
+    test('Ferien und Chor-Termine bleiben an Reisetagen', () {
+      final holiday = _event(
+        id: 'ferien',
+        type: CalendarEntryType.breakType,
+        startTime: DateTime(2026, 7, 11),
+      );
+      final probe = _event(
+        id: 'probe',
+        type: CalendarEntryType.choir,
+        startTime: DateTime(2026, 7, 11, 15),
+      );
+      final result = hideCalendarEntriesOnTripDays([
+        trip(),
+        holiday,
+        probe,
+        lessonAt(11),
+      ]);
+      expect(ids(result), ['trip', 'ferien', 'probe']);
+    });
+
+    test('Nutzer, der die Reise nicht sieht, behält Stundenplan', () {
+      final filters = calendarFiltersStateFromProfileFields(
+        choir: 'Giehl',
+        voice: 'Bass',
+        className: '10',
+      );
+      final entries = [
+        trip(choirs: [BackendChoir.dkm]),
+        lessonAt(11),
+        mealAt(11),
+      ];
+      final result = applyCalendarDisplayFilters(
+        entries: entries,
+        filters: filters,
+        hideUnknownWhenFilterActive: true,
+        forEventList: true,
+      );
+      expect(ids(result), ['lesson-11', 'meal-11']);
+    });
+
+    test('Nutzer, der die Reise sieht, verliert Stundenplan am Reisetag', () {
+      final filters = calendarFiltersStateFromProfileFields(
+        choir: 'Giehl',
+        voice: 'Bass',
+        className: '10',
+      );
+      final entries = [
+        trip(choirs: [BackendChoir.dkm, BackendChoir.giehl]),
+        lessonAt(11),
+        mealAt(11),
+        lessonAt(13),
+      ];
+      final result = applyCalendarDisplayFilters(
+        entries: entries,
+        filters: filters,
+        hideUnknownWhenFilterActive: true,
+        forEventList: true,
+      );
+      expect(ids(result), ['trip', 'lesson-13']);
+    });
+  });
 }

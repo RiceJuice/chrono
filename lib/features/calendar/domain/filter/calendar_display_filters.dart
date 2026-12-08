@@ -1,3 +1,5 @@
+import '../../../../core/time/app_date_time.dart';
+import '../calendar_entry_span.dart';
 import '../models/calendar_entry.dart';
 import 'calendar_filters_logic.dart';
 import 'calendar_filters_state.dart';
@@ -29,6 +31,29 @@ List<CalendarEntry> suppressCalendarEntriesOverlappedByEvents(
       .toList(growable: false);
 }
 
+/// Blendet Stundenplan (`lesson`) und Internatsmahlzeiten (`meal`) an Tagen
+/// aus, die ein Konzert- oder Reisetermin (`isTrip`) abdeckt.
+///
+/// [entries] müssen bereits nach Chor/Stimme gefiltert sein: Nur ein für den
+/// Nutzer sichtbarer Reisetermin blendet etwas aus.
+List<CalendarEntry> hideCalendarEntriesOnTripDays(List<CalendarEntry> entries) {
+  final tripDays = <DateTime>{};
+  for (final entry in entries) {
+    if (entry.isTrip) tripDays.addAll(calendarEntrySpan(entry).days);
+  }
+  if (tripDays.isEmpty) return entries;
+
+  return entries
+      .where((entry) {
+        if (entry.type != CalendarEntryType.lesson &&
+            entry.type != CalendarEntryType.meal) {
+          return true;
+        }
+        return !tripDays.contains(AppDateTime.localDay(entry.startTime));
+      })
+      .toList(growable: false);
+}
+
 List<CalendarEntry> applyCalendarDisplayFilters({
   required List<CalendarEntry> entries,
   required CalendarFiltersState filters,
@@ -55,5 +80,7 @@ List<CalendarEntry> applyCalendarDisplayFilters({
               ),
       )
       .toList(growable: false);
-  return suppressCalendarEntriesOverlappedByEvents(filtered);
+  return hideCalendarEntriesOnTripDays(
+    suppressCalendarEntriesOverlappedByEvents(filtered),
+  );
 }
