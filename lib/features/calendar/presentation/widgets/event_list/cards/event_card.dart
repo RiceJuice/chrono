@@ -111,7 +111,7 @@ class _EventCardState extends State<EventCard> {
           borderRadius: BorderRadius.circular(AppRadius.s),
           onTap: () {
             HapticFeedback.heavyImpact();
-            BaseBottomModal.show(context, entry: widget.entry);
+            BaseBottomModal.show(context, entry: widget.entry, day: widget.day);
           },
           child: Ink(
             height: double.infinity,
@@ -147,7 +147,7 @@ class _EventCardState extends State<EventCard> {
         child: InkWell(
           onTap: () {
             HapticFeedback.heavyImpact();
-            BaseBottomModal.show(context, entry: widget.entry);
+            BaseBottomModal.show(context, entry: widget.entry, day: widget.day);
           },
           child: IntrinsicHeight(
             child: Row(

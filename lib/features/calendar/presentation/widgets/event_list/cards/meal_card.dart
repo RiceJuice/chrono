@@ -65,7 +65,7 @@ class MealCard extends ConsumerWidget {
           borderRadius: BorderRadius.circular(AppRadius.s),
           onTap: () {
             HapticFeedback.heavyImpact();
-            BaseBottomModal.show(context, entry: entry);
+            BaseBottomModal.show(context, entry: entry, day: day);
           },
           child: Ink(
             height: double.infinity,
@@ -161,7 +161,7 @@ class MealCard extends ConsumerWidget {
         child: InkWell(
           onTap: () {
             HapticFeedback.heavyImpact();
-            BaseBottomModal.show(context, entry: entry);
+            BaseBottomModal.show(context, entry: entry, day: day);
           },
           child: IntrinsicHeight(
             child: Row(
