@@ -135,6 +135,12 @@ double _thumbOffset(WidgetTester tester) =>
     tester.getTopLeft(_thumb).dx -
     tester.getTopLeft(find.byType(MealDietPill)).dx;
 
+/// Anzahl der Symbole in der Pille (= Gerichte zur Auswahl).
+int _pillSegments() => find
+    .descendant(of: find.byType(MealDietPill), matching: find.byType(Icon))
+    .evaluate()
+    .length;
+
 double _thumbAt(int index) =>
     kMealDietPillInset + index * kMealDietPillSegmentWidth;
 
@@ -307,13 +313,12 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('eine Alternative: keine Pille, Hinweis „keine Alternative“', (
+    testWidgets('nur ein Gericht: Pille mit genau einem Symbol', (
       tester,
     ) async {
       await _pump(tester, entry: _schnitzel, dayEntries: [_schnitzel]);
       await tester.pump();
-      expect(find.byType(MealDietPill), findsNothing);
-      expect(find.byType(MealSingleOptionHint), findsOneWidget);
+      expect(_pillSegments(), 1);
       expect(_visible('Jägerschnitzel'), findsOneWidget);
     });
 
@@ -579,8 +584,7 @@ void main() {
         await tester.pump();
         expect(tester.takeException(), isNull);
         expect(badge('Mit Fleisch'), findsOneWidget);
-        expect(find.byType(MealDietPill), findsNothing);
-        expect(find.byType(MealSingleOptionHint), findsOneWidget);
+        expect(_pillSegments(), 1);
       });
 
       testWidgets('19.05. mittags: nur vegetarisch, keine Fleischoption '
@@ -597,8 +601,7 @@ void main() {
         await tester.pump();
         expect(tester.takeException(), isNull);
         expect(badge('Vegetarisch'), findsOneWidget);
-        expect(find.byType(MealDietPill), findsNothing);
-        expect(find.byType(MealSingleOptionHint), findsOneWidget);
+        expect(_pillSegments(), 1);
       });
     }
 
@@ -608,13 +611,13 @@ void main() {
       await _pump(tester, entry: pasta, dayEntries: may18);
       await tester.pump();
       expect(badge('Vegetarisch'), findsOneWidget);
-      expect(find.byType(MealDietPill), findsNothing);
+      expect(_pillSegments(), 1);
 
       await _pump(tester, entry: holzfaeller, dayEntries: may19);
       await tester.pump();
       expect(find.byType(MealDietBadge), findsOneWidget);
       expect(badge('Vegetarisch'), findsNothing);
-      expect(find.byType(MealDietPill), findsNothing);
+      expect(_pillSegments(), 1);
     });
 
     testWidgets('18.05. mit ergänzter vegetarischer Alternative: Pille, '
@@ -636,8 +639,7 @@ void main() {
         minHeight: 506,
       );
       await tester.pump();
-      expect(find.byType(MealDietPill), findsOneWidget);
-      expect(find.byType(MealSingleOptionHint), findsNothing);
+      expect(_pillSegments(), 2);
       expect(_visible('Gemüse-Döner'), findsOneWidget);
       expect(_thumbOffset(tester), moreOrLessEquals(_thumbAt(0)));
 
