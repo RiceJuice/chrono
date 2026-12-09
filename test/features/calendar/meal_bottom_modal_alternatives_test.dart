@@ -322,6 +322,11 @@ void main() {
       expect(_visible('Jägerschnitzel'), findsOneWidget);
     });
 
+    test('Pille sitzt knapp über der Home-Leiste', () {
+      expect(mealControlBottomGap(34), 18);
+      expect(mealControlBottomGap(0), kMealControlMinBottomGap);
+    });
+
     testWidgets('Mindesthöhe: Pille unten mit Abstand zur Home-Leiste', (
       tester,
     ) async {
@@ -335,7 +340,7 @@ void main() {
       final modal = tester.getRect(find.byType(MealBottomModal));
       final pill = tester.getRect(find.byType(MealDietPill));
       expect(modal.height, greaterThanOrEqualTo(600));
-      expect(modal.bottom - pill.bottom, kMealControlBottomGap);
+      expect(modal.bottom - pill.bottom, mealControlBottomGap(0));
       expect(pill.height, kMealDietPillHeight);
     });
 

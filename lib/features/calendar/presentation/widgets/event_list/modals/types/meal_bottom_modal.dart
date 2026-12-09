@@ -42,9 +42,22 @@ const double _kGapTitleTime = AppSpacing.xs;
 const double _kGapTimeDescription = AppSpacing.m;
 const double _kPageBottom = AppSpacing.l;
 
-/// Abstand zwischen Inhalt und Pille sowie zwischen Pille und Home-Leiste.
+/// Abstand zwischen Inhalt und Pille.
 const double kMealControlTopGap = AppSpacing.s;
-const double kMealControlBottomGap = 4;
+
+/// Unterer Teil der Safe Area, den die Home-Leiste selbst belegt
+/// (iPhone: Leiste etwa 8 bis 13 pt über dem Rand, plus Luft).
+const double kMealHomeIndicatorBand = 16;
+
+/// Mindestabstand der Pille zum unteren Rand.
+const double kMealControlMinBottomGap = AppSpacing.s;
+
+/// Abstand der Pillen-Unterkante zum Sheet-Rand: knapp über der Home-Leiste
+/// statt über der ganzen Safe Area.
+double mealControlBottomGap(double homeIndicatorInset) => math.max(
+  homeIndicatorInset - kMealHomeIndicatorBand,
+  kMealControlMinBottomGap,
+);
 
 /// Wie weit der Anstupser die Seite anwischt.
 const double kMealPagerNudgeDistance = 46;
@@ -357,7 +370,7 @@ class _MealBottomModalState extends ConsumerState<MealBottomModal>
   Widget build(BuildContext context) {
     final alternatives = watchMealAlternatives(ref, widget.entry);
     final showMealImages = ref.watch(showMealImagesProvider);
-    final bottomGap = _homeIndicatorInset(context) + kMealControlBottomGap;
+    final bottomGap = mealControlBottomGap(_homeIndicatorInset(context));
 
     return LayoutBuilder(
       builder: (context, constraints) {
