@@ -59,6 +59,14 @@
 - Push den Commit zum konfigurierten GitHub-Upstream, wenn der aktuelle Branch und sein Upstream eindeutig sind und der Push ohne Force-Push möglich ist.
 - Führe niemals einen Force-Push aus und ändere oder überschreibe keine vorhandenen Commits. Wenn der Branch detached ist, kein klarer Upstream besteht oder der Push nicht sicher zugeordnet werden kann, erstelle keinen Push und melde kurz, was dafür fehlt.
 
+## Xcode-Cloud-Builds auf dem Forschungsbranch
+
+- Auf `study/chrono-neu` startet Xcode Cloud nur, wenn sich die Datei `ios/ci_scripts/BUILD_TRIGGER` ändert. Normale Commits lösen keinen Build aus.
+- Löse einen Build nur aus, wenn eine Aufgabe vollständig umgesetzt und geprüft ist (`flutter analyze` ohne neue Errors oder Warnings, passende Tests grün) oder wenn der Mensch ausdrücklich einen Build verlangt. Zwischenstände lösen keinen Build aus.
+- Zum Auslösen überschreibst du `ios/ci_scripts/BUILD_TRIGGER` mit genau einer Zeile im Format `<ISO-Zeitstempel> <kurzer Commit-Hash des letzten Inhalts-Commits> <Kurzbeschreibung>`. Committe das als eigenen Commit `chore(ci): trigger build – <Kurzbeschreibung>` und pushe ihn ohne Force-Push zum Forschungsbranch.
+- Ändere die Trigger-Datei nie nebenbei in anderen Commits.
+- Nenne im Abschlussbericht unter **Commits**, ob ein Build ausgelöst wurde.
+
 ## Abschlussbericht
 
 - Gliedere jeden Abschlussbericht in dieser Reihenfolge und halte ihn knapp:
