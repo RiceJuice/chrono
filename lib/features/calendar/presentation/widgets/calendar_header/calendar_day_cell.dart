@@ -25,7 +25,8 @@ class CalendarDayMarkerDots extends StatelessWidget {
 
   /// Punkte liegen auf der Auswahl-Fläche: ein schmaler weißer Ring hält
   /// sie sichtbar, auch wenn ihre Farbe der Fläche gleicht (Chor-Beige auf
-  /// der Auswahl). Ohne Termine steht dort ein weißer Platzhalter-Punkt.
+  /// der Auswahl). Ohne Termine steht dort ein durchscheinender
+  /// Platzhalter-Punkt.
   final bool onSelection;
 
   @override
@@ -35,7 +36,7 @@ class CalendarDayMarkerDots extends StatelessWidget {
     var ringColor = onSelection ? selectionDot : null;
     if (colors.isEmpty) {
       if (!onSelection) return const SizedBox.shrink();
-      colors = [selectionDot];
+      colors = [CalendarPresentationTheme.selectedDayEmptyDotColor(context)];
       ringColor = null;
     }
     final label = marker?.multiDay?.semanticsLabel;
