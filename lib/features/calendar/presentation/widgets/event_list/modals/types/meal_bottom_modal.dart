@@ -46,8 +46,9 @@ const double _kPageBottom = AppSpacing.l;
 const double kMealControlTopGap = AppSpacing.s;
 
 /// Unterer Teil der Safe Area, den die Home-Leiste selbst belegt
-/// (iPhone: Leiste etwa 8 bis 13 pt über dem Rand, plus Luft).
-const double kMealHomeIndicatorBand = 16;
+/// (iPhone: Leiste etwa 8 bis 13 pt über dem Rand); darüber bleibt
+/// genug Luft, damit Pille und Systemgeste sich nicht ins Gehege kommen.
+const double kMealHomeIndicatorBand = 6;
 
 /// Mindestabstand der Pille zum unteren Rand.
 const double kMealControlMinBottomGap = AppSpacing.s;

@@ -323,7 +323,7 @@ void main() {
     });
 
     test('Pille sitzt knapp über der Home-Leiste', () {
-      expect(mealControlBottomGap(34), 18);
+      expect(mealControlBottomGap(34), 28);
       expect(mealControlBottomGap(0), kMealControlMinBottomGap);
     });
 
