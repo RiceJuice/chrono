@@ -64,6 +64,13 @@ class CalendarPresentationTheme {
         : const Color(0xFF29509E);
   }
 
+  /// Punkt auf der Auswahl-Fläche: Platzhalter am ausgewählten Tag ohne
+  /// Termine und Ring um farbige Punkte. In beiden Modi weiß, weil die
+  /// Auswahl-Fläche immer das helle Chrono-Beige ist.
+  static Color selectedDayDotColor(BuildContext context) {
+    return Colors.white;
+  }
+
   static Color vacationRangeFill(BuildContext context) {
     return vacationRangeBarColor(context);
   }

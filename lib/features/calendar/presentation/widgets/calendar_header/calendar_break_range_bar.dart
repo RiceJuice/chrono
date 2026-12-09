@@ -2,7 +2,8 @@ import 'package:chronoapp/core/time/app_date_time.dart';
 import 'package:flutter/material.dart';
 
 import '../../../domain/models/calendar_entry.dart';
-import 'calendar_day_marker_pill.dart';
+import 'calendar_day_cell.dart';
+import 'calendar_day_markers.dart';
 import '../calendar_week_layout_tokens.dart';
 
 enum CalendarBreakRangeSegment { single, start, middle, end }
@@ -63,18 +64,29 @@ Map<DateTime, CalendarBreakRangeSegment> buildBreakRangeSegmentsFromDays(
   return segments;
 }
 
-/// Volle Tageszelle mit optionalem Ferien-Balken als Hintergrund-Layer.
+/// Volle Tageszelle mit optionalem Ferien-Balken und der Linie eines
+/// mehrtägigen Termins als Hintergrund-Layer unter [child].
 class CalendarDayVacationShell extends StatelessWidget {
   const CalendarDayVacationShell({
     required this.breakRangeSegment,
     required this.breakRangeColor,
     required this.child,
+    this.multiDayMarker,
+    this.markerColorResolver,
+    this.connectorBleed = 0,
     super.key,
   });
 
   final CalendarBreakRangeSegment? breakRangeSegment;
   final Color breakRangeColor;
   final Widget child;
+
+  /// Mehrtägiger Termin dieses Tages; zeichnet die Verbindungslinie.
+  final CalendarMultiDayMarker? multiDayMarker;
+  final CalendarMarkerColorResolver? markerColorResolver;
+
+  /// Wie weit die Linie über den Zellrand hinausläuft (Zellabstand).
+  final double connectorBleed;
 
   @override
   Widget build(BuildContext context) {
@@ -87,6 +99,12 @@ class CalendarDayVacationShell extends StatelessWidget {
           CalendarBreakRangeBar(
             segment: breakRangeSegment!,
             color: breakRangeColor,
+          ),
+        if (multiDayMarker != null && markerColorResolver != null)
+          CalendarMultiDayConnector(
+            marker: multiDayMarker!,
+            colorResolver: markerColorResolver!,
+            bleed: connectorBleed,
           ),
         child,
       ],
