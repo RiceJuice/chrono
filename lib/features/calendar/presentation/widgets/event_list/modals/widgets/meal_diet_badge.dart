@@ -21,6 +21,9 @@ String mealDietSfSymbol(MealDietKind kind) => switch (kind) {
   MealDietKind.unknown => 'fork.knife',
 };
 
+/// Innenabstand oben und unten plus Rand des Badges.
+const double kMealDietBadgeVerticalChrome = 4 * 2 + 1.5 * 2;
+
 /// Kennzeichnung im Foto oben links: Symbol und Text aus dem Diät-Feld.
 ///
 /// Bei [MealDietKind.unknown] erscheint nichts.

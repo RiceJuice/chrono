@@ -115,8 +115,10 @@ Schema `study_backup` (nur `postgres`, keine Rechte für `anon`/
   Speiseplan-Modal).
 - Testdaten: 53 der 60 Studien-Mahlzeiten (01.05.–31.07.2026) mit
   „Keine Einschränkung“ umgestellt, 50 auf `Mit Fleisch`, 3 auf `Mit Fisch`
-  (Fischstäbchen, Buffet mit Lachs, Fish and Chips). 7 Gerichte ohne Fleisch
-  und Fisch bleiben „Keine Einschränkung“ und zeigen kein Badge.
+  (Fischstäbchen, Buffet mit Lachs, Fish and Chips). Nachtrag 09.12.: die
+  „Zitronen-Kräuterpasta mit Grana Padano“ (18.05.2026 18:00) auf
+  `Vegetarisch`. Die übrigen 6 Gerichte ohne Fleisch und Fisch bleiben
+  „Keine Einschränkung“ und zeigen kein Badge.
 - Die App ordnet `Vegan` für Profil und Filter als vegetarisch,
   `Mit Fleisch`/`Mit Fisch` als „Keine Einschränkung“ ein.
 - Nebenwirkung: Ältere App-Versionen (main) kennen die neuen Werte nicht und

@@ -7,7 +7,7 @@ import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header
 import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/calendar_day_spring_interaction.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/calendar_header_entry_range.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/calendar_sliding_day_selection.dart';
-import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/calendar_day_marker_pill.dart';
+import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/calendar_day_markers.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/calendar_week_layout_tokens.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/week_schedule_navigation.dart';
 import 'package:flutter/material.dart';
@@ -219,12 +219,17 @@ class _WeekTimetableMobileDayHeaderState
                 final normalizedDay = normalizeCalendarDay(day);
                 final breakSegment = breakRangeByDate[normalizedDay];
 
+                // Mit gleitender Auswahl liegt die Linie mehrtägiger Termine
+                // hier, unter der Auswahl-Pille.
                 return Expanded(
                   child: Padding(
                     padding: const EdgeInsets.all(kCalendarDayCellMargin),
                     child: CalendarDayVacationShell(
                       breakRangeSegment: breakSegment,
                       breakRangeColor: vacationRangeColor,
+                      multiDayMarker: dayMarkersByDate[normalizedDay]?.multiDay,
+                      markerColorResolver: markerColorResolver,
+                      connectorBleed: kCalendarDayCellMargin,
                       child: const SizedBox.expand(),
                     ),
                   ),
@@ -264,6 +269,9 @@ class _WeekTimetableMobileDayHeaderState
                     : CalendarDayVacationShell(
                         breakRangeSegment: breakSegment,
                         breakRangeColor: vacationRangeColor,
+                        multiDayMarker: marker?.multiDay,
+                        markerColorResolver: markerColorResolver,
+                        connectorBleed: kCalendarDayCellMargin,
                         child: dayCell,
                       );
 
@@ -370,7 +378,7 @@ class _WeekTimetableMobileDayHeaderState
         marker: marker,
         isToday: isToday,
         colorResolver: markerColorResolver,
-        showEmptyPill: showSelected,
+        onSelection: showSelected,
         dayNumberColor: showSelected
             ? (holidayColor ?? (isToday ? todayAccent : scheme.onPrimary))
             : holidayColor,

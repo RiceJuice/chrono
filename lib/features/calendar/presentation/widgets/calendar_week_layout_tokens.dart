@@ -8,10 +8,17 @@ const double kCalendarTabletBreakpoint = 900;
 /// Breite der linken Spalne: Zeitachse im Raster und Ausgleich im Kalender-Header.
 const double kCalendarTimelineGutterWidth = 56;
 
-/// Gemeinsame Maße für Tageszellen und Marker-Pillen (TableCalendar + mobiler Wochenkopf).
-const double kCalendarDayMarkerBottomOffset = 1.0;
-const double kCalendarDayMarkerWidth = 24.0;
-const double kCalendarDayMarkerHeight = 6.0;
+/// Gemeinsame Maße der Tagesmarkierungen (TableCalendar + mobiler Wochenkopf).
+///
+/// Punktmitte über dem unteren Zellrand; entspricht der Mitte der früheren
+/// Tages-Pille (1 pt Abstand + halbe Höhe von 9 pt).
+const double kCalendarDayMarkerCenterFromBottom = 5.5;
+const double kCalendarDayMarkerDotDiameter = 6.0;
+const double kCalendarDayMarkerDotSpacing = 3.0;
+
+/// Linie zwischen den Punkten eines mehrtägigen Termins.
+const double kCalendarDayMarkerLineThickness = 1.5;
+const double kCalendarDayMarkerLineGap = 2.0;
 
 const double kCalendarSelectedDayBoxSize = 36.5;
 const double kCalendarSelectedDayContainerOffsetY = -2.0;

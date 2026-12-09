@@ -64,6 +64,19 @@ class CalendarPresentationTheme {
         : const Color(0xFF29509E);
   }
 
+  /// Ring um farbige Punkte auf der Auswahl-Fläche. In beiden Modi weiß,
+  /// weil die Auswahl-Fläche immer das helle Chrono-Beige ist.
+  static Color selectedDayDotColor(BuildContext context) {
+    return Colors.white;
+  }
+
+  /// Platzhalter-Punkt am ausgewählten Tag ohne Termine in der
+  /// Hintergrundfarbe des Kalenderkopfs (`surfaceContainer`, siehe
+  /// `CalendarHeader`): wirkt wie ein Loch in der Auswahl-Fläche.
+  static Color selectedDayEmptyDotColor(BuildContext context) {
+    return Theme.of(context).colorScheme.surfaceContainer;
+  }
+
   static Color vacationRangeFill(BuildContext context) {
     return vacationRangeBarColor(context);
   }

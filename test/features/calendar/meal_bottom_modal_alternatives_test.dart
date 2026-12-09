@@ -78,6 +78,7 @@ Future<void> _pump(
   bool nudge = false,
   bool disableAnimations = false,
   double height = 800,
+  double minHeight = 0,
   ValueChanged<String>? onVisible,
 }) {
   return tester.pumpWidget(
@@ -113,6 +114,7 @@ Future<void> _pump(
                 child: MealBottomModal(
                   entry: entry,
                   onVisibleEntryIdChanged: onVisible,
+                  minHeight: minHeight,
                 ),
               ),
             ),
@@ -132,6 +134,12 @@ final _thumb = find.byKey(const ValueKey('meal-diet-pill-thumb'));
 double _thumbOffset(WidgetTester tester) =>
     tester.getTopLeft(_thumb).dx -
     tester.getTopLeft(find.byType(MealDietPill)).dx;
+
+/// Anzahl der Symbole in der Pille (= Gerichte zur Auswahl).
+int _pillSegments() => find
+    .descendant(of: find.byType(MealDietPill), matching: find.byType(Icon))
+    .evaluate()
+    .length;
 
 double _thumbAt(int index) =>
     kMealDietPillInset + index * kMealDietPillSegmentWidth;
@@ -305,11 +313,30 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('eine Alternative: keine Pille', (tester) async {
+    testWidgets('nur ein Gericht: Pille mit genau einem Symbol', (
+      tester,
+    ) async {
       await _pump(tester, entry: _schnitzel, dayEntries: [_schnitzel]);
       await tester.pump();
-      expect(find.byType(MealDietPill), findsNothing);
+      expect(_pillSegments(), 1);
       expect(_visible('Jägerschnitzel'), findsOneWidget);
+    });
+
+    testWidgets('Mindesthöhe: Pille unten mit Abstand zur Home-Leiste', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        entry: _schnitzel,
+        dayEntries: [_schnitzel, _zucchini],
+        minHeight: 600,
+      );
+      await tester.pump();
+      final modal = tester.getRect(find.byType(MealBottomModal));
+      final pill = tester.getRect(find.byType(MealDietPill));
+      expect(modal.height, greaterThanOrEqualTo(600));
+      expect(modal.bottom - pill.bottom, kMealControlBottomGap);
+      expect(pill.height, kMealDietPillHeight);
     });
 
     testWidgets('Anstupser wischt kurz an und federt zurück', (tester) async {
@@ -469,6 +496,166 @@ void main() {
       expect(tight.photoHeight, greaterThanOrEqualTo(kMealPhotoMinHeight));
       expect(veryTight.photoHeight, kMealPhotoMinHeight);
       expect(veryTight.descriptionLines, lessThan(kMealDescriptionMaxLines));
+    });
+  });
+
+  // Testtage der Hauptstudie (Daten wie in Supabase, Stand 09.12.2026).
+  group('Testtage 18.05. und 19.05.2026', () {
+    CalendarEntry day(
+      String id,
+      String name,
+      String diet,
+      int day,
+      int hour,
+      int minute,
+      String description,
+    ) => CalendarEntry(
+      id: id,
+      eventName: name,
+      description: description,
+      startTime: DateTime(2026, 5, day, hour, minute),
+      endTime: DateTime(2026, 5, day, hour + 1),
+      accentColor: Colors.orange,
+      type: CalendarEntryType.meal,
+      diet: BackendDietCodec.fromBackend(diet),
+      dietKind: MealDietKindCodec.fromBackend(diet),
+    );
+
+    final doener = day(
+      '4e716d6f',
+      'Hähnchen-Döner mit Tsatziki und griechischem Salat',
+      'Mit Fleisch',
+      18,
+      12,
+      50,
+      'Tagessuppe; Döner mit Hähnchen Kebab, Eisbergsalat, Weichkäse und '
+          'Tsatziki, dazu eine griechische Salatbar; Dessert: Naturjoghurt '
+          'mit Honigsahne',
+    );
+    final pasta = day(
+      '29e0c292',
+      'Zitronen-Kräuterpasta mit Grana Padano',
+      'Vegetarisch',
+      18,
+      18,
+      0,
+      'Cremige Zitronen – Kräuterpasta mit Grana Padano und einer großen '
+          'Salatauswahl',
+    );
+    final flammkuchen = day(
+      '00ff27c2',
+      'Vegetarischer Kartoffelflammkuchen',
+      'Vegetarisch',
+      19,
+      12,
+      50,
+      'Tagessuppe; Kartoffelflammkuchen mit Schmand, Frühlingszwiebeln und '
+          'Salate vom Buffet; Dessert: Schaumkuss',
+    );
+    final holzfaeller = day(
+      '57dd8b56',
+      'Holzfällerbrot mit Raclette-Käse',
+      'Keine Einschränkung',
+      19,
+      18,
+      0,
+      'Holzfällerbrot mit Raclette Käse, dazu Salatbuffet',
+    );
+    final may18 = [doener, pasta];
+    final may19 = [flammkuchen, holzfaeller];
+
+    Finder badge(String text) => find.descendant(
+      of: find.byType(MealDietBadge),
+      matching: find.text(text),
+    );
+
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('18.05. mittags: nur Fleisch, als einziges Gericht '
+          'erkennbar (Schrift ${scale}x)', (tester) async {
+        await _pump(
+          tester,
+          entry: doener,
+          dayEntries: may18,
+          diets: const ['vegetarisch'],
+          textScale: scale,
+          height: 700,
+          minHeight: 506,
+        );
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        expect(badge('Mit Fleisch'), findsOneWidget);
+        expect(_pillSegments(), 1);
+      });
+
+      testWidgets('19.05. mittags: nur vegetarisch, keine Fleischoption '
+          '(Schrift ${scale}x)', (tester) async {
+        await _pump(
+          tester,
+          entry: flammkuchen,
+          dayEntries: may19,
+          diets: const ['keine einschränkung'],
+          textScale: scale,
+          height: 700,
+          minHeight: 506,
+        );
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        expect(badge('Vegetarisch'), findsOneWidget);
+        expect(_pillSegments(), 1);
+      });
+    }
+
+    testWidgets('Abendessen zählt nicht als Alternative zum Mittagessen', (
+      tester,
+    ) async {
+      await _pump(tester, entry: pasta, dayEntries: may18);
+      await tester.pump();
+      expect(badge('Vegetarisch'), findsOneWidget);
+      expect(_pillSegments(), 1);
+
+      await _pump(tester, entry: holzfaeller, dayEntries: may19);
+      await tester.pump();
+      expect(find.byType(MealDietBadge), findsOneWidget);
+      expect(badge('Vegetarisch'), findsNothing);
+      expect(_pillSegments(), 1);
+    });
+
+    testWidgets('18.05. mit ergänzter vegetarischer Alternative: Pille, '
+        'Start nach Einstellung', (tester) async {
+      final veggie = day(
+        'neu',
+        'Gemüse-Döner',
+        'Vegetarisch',
+        18,
+        12,
+        50,
+        'Döner mit Falafel',
+      );
+      await _pump(
+        tester,
+        entry: doener,
+        dayEntries: [...may18, veggie],
+        diets: const ['vegetarisch'],
+        minHeight: 506,
+      );
+      await tester.pump();
+      expect(_pillSegments(), 2);
+      expect(_visible('Gemüse-Döner'), findsOneWidget);
+      expect(_thumbOffset(tester), moreOrLessEquals(_thumbAt(0)));
+
+      await tester.tapAt(
+        tester.getTopLeft(find.byType(MealDietPill)) +
+            Offset(_thumbAt(1) + 20, kMealDietPillHeight / 2),
+      );
+      await tester.pumpAndSettle();
+      expect(_visible('Hähnchen-Döner'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('meal-page-4e716d6f')),
+          matching: find.text('Mit Fleisch'),
+        ),
+        findsOneWidget,
+      );
     });
   });
 }

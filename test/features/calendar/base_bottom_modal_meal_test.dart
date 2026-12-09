@@ -95,6 +95,11 @@ void main() {
     return box.color;
   }
 
+  int segments() => find
+      .descendant(of: find.byType(MealDietPill), matching: find.byType(Icon))
+      .evaluate()
+      .length;
+
   String adminEntryId(WidgetTester tester) =>
       tester.widget<AdminEditButton>(find.byType(AdminEditButton)).entry.id;
 
@@ -102,8 +107,7 @@ void main() {
     tester,
   ) async {
     await pump(tester, _schnitzel, [_schnitzel]);
-    expect(find.byType(MealPager), findsNothing);
-    expect(find.byType(MealDietPill), findsNothing);
+    expect(segments(), 1);
     expect(find.text('Jägerschnitzel'), findsOneWidget);
     expect(sheetColor(tester), AppTheme.light.colorScheme.surface);
     expect(adminEntryId(tester), 'r');
@@ -118,8 +122,9 @@ void main() {
     expect(sheetColor(tester), AppTheme.light.colorScheme.surface);
     final modal = tester.getRect(find.byType(BaseBottomModal));
     final pill = tester.getRect(find.byType(MealDietPill));
-    expect(modal.height, lessThan(400));
-    expect(modal.bottom - pill.bottom, lessThan(30));
+    // Mindesthöhe 60 % des Displays, Pille knapp über der Home-Leiste.
+    expect(modal.height, greaterThanOrEqualTo(600 * 0.6));
+    expect(modal.bottom - pill.bottom, lessThan(20));
   });
 
   testWidgets('Bearbeiten sitzt oben rechts und folgt der '
@@ -150,7 +155,7 @@ void main() {
 
     dayEntries.add([_zucchini]);
     await tester.pumpAndSettle();
-    expect(find.byType(MealPager), findsNothing);
+    expect(segments(), 1);
     expect(adminEntryId(tester), 'v');
   });
 }

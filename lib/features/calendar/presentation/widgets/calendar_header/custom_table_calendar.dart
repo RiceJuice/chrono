@@ -9,7 +9,7 @@ import '../../providers/calendar_providers.dart';
 import '../../theme/calendar_presentation_theme.dart';
 import 'calendar_break_range_bar.dart';
 import 'calendar_day_cell.dart';
-import 'calendar_day_marker_pill.dart';
+import 'calendar_day_markers.dart';
 import 'calendar_header_entry_range.dart';
 import 'calendar_day_spring_interaction.dart';
 import 'week_timetable_mobile_day_header.dart';
@@ -47,8 +47,8 @@ class _CustomTableCalendarState extends ConsumerState<CustomTableCalendar> {
 
   bool get _dayInteractionEnabled => !widget.weekTimetableMode;
 
-  /// Tages-Snap (Phone-Portrait): runde Auswahlbox + leere Pille.
-  /// Wochen-Snap (Landscape/Tablet): nur normale Zellen, Pillen außer am Auswahltag.
+  /// Tages-Snap (Phone-Portrait): runde Auswahlbox.
+  /// Wochen-Snap (Landscape/Tablet): nur normale Zellen.
   bool _showSelectedDayIndicator(BuildContext context) {
     if (!widget.weekTimetableMode) return true;
     return weekSchedulePanStrideFor(context) == WeekSchedulePanStride.day;
@@ -132,7 +132,7 @@ class _CustomTableCalendarState extends ConsumerState<CustomTableCalendar> {
           data: (days) => days.map(normalizeCalendarDay).toSet(),
           orElse: () => const <DateTime>{},
         );
-    // Pill colour rule: as soon as the user has more than one choir active
+    // Dot colour rule: as soon as the user has more than one choir active
     // in the calendar filter, choir- *and* event-type segments are tinted
     // by their associated choir so the user can tell different choirs
     // apart at a glance. With a single (or no) choir selected, the plain
@@ -155,6 +155,13 @@ class _CustomTableCalendarState extends ConsumerState<CustomTableCalendar> {
       context,
     );
 
+    // Tage des Nachbarmonats im Monatsraster bleiben ohne Markierung; die
+    // Linie eines mehrtägigen Termins endet dort am Zellrand.
+    bool isOutsideVisibleMonth(DateTime day, DateTime pageFocusedDay) {
+      return widget.calendarFormat == CalendarFormat.month &&
+          !_isSameMonth(day, pageFocusedDay);
+    }
+
     CalendarBreakRangeSegment? breakSegmentFor(DateTime day) {
       return breakRangeByDate[normalizeCalendarDay(day)];
     }
@@ -162,10 +169,13 @@ class _CustomTableCalendarState extends ConsumerState<CustomTableCalendar> {
     Widget wrapWithVacationShell({
       required DateTime day,
       required Widget child,
+      CalendarDayMarkerData? marker,
     }) {
       return CalendarDayVacationShell(
         breakRangeSegment: breakSegmentFor(day),
         breakRangeColor: vacationRangeColor,
+        multiDayMarker: marker?.multiDay,
+        markerColorResolver: markerColorResolver,
         child: child,
       );
     }
@@ -231,18 +241,22 @@ class _CustomTableCalendarState extends ConsumerState<CustomTableCalendar> {
         rightChevronVisible: false,
       ),
       calendarBuilders: CalendarBuilders(
+        // Punkte und Linie zeichnen die Tageszellen selbst. Hier steht nur
+        // die Ansage des mehrtägigen Termins: TableCalendar ersetzt die
+        // Semantik der Zelle durch das Datum.
         markerBuilder: (context, day, events) {
-          if (isSameDay(day, selectedDay) && showSelectedDayIndicator) {
+          final marker = events.isEmpty ? null : events.first;
+          final multiDay = marker is CalendarDayMarkerData
+              ? marker.multiDay
+              : null;
+          if (multiDay == null || isOutsideVisibleMonth(day, focusedDay)) {
             return const SizedBox.shrink();
           }
-          if (events.isEmpty) return null;
-          final marker = events.first;
-          if (marker is! CalendarDayMarkerData || marker.segments.isEmpty) {
-            return null;
-          }
-          return CalendarDayMarkerSlot(
-            marker: marker,
-            colorResolver: markerColorResolver,
+          return Positioned.fill(
+            child: Semantics(
+              label: multiDay.semanticsLabel,
+              child: const SizedBox.expand(),
+            ),
           );
         },
         defaultBuilder: (context, day, focusedDay) {
@@ -252,6 +266,7 @@ class _CustomTableCalendarState extends ConsumerState<CustomTableCalendar> {
           return _wrapDayInteraction(
             wrapWithVacationShell(
               day: day,
+              marker: marker,
               child: CalendarDayNumberCell(
                 day: day,
                 marker: marker,
@@ -308,6 +323,7 @@ class _CustomTableCalendarState extends ConsumerState<CustomTableCalendar> {
           return _wrapDayInteraction(
             wrapWithVacationShell(
               day: day,
+              marker: marker,
               child: CalendarDaySelectionAppear(
                 day: day,
                 child: CalendarSelectedDayCell(
@@ -326,12 +342,15 @@ class _CustomTableCalendarState extends ConsumerState<CustomTableCalendar> {
           if (isSameDay(day, selectedDay) && showSelectedDayIndicator) {
             return null;
           }
-          final marker = dayMarkersByDate[normalizeCalendarDay(day)];
+          final marker = isOutsideVisibleMonth(day, focusedDay)
+              ? null
+              : dayMarkersByDate[normalizeCalendarDay(day)];
           final normalizedDay = normalizeCalendarDay(day);
           final isHoliday = holidayDays.contains(normalizedDay);
           return _wrapDayInteraction(
             wrapWithVacationShell(
               day: day,
+              marker: marker,
               child: CalendarDayNumberCell(
                 day: day,
                 marker: marker,

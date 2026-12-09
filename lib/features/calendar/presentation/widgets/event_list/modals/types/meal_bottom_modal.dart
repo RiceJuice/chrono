@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:chronoapp/core/database/backend_enums.dart';
 import 'package:chronoapp/core/haptics/app_haptics.dart';
 import 'package:chronoapp/core/theme/theme_tokens.dart';
 import 'package:chronoapp/features/calendar/domain/calendar_entry_time_rows.dart';
@@ -23,6 +24,12 @@ import 'package:google_fonts/google_fonts.dart';
 /// Admin-Schaltfläche (6 px Rand).
 const double kMealPageTopWithoutPhoto = 52;
 
+/// Oberkante des Badges ohne Foto (unter dem Griff).
+const double kMealBadgeTopWithoutPhoto = 20;
+
+/// Mindesthöhe des Speiseplan-Modals als Anteil der Displayhöhe.
+const double kMealModalMinHeightFraction = 0.6;
+
 /// Fotohöhe im Normalfall und kleinste Fotohöhe bei großer Schrift.
 const double kMealPhotoHeight = kBottomModalImagesPanelHeight;
 const double kMealPhotoMinHeight = 120;
@@ -34,7 +41,10 @@ const double _kGapAfterTop = AppSpacing.m;
 const double _kGapTitleTime = AppSpacing.xs;
 const double _kGapTimeDescription = AppSpacing.m;
 const double _kPageBottom = AppSpacing.l;
-const double _kPillBottom = AppSpacing.m;
+
+/// Abstand zwischen Inhalt und Pille sowie zwischen Pille und Home-Leiste.
+const double kMealControlTopGap = AppSpacing.s;
+const double kMealControlBottomGap = 4;
 
 /// Wie weit der Anstupser die Seite anwischt.
 const double kMealPagerNudgeDistance = 46;
@@ -91,6 +101,23 @@ double _textHeight(
   return height;
 }
 
+/// Höhe des Kopfbereichs ohne Foto (Badge wächst mit der Schrift).
+double _topWithoutPhoto(BuildContext context, CalendarEntry entry) {
+  final label = entry.dietKind.badgeLabel;
+  if (label == null) return kMealPageTopWithoutPhoto;
+  final badge =
+      _textHeight(
+        context,
+        label,
+        Theme.of(
+          context,
+        ).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
+        double.infinity,
+      ) +
+      kMealDietBadgeVerticalChrome;
+  return math.max(kMealPageTopWithoutPhoto, kMealBadgeTopWithoutPhoto + badge);
+}
+
 /// Legt Fotohöhe und Beschreibungszeilen fest, damit die Seite in
 /// [maxHeight] passt: zuerst schrumpft das Foto (bis [kMealPhotoMinHeight]),
 /// dann werden es weniger Zeilen (bis eine).
@@ -114,7 +141,7 @@ MealPagePlan planMealPage({
         textWidth,
       ) +
       _kPageBottom +
-      (showImage ? 0 : kMealPageTopWithoutPhoto);
+      (showImage ? 0 : _topWithoutPhoto(context, entry));
 
   double descriptionHeight(int lines) => description.isEmpty
       ? 0
@@ -169,9 +196,13 @@ class MealBottomModal extends ConsumerStatefulWidget {
     super.key,
     required this.entry,
     this.onVisibleEntryIdChanged,
+    this.minHeight = 0,
   });
 
   final CalendarEntry entry;
+
+  /// Mindesthöhe des Modals (das Sheet geht mindestens so weit hoch).
+  final double minHeight;
 
   /// Meldet die Id des gerade sichtbaren Gerichts (für „Bearbeiten“).
   final ValueChanged<String>? onVisibleEntryIdChanged;
@@ -314,47 +345,33 @@ class _MealBottomModalState extends ConsumerState<MealBottomModal>
     _goTo(index);
   }
 
+  /// Abstand zur Home-Leiste: Das Sheet blendet die untere Safe Area aus,
+  /// deshalb direkt aus der View gelesen.
+  double _homeIndicatorInset(BuildContext context) {
+    final view = View.maybeOf(context);
+    if (view == null) return 0;
+    return view.viewPadding.bottom / view.devicePixelRatio;
+  }
+
   @override
   Widget build(BuildContext context) {
     final alternatives = watchMealAlternatives(ref, widget.entry);
     final showMealImages = ref.watch(showMealImagesProvider);
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final bottomGap = _homeIndicatorInset(context) + kMealControlBottomGap;
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         _width = width <= 0 ? 1 : width;
+        final multiple = alternatives.hasMultiple;
+        _entries = multiple ? alternatives.entries : [widget.entry];
 
-        if (!alternatives.hasMultiple) {
-          _entries = [widget.entry];
-          final available = constraints.maxHeight - bottomInset;
-          return Padding(
-            padding: EdgeInsets.only(bottom: bottomInset),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: math.max(0, available)),
-              child: ClipRect(
-                child: MealDetailPage(
-                  entry: widget.entry,
-                  plan: planMealPage(
-                    context: context,
-                    entry: widget.entry,
-                    width: width,
-                    maxHeight: available,
-                    showImage: _showImage(widget.entry, showMealImages),
-                  ),
-                ),
-              ),
-            ),
-          );
-        }
-
-        _entries = alternatives.entries;
-        if (!_positioned) {
+        if (multiple && !_positioned) {
           _positioned = true;
           _visibleId = _entries[alternatives.startIndex].id;
           _page.value = alternatives.startIndex.toDouble();
           _scheduleNudge(alternatives.startIndex);
-        } else if (_page.value > _entries.length - 1) {
+        } else if (multiple && _page.value > _entries.length - 1) {
           // Alternative entfallen: erst nach dem Frame begrenzen, nicht im
           // Build benachrichtigen.
           final last = (_entries.length - 1).toDouble();
@@ -363,47 +380,45 @@ class _MealBottomModalState extends ConsumerState<MealBottomModal>
           });
         }
 
-        final pillArea = AppSpacing.xs + kMealDietPillHeight + _kPillBottom;
-        final available = constraints.maxHeight - bottomInset - pillArea;
+        const controlHeight = kMealDietPillHeight;
+        final controlArea = kMealControlTopGap + controlHeight + bottomGap;
+        final available = constraints.maxHeight - controlArea;
 
-        return Padding(
-          padding: EdgeInsets.only(bottom: bottomInset),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: math.max(0, available)),
-                child: GestureDetector(
-                  behavior: HitTestBehavior.translucent,
-                  onHorizontalDragStart: (_) => _dragStart(),
-                  onHorizontalDragUpdate: (details) =>
-                      _dragBy(-details.primaryDelta! / _width),
-                  onHorizontalDragEnd: (details) => _dragEnd(
-                    -details.primaryVelocity! / _width,
-                    flingThreshold: 350 / _width,
-                  ),
-                  onHorizontalDragCancel: _dragCancel,
-                  child: MealPager(
-                    page: _page,
-                    children: [
-                      for (final entry in _entries)
-                        MealDetailPage(
-                          key: ValueKey<String>('meal-page-${entry.id}'),
-                          entry: entry,
-                          plan: planMealPage(
-                            context: context,
-                            entry: entry,
-                            width: width,
-                            maxHeight: available,
-                            showImage: _showImage(entry, showMealImages),
-                          ),
-                        ),
-                    ],
-                  ),
+        MealDetailPage page(CalendarEntry entry) => MealDetailPage(
+          key: ValueKey<String>('meal-page-${entry.id}'),
+          entry: entry,
+          plan: planMealPage(
+            context: context,
+            entry: entry,
+            width: width,
+            maxHeight: available,
+            showImage: _showImage(entry, showMealImages),
+          ),
+        );
+
+        final Widget content = multiple
+            ? GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onHorizontalDragStart: (_) => _dragStart(),
+                onHorizontalDragUpdate: (details) =>
+                    _dragBy(-details.primaryDelta! / _width),
+                onHorizontalDragEnd: (details) => _dragEnd(
+                  -details.primaryVelocity! / _width,
+                  flingThreshold: 350 / _width,
                 ),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              MealDietPill(
+                onHorizontalDragCancel: _dragCancel,
+                child: MealPager(
+                  page: _page,
+                  children: [for (final entry in _entries) page(entry)],
+                ),
+              )
+            : MealPager(
+                page: const AlwaysStoppedAnimation<double>(0),
+                children: [page(widget.entry)],
+              );
+
+        final Widget control = multiple
+            ? MealDietPill(
                 kinds: [for (final e in _entries) e.dietKind],
                 titles: [for (final e in _entries) e.eventName],
                 page: _page,
@@ -412,8 +427,39 @@ class _MealBottomModalState extends ConsumerState<MealBottomModal>
                 onDragUpdate: _dragBy,
                 onDragEnd: (velocity) => _dragEnd(velocity, flingThreshold: 6),
                 onDragCancel: _dragCancel,
+              )
+            // Nur ein Gericht: Pille mit genau einem Symbol (z. B. nur das
+            // Blatt), damit sofort klar ist, dass es keine Alternative gibt.
+            : MealDietPill(
+                kinds: [widget.entry.dietKind],
+                titles: [widget.entry.eventName],
+                page: const AlwaysStoppedAnimation<double>(0),
+                onSelect: (_) {},
+              );
+
+        // Mindesthöhe: Der Inhalt steht oben, die Pille (bzw. der Hinweis)
+        // unten mit festem Abstand zur Home-Leiste.
+        final minHeight = math.min(widget.minHeight, constraints.maxHeight);
+        return ConstrainedBox(
+          constraints: BoxConstraints(minHeight: minHeight),
+          child: Stack(
+            children: [
+              Padding(
+                padding: EdgeInsets.only(bottom: controlArea),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: math.max(0, available),
+                  ),
+                  child: content,
+                ),
               ),
-              const SizedBox(height: _kPillBottom),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: bottomGap,
+                height: controlHeight,
+                child: Center(child: control),
+              ),
             ],
           ),
         );
@@ -468,17 +514,21 @@ class MealDetailPage extends ConsumerWidget {
             ],
           )
         else
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              horizontal,
-              kMealPageTopWithoutPhoto - 28,
-              56,
-              0,
+          // Ohne Foto: Badge unter dem Griff, mindestens so tief wie die
+          // Admin-Schaltfläche, damit nichts überlappt.
+          ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: kMealPageTopWithoutPhoto,
             ),
-            child: SizedBox(
-              height: 28,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                horizontal,
+                kMealBadgeTopWithoutPhoto,
+                56,
+                0,
+              ),
               child: Align(
-                alignment: Alignment.centerLeft,
+                alignment: Alignment.bottomLeft,
                 child: MealDietBadge(kind: entry.dietKind),
               ),
             ),
