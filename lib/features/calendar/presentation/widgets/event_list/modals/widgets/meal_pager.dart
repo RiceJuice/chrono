@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -7,10 +6,10 @@ import 'package:flutter/widgets.dart';
 /// Seiten nebeneinander ohne Scrollable und ohne angeschnittene Nachbarseite.
 ///
 /// [page] ist die fortlaufende Position (0 = erste Seite). Jede Seite wird in
-/// ihrer natürlichen Höhe gelegt; die Höhe des Pagers liegt zwischen den
-/// Höhen der beiden gerade sichtbaren Seiten. So folgt sie beim Wischen der
-/// aktuellen Seite, und wächst eine Seite (zum Beispiel „Mehr anzeigen“),
-/// wächst der Pager mit.
+/// ihrer natürlichen Höhe gelegt und oben ausgerichtet; der Pager ist so hoch
+/// wie die höchste Seite. So bleibt das Sheet beim Wischen auf derselben Höhe
+/// und alle Seiten beginnen an derselben Oberkante. Wächst eine Seite (zum
+/// Beispiel „Mehr anzeigen“), wächst der Pager mit.
 ///
 /// Gesten verarbeitet der Pager nicht; die steuert der Elternteil über
 /// [page].
@@ -92,12 +91,7 @@ class RenderMealPager extends RenderBox
     return BoxConstraints.tightFor(width: width);
   }
 
-  double _lerpHeight(List<double> heights) {
-    final position = _position;
-    final lower = position.floor();
-    final upper = math.min(lower + 1, heights.length - 1);
-    return lerpDouble(heights[lower], heights[upper], position - lower)!;
-  }
+  double _pagerHeight(List<double> heights) => heights.reduce(math.max);
 
   @override
   Size computeDryLayout(covariant BoxConstraints constraints) {
@@ -108,7 +102,7 @@ class RenderMealPager extends RenderBox
       heights.add(child.getDryLayout(childConstraints).height);
       child = childAfter(child);
     }
-    final height = heights.isEmpty ? 0.0 : _lerpHeight(heights);
+    final height = heights.isEmpty ? 0.0 : _pagerHeight(heights);
     return constraints.constrain(Size(constraints.maxWidth, height));
   }
 
@@ -152,7 +146,7 @@ class RenderMealPager extends RenderBox
     }
 
     final position = _position;
-    size = constraints.constrain(Size(width, _lerpHeight(heights)));
+    size = constraints.constrain(Size(width, _pagerHeight(heights)));
 
     var index = 0;
     child = firstChild;
