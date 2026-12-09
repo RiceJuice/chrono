@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../../domain/models/calendar_entry.dart';
-import 'calendar_day_marker_pill.dart' show TimelineSegment;
+import 'calendar_day_markers.dart' show CalendarMarkerTone;
 import 'calendar_marker_color_palette.dart';
 
-/// Strategy that decides which colour a [TimelineSegment] is rendered with
-/// inside a `CalendarDayMarkerPill`.
+/// Strategy that decides which colour a [CalendarMarkerTone] is rendered with
+/// as a day-marker dot.
 ///
 /// Keeping the colour decision out of the widget lets us:
 ///   * Evolve the colouring rules (per-choir tinting, theming, accessibility
@@ -20,13 +20,13 @@ import 'calendar_marker_color_palette.dart';
 abstract class CalendarMarkerColorResolver {
   const CalendarMarkerColorResolver();
 
-  /// Returns the fill colour for [segment].
-  Color colorFor(TimelineSegment segment);
+  /// Returns the fill colour for [tone].
+  Color colorFor(CalendarMarkerTone tone);
 
-  /// Standard resolver used by the marker pills.
+  /// Standard resolver used by the day-marker dots.
   ///
   /// * [distinguishChoirs]: when `true`, choir-type **and** event-type
-  ///   segments are tinted by their [BackendChoir] using
+  ///   markers are tinted by their [BackendChoir] using
   ///   [CalendarMarkerColorPalette.byChoir]. When `false`, every segment
   ///   uses its plain per-type colour from [CalendarMarkerColorPalette.byType].
   ///   The caller decides the trigger — typically `true` once the user has
@@ -82,12 +82,12 @@ class ChoirAwareMarkerColorResolver extends CalendarMarkerColorResolver {
   }
 
   @override
-  Color colorFor(TimelineSegment segment) {
-    if (_shouldTintByChoir(segment.type)) {
-      final choirColor = palette.byChoir[segment.choir];
+  Color colorFor(CalendarMarkerTone tone) {
+    if (_shouldTintByChoir(tone.type)) {
+      final choirColor = palette.byChoir[tone.choir];
       if (choirColor != null) return choirColor;
     }
-    return palette.byType[segment.type] ?? palette.fallback;
+    return palette.byType[tone.type] ?? palette.fallback;
   }
 }
 
@@ -102,7 +102,7 @@ class TypeOnlyMarkerColorResolver extends CalendarMarkerColorResolver {
   final CalendarMarkerColorPalette palette;
 
   @override
-  Color colorFor(TimelineSegment segment) {
-    return palette.byType[segment.type] ?? palette.fallback;
+  Color colorFor(CalendarMarkerTone tone) {
+    return palette.byType[tone.type] ?? palette.fallback;
   }
 }

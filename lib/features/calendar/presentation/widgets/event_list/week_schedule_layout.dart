@@ -4,7 +4,7 @@ import 'package:chronoapp/core/time/app_date_time.dart';
 import 'package:chronoapp/features/calendar/domain/layout/school_track_lane_order.dart';
 import 'package:chronoapp/features/calendar/domain/calendar_entry_span.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
-import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/calendar_day_marker_pill.dart';
+import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/calendar_day_markers.dart';
 
 const double kWeekScheduleHourHeight = 72;
 const double kWeekScheduleAdjacentEntryGap = 2;
