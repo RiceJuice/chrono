@@ -44,7 +44,7 @@ const double _kPageBottom = AppSpacing.l;
 
 /// Abstand zwischen Inhalt und Pille sowie zwischen Pille und Home-Leiste.
 const double kMealControlTopGap = AppSpacing.s;
-const double kMealControlBottomGap = 28;
+const double kMealControlBottomGap = 4;
 
 /// Wie weit der Anstupser die Seite anwischt.
 const double kMealPagerNudgeDistance = 46;
@@ -380,9 +380,7 @@ class _MealBottomModalState extends ConsumerState<MealBottomModal>
           });
         }
 
-        final controlHeight = multiple
-            ? kMealDietPillHeight
-            : kMealSingleHintHeight;
+        const controlHeight = kMealDietPillHeight;
         final controlArea = kMealControlTopGap + controlHeight + bottomGap;
         final available = constraints.maxHeight - controlArea;
 
@@ -430,7 +428,14 @@ class _MealBottomModalState extends ConsumerState<MealBottomModal>
                 onDragEnd: (velocity) => _dragEnd(velocity, flingThreshold: 6),
                 onDragCancel: _dragCancel,
               )
-            : const MealSingleOptionHint();
+            // Nur ein Gericht: Pille mit genau einem Symbol (z. B. nur das
+            // Blatt), damit sofort klar ist, dass es keine Alternative gibt.
+            : MealDietPill(
+                kinds: [widget.entry.dietKind],
+                titles: [widget.entry.eventName],
+                page: const AlwaysStoppedAnimation<double>(0),
+                onSelect: (_) {},
+              );
 
         // Mindesthöhe: Der Inhalt steht oben, die Pille (bzw. der Hinweis)
         // unten mit festem Abstand zur Home-Leiste.
@@ -459,47 +464,6 @@ class _MealBottomModalState extends ConsumerState<MealBottomModal>
           ),
         );
       },
-    );
-  }
-}
-
-/// Höhe des Hinweises, wenn es nur ein Gericht gibt.
-const double kMealSingleHintHeight = 40;
-
-/// Hinweis an der Stelle der Pille: Zu dieser Mahlzeit gibt es nur ein
-/// Gericht (zum Beispiel keine Fleisch- oder keine vegetarische Alternative).
-class MealSingleOptionHint extends StatelessWidget {
-  const MealSingleOptionHint({super.key});
-
-  static const String label = 'Nur dieses Gericht, keine Alternative';
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final color = theme.colorScheme.onSurfaceVariant;
-    return Semantics(
-      label: label,
-      excludeSemantics: true,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: EventBottomModalTypography.contentHorizontal,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.info_outline, size: 18, color: color),
-            const SizedBox(width: AppSpacing.s),
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium?.copyWith(color: color),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

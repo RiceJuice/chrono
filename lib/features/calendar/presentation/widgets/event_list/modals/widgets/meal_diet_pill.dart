@@ -50,6 +50,9 @@ class MealDietPill extends StatelessWidget {
   /// Sprechbare Bezeichnung eines Gerichts, z. B. „Vegetarisch: Gemüsecurry“.
   String semanticLabel(int index) {
     final kind = kinds[index].badgeLabel ?? 'Gericht';
+    if (kinds.length == 1) {
+      return '$kind: ${titles[index]}, keine Alternative';
+    }
     return '$kind: ${titles[index]}';
   }
 
