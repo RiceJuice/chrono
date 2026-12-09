@@ -78,5 +78,6 @@
 
 ## TestFlight-Text im Abschlussbericht
 
-- Wenn du für die Aufgabe mindestens einen Commit erstellt hast, beende den Abschlussbericht immer mit einem Abschnitt „TestFlight – Was soll getestet werden?“. Gib den fertigen Text in einem eigenen Klartext-Codeblock zum direkten Kopieren an.
+- Schreibe den Abschnitt „TestFlight – Was soll getestet werden?“ nur, wenn für die Aufgabe tatsächlich ein neuer Build gestartet wurde (zum Beispiel über `ios/ci_scripts/BUILD_TRIGGER` oder einen Push, der nachweislich einen Build auslöst). Ohne neuen Build entfällt der Abschnitt vollständig, auch wenn Commits erstellt wurden.
+- Wurde ein Build gestartet, beende den Abschlussbericht mit diesem Abschnitt und gib den fertigen Text in einem eigenen Klartext-Codeblock zum direkten Kopieren an.
 - Schreibe kurz und verständlich für TestFlight-Tester. Fasse die sichtbaren Änderungen der Commits zusammen und nenne konkrete Schritte, wenn etwas gezielt getestet werden soll. Bei rein internen Änderungen gib einen kurzen, passenden Hinweis zum Build.
