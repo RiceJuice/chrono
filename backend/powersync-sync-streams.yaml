@@ -143,23 +143,23 @@ streams:
     auto_subscribe: true
     query: |
       SELECT
-        h.id,
-        h.profile_id,
-        h.class_name,
-        h.schooltrack,
-        h.subject_id,
-        h.lesson_date,
-        h.fragments,
-        h.fragment_hashes,
-        h.created_at,
-        h.updated_at
-      FROM homework_contributions h
+        homework_contributions.id,
+        homework_contributions.profile_id,
+        homework_contributions.class_name,
+        homework_contributions.schooltrack,
+        homework_contributions.subject_id,
+        homework_contributions.lesson_date,
+        homework_contributions.fragments,
+        homework_contributions.fragment_hashes,
+        homework_contributions.created_at,
+        homework_contributions.updated_at
+      FROM homework_contributions
       JOIN profiles p ON p.id = auth.user_id()
-      WHERE h.class_name = p.class_name
+      WHERE homework_contributions.class_name = p.class_name
         AND (
-          h.schooltrack IS NULL
+          homework_contributions.schooltrack IS NULL
           OR p.schooltrack IS NULL
-          OR h.schooltrack::text = p.schooltrack::text
+          OR homework_contributions.schooltrack::text = p.schooltrack::text
         )
 
   homework_tasks:
@@ -228,5 +228,5 @@ streams:
            FROM guardian_child_links
            WHERE guardian_id = auth.user_id()
              AND status = 'confirmed'
-             AND COALESCE((child_share_permissions->>'school')::boolean, false)
+             AND child_share_permissions->>'school' = 'true'
          )
