@@ -84,14 +84,14 @@ void main() {
     }
   });
 
-  test('Einstellung passt nicht zur angetippten Karte: Start = angetippte', () {
+  test('Einstellung passt nicht zur angetippten Karte: Start = passende', () {
     final result = resolveMealAlternatives(
       dayEntries: [regular, veggie],
       anchor: regular,
       preferredDiets: const ['vegetarisch'],
     );
     expect(_ids(result), ['v', 'r']);
-    expect(result.startIndex, 1);
+    expect(result.startIndex, 0);
   });
 
   test('unbekannte Ernährung zählt nicht als Alternative', () {

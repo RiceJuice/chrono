@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:chronoapp/core/database/backend_enums.dart';
 import 'package:chronoapp/core/theme/app_theme.dart';
-import 'package:chronoapp/core/widgets/chrono_segmented_switcher.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
 import 'package:chronoapp/features/calendar/event_editor/presentation/providers/is_admin_provider.dart';
 import 'package:chronoapp/features/calendar/event_editor/presentation/widgets/admin_edit_button.dart';
@@ -10,6 +9,8 @@ import 'package:chronoapp/features/calendar/presentation/providers/calendar_prov
 import 'package:chronoapp/features/calendar/presentation/providers/event_schedules_providers.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/meal_images_preference_provider.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/base_bottom_modal.dart';
+import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/meal_diet_pill.dart';
+import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/meal_pager.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -101,25 +102,27 @@ void main() {
     tester,
   ) async {
     await pump(tester, _schnitzel, [_schnitzel]);
-    expect(find.byType(PageView), findsNothing);
-    expect(find.byType(ChronoSegmentedSwitcher), findsNothing);
+    expect(find.byType(MealPager), findsNothing);
+    expect(find.byType(MealDietPill), findsNothing);
     expect(find.text('Jägerschnitzel'), findsOneWidget);
     expect(sheetColor(tester), AppTheme.light.colorScheme.surface);
     expect(adminEntryId(tester), 'r');
   });
 
-  testWidgets('zwei Alternativen: Umschalter und Seiten auf normalem Grund', (
-    tester,
-  ) async {
+  testWidgets('zwei Alternativen: Pille und Seiten auf normalem Grund, '
+      'Sheet so hoch wie der Inhalt', (tester) async {
     await pump(tester, _zucchini, [_schnitzel, _zucchini]);
-    expect(find.byType(PageView), findsOneWidget);
-    expect(find.byType(ChronoSegmentedSwitcher), findsOneWidget);
-    expect(find.text('Klassisch'), findsOneWidget);
-    expect(find.text('Vegetarisch'), findsOneWidget);
+    expect(find.byType(MealPager), findsOneWidget);
+    expect(find.byType(MealDietPill), findsOneWidget);
+    expect(find.byType(Scrollable), findsNothing);
     expect(sheetColor(tester), AppTheme.light.colorScheme.surface);
+    final modal = tester.getRect(find.byType(BaseBottomModal));
+    final pill = tester.getRect(find.byType(MealDietPill));
+    expect(modal.height, lessThan(400));
+    expect(modal.bottom - pill.bottom, lessThan(30));
   });
 
-  testWidgets('Bearbeiten sitzt oben rechts über dem Umschalter und folgt der '
+  testWidgets('Bearbeiten sitzt oben rechts und folgt der '
       'sichtbaren Seite; nach Wegfall der Alternative zurück auf die '
       'angetippte', (tester) async {
     await pump(tester, _zucchini, [_schnitzel, _zucchini]);
@@ -128,26 +131,26 @@ void main() {
     final modal = tester.getRect(find.byType(BaseBottomModal));
     expect(button.top - modal.top, 6);
     expect(modal.right - button.right, 6);
-    final switcher = tester.getRect(find.byType(ChronoSegmentedSwitcher));
-    expect(
-      button.bottom,
-      lessThanOrEqualTo(switcher.top),
-      reason: 'keine Überlappung',
-    );
 
-    await tester.fling(find.byType(PageView), const Offset(-300, 0), 1500);
+    await tester.fling(find.byType(MealPager), const Offset(-300, 0), 1500);
     await tester.pumpAndSettle();
     expect(adminEntryId(tester), 'r');
     expect(tester.getRect(find.byType(AdminEditButton)), button);
 
-    // Antippen des Umschalters blättert zurück.
-    await tester.tap(find.text('Vegetarisch'));
+    // Antippen der Pille blättert zurück.
+    await tester.tapAt(
+      tester.getTopLeft(find.byType(MealDietPill)) +
+          const Offset(
+            kMealDietPillInset + kMealDietPillSegmentWidth / 2,
+            kMealDietPillHeight / 2,
+          ),
+    );
     await tester.pumpAndSettle();
     expect(adminEntryId(tester), 'v');
 
     dayEntries.add([_zucchini]);
     await tester.pumpAndSettle();
-    expect(find.byType(PageView), findsNothing);
+    expect(find.byType(MealPager), findsNothing);
     expect(adminEntryId(tester), 'v');
   });
 }

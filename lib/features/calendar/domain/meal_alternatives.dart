@@ -34,7 +34,8 @@ class MealAlternatives {
 ///
 /// Reihenfolge: Gerichte, die zu [preferredDiets] passen (normalisierte
 /// Filterwerte wie „vegetarisch“), zuerst; sonst stabil nach Startzeit,
-/// Ernährung und Id.
+/// Ernährung und Id. Startseite ist das angetippte Gericht, außer es passt
+/// nicht zur Einstellung: dann das erste passende.
 MealAlternatives resolveMealAlternatives({
   required Iterable<CalendarEntry> dayEntries,
   required CalendarEntry anchor,
@@ -78,7 +79,12 @@ MealAlternatives resolveMealAlternatives({
     ...sorted.where((e) => !matches(e)),
   ];
 
-  final startIndex = ordered.indexWhere((e) => e.id == anchor.id);
+  // Startseite: das angetippte Gericht, solange es zur Ernährungseinstellung
+  // passt (oder keine gesetzt ist); sonst das erste passende Gericht.
+  var startIndex = ordered.indexWhere((e) => e.id == anchor.id);
+  if (preferred.isNotEmpty && !matches(anchor) && ordered.any(matches)) {
+    startIndex = 0;
+  }
   return MealAlternatives(
     entries: ordered,
     startIndex: startIndex < 0 ? 0 : startIndex,

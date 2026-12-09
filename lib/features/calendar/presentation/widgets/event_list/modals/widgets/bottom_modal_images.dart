@@ -34,6 +34,9 @@ class BottomModalImages extends StatefulWidget {
   /// Wird mit dem Karussell-Padding zum inneren Clip-Radius umgerechnet.
   final double? imageOuterBorderRadius;
 
+  /// Höhe der Bildleiste; Standard [kBottomModalImagesPanelHeight].
+  final double panelHeight;
+
   const BottomModalImages({
     super.key,
     required this.entry,
@@ -41,17 +44,18 @@ class BottomModalImages extends StatefulWidget {
     this.clipTopCorners = false,
     this.showHandle = false,
     this.imageOuterBorderRadius,
+    this.panelHeight = kBottomModalImagesPanelHeight,
   });
 
   @override
   State<BottomModalImages> createState() => _BottomModalImagesState();
 }
 
-const double _kModalDetailPanelHeight = 260;
+/// Standardhöhe der Bildleiste im Detail-Modal.
+const double kBottomModalImagesPanelHeight = 260;
 
 /// Virtueller Start für endloses Scrollen (wie Chor-Karussell).
 const int _kCarouselInitialPageOffset = 10000;
-
 
 int _knownImageCount(CalendarEntry entry) {
   final urls = entry.imageUrls;
@@ -79,8 +83,7 @@ class _BottomModalImagesState extends State<BottomModalImages> {
       ? EventBottomModalTypography.imageHeaderSpacing
       : 0;
 
-  double _carouselContentHeight() =>
-      _kModalDetailPanelHeight - _verticalInset * 2;
+  double _carouselContentHeight() => widget.panelHeight - _verticalInset * 2;
 
   /// Volle Bildbreite zwischen den Seitenrändern.
   double _carouselImageWidth(double viewportWidth) =>
@@ -281,10 +284,7 @@ class _BottomModalImagesState extends State<BottomModalImages> {
       ),
       child: Row(
         children: [
-          _buildCarouselTileContent(
-            width: imageWidth,
-            child: child,
-          ),
+          _buildCarouselTileContent(width: imageWidth, child: child),
           SizedBox(width: _imageGap),
         ],
       ),
@@ -369,8 +369,9 @@ class _BottomModalImagesState extends State<BottomModalImages> {
               child: AnimatedBuilder(
                 animation: controller,
                 builder: (context, _) {
-                  final activeIndex =
-                      _activeImageIndexFromController(itemCount);
+                  final activeIndex = _activeImageIndexFromController(
+                    itemCount,
+                  );
                   return _buildPageCounter(activeIndex + 1, itemCount);
                 },
               ),
@@ -472,6 +473,7 @@ class _BottomModalImagesState extends State<BottomModalImages> {
   Widget _singleFrame(Color backgroundColor, Widget child) {
     return _ModalSingleImageFrame(
       backgroundColor: backgroundColor,
+      height: widget.panelHeight,
       outerRadius: widget.imageOuterBorderRadius,
       inset: _verticalInset,
       child: child,
@@ -527,7 +529,7 @@ class _BottomModalImagesState extends State<BottomModalImages> {
     final panel = Stack(
       children: [
         SizedBox(
-          height: _kModalDetailPanelHeight,
+          height: widget.panelHeight,
           width: double.infinity,
           child: ColoredBox(color: imagePanelBg, child: content),
         ),
@@ -551,11 +553,13 @@ class _ModalSingleImageFrame extends StatelessWidget {
   const _ModalSingleImageFrame({
     required this.backgroundColor,
     required this.child,
+    required this.height,
     this.outerRadius,
     this.inset = 0,
   });
 
   final Color backgroundColor;
+  final double height;
   final Widget child;
 
   /// Gesetzt: abgerundetes Bild mit [inset] Abstand rundum.
@@ -575,7 +579,7 @@ class _ModalSingleImageFrame extends StatelessWidget {
           ),
           child: SizedBox(
             width: double.infinity,
-            height: _kModalDetailPanelHeight - inset * 2,
+            height: height - inset * 2,
             child: ColoredBox(color: backgroundColor, child: child),
           ),
         ),
@@ -587,11 +591,8 @@ class _ModalSingleImageFrame extends StatelessWidget {
       ),
       child: SizedBox(
         width: double.infinity,
-        height: _kModalDetailPanelHeight,
-        child: ColoredBox(
-          color: backgroundColor,
-          child: child,
-        ),
+        height: height,
+        child: ColoredBox(color: backgroundColor, child: child),
       ),
     );
   }

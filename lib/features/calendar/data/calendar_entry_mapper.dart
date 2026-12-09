@@ -45,9 +45,9 @@ class CalendarEntryMapper {
     final schoolTrack = BackendSchoolTrackCodec.fromBackend(
       _asString(_rowValue(row, 'schooltrack')),
     );
-    final diet = BackendDietCodec.fromBackend(
-      _asString(_rowValue(row, 'diet')),
-    );
+    final dietRaw = _asString(_rowValue(row, 'diet'));
+    final diet = BackendDietCodec.fromBackend(dietRaw);
+    final dietKind = MealDietKindCodec.fromBackend(dietRaw);
 
     final domainType = _toDomainType(backendType);
     final subjectId = _asSubjectId(_rowValue(row, 'subject_id'));
@@ -75,6 +75,7 @@ class CalendarEntryMapper {
       voices: voices,
       schoolTrack: schoolTrack,
       diet: diet,
+      dietKind: dietKind,
       className: _asString(_rowValue(row, 'class')),
       imagePaths: null,
       tags: null,
@@ -107,6 +108,7 @@ class CalendarEntryMapper {
     final voice = voices.isEmpty ? BackendVoice.unknown : voices.first;
     final schoolTrack = BackendSchoolTrackCodec.fromBackend(schoolTrackRaw);
     final diet = BackendDietCodec.fromBackend(dietRaw);
+    final dietKind = MealDietKindCodec.fromBackend(dietRaw);
     final domainType = _toDomainType(backendType);
     final subjectId = _asSubjectId(_rowValue(row, 'subject_id'));
     final imagePaths = _decodeStringList(_rowValue(row, 'image_paths'));
@@ -143,6 +145,7 @@ class CalendarEntryMapper {
       voices: voices,
       schoolTrack: schoolTrack,
       diet: diet,
+      dietKind: dietKind,
       className: _asString(_rowValue(row, 'class')),
       imagePaths: imagePaths,
       tags: null,

@@ -1,226 +1,517 @@
-import 'package:chronoapp/core/database/backend_enums.dart';
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:chronoapp/core/haptics/app_haptics.dart';
 import 'package:chronoapp/core/theme/theme_tokens.dart';
-import 'package:chronoapp/core/widgets/chrono_page_carousel.dart';
-import 'package:chronoapp/core/widgets/chrono_segmented_switcher.dart';
-import 'package:chronoapp/features/calendar/domain/filter/calendar_meal_diet_filter.dart';
+import 'package:chronoapp/features/calendar/domain/calendar_entry_time_rows.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/meal_alternatives_provider.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/meal_images_preference_provider.dart';
-import 'package:chronoapp/features/calendar/presentation/providers/meal_vegetarian_status_provider.dart';
-import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/calendar_meal_diet_tag.dart';
+import 'package:chronoapp/features/calendar/presentation/providers/meal_pager_nudge_provider.dart';
+import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/bottom_modal_expandable_text.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/bottom_modal_images.dart';
-import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/bottom_modal_text.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/event_bottom_modal_typography.dart';
+import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/meal_diet_badge.dart';
+import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/meal_diet_pill.dart';
+import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/meal_pager.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
 
-/// Abstand des Umschalters zum oberen Sheet-Rand, wenn kein Foto da ist: Platz
-/// für Griff und die 44 px hohe Admin-Schaltfläche (6 px Rand), damit beide
-/// sich nie überlappen.
-const double kMealAlternativesSwitcherTop = 52;
+/// Abstand zum oberen Sheet-Rand ohne Foto: Platz für Griff und die 44 px hohe
+/// Admin-Schaltfläche (6 px Rand).
+const double kMealPageTopWithoutPhoto = 52;
 
-/// Abstand zwischen Foto und Umschalter sowie Umschalter und Titel.
-const double kMealAlternativesSwitcherGap = AppSpacing.s;
+/// Fotohöhe im Normalfall und kleinste Fotohöhe bei großer Schrift.
+const double kMealPhotoHeight = kBottomModalImagesPanelHeight;
+const double kMealPhotoMinHeight = 120;
 
-/// Kurzname einer Alternative im Umschalter.
-String _dietLabel(CalendarEntry entry) => switch (entry.diet) {
-  BackendDiet.vegetarian => 'Vegetarisch',
-  BackendDiet.noRestriction => 'Klassisch',
-  BackendDiet.unknown => 'Gericht',
-};
+/// Zeilen der eingeklappten Beschreibung im Normalfall.
+const int kMealDescriptionMaxLines = 3;
 
-/// Beschriftungen der Alternativen; wiederholte Namen bekommen „ 1“, „ 2“ …
-List<String> mealAlternativeLabels(List<CalendarEntry> entries) {
-  final base = [for (final e in entries) _dietLabel(e)];
-  final counts = <String, int>{};
-  for (final label in base) {
-    counts[label] = (counts[label] ?? 0) + 1;
+const double _kGapAfterTop = AppSpacing.m;
+const double _kGapTitleTime = AppSpacing.xs;
+const double _kGapTimeDescription = AppSpacing.m;
+const double _kPageBottom = AppSpacing.l;
+const double _kPillBottom = AppSpacing.m;
+
+/// Wie weit der Anstupser die Seite anwischt.
+const double kMealPagerNudgeDistance = 46;
+
+/// Aufteilung einer Seite: Fotohöhe und Zeilen der eingeklappten
+/// Beschreibung, so dass alles ohne Scrollen passt.
+@immutable
+class MealPagePlan {
+  const MealPagePlan({
+    required this.photoHeight,
+    required this.descriptionLines,
+  });
+
+  final double photoHeight;
+  final int descriptionLines;
+}
+
+TextStyle _titleStyle(BuildContext context) => GoogleFonts.libreBaskerville(
+  fontSize: 24,
+  fontWeight: FontWeight.bold,
+  height: 1.15,
+  color: Theme.of(context).colorScheme.onSurface,
+);
+
+TextStyle? _timeStyle(BuildContext context) => Theme.of(
+  context,
+).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600);
+
+TextStyle? _descriptionStyle(BuildContext context) {
+  final scheme = Theme.of(context).colorScheme;
+  return Theme.of(context).textTheme.bodyMedium?.copyWith(
+    color: scheme.onSurface.withValues(alpha: AppOpacity.secondaryContent),
+  );
+}
+
+double _textHeight(
+  BuildContext context,
+  String text,
+  TextStyle? style,
+  double width, {
+  int? maxLines,
+}) {
+  final painter = TextPainter(
+    text: TextSpan(
+      text: text,
+      style: DefaultTextStyle.of(context).style.merge(style),
+    ),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: maxLines,
+  )..layout(maxWidth: math.max(0, width));
+  final height = painter.height;
+  painter.dispose();
+  return height;
+}
+
+/// Legt Fotohöhe und Beschreibungszeilen fest, damit die Seite in
+/// [maxHeight] passt: zuerst schrumpft das Foto (bis [kMealPhotoMinHeight]),
+/// dann werden es weniger Zeilen (bis eine).
+MealPagePlan planMealPage({
+  required BuildContext context,
+  required CalendarEntry entry,
+  required double width,
+  required double maxHeight,
+  required bool showImage,
+}) {
+  final textWidth = width - EventBottomModalTypography.contentHorizontal * 2;
+  final description = entry.displayDescription;
+  final fixed =
+      _kGapAfterTop +
+      _textHeight(context, entry.eventName, _titleStyle(context), textWidth) +
+      _kGapTitleTime +
+      _textHeight(
+        context,
+        calendarEntryTimeRangeText(entry, suffix: ' Uhr'),
+        _timeStyle(context),
+        textWidth,
+      ) +
+      _kPageBottom +
+      (showImage ? 0 : kMealPageTopWithoutPhoto);
+
+  double descriptionHeight(int lines) => description.isEmpty
+      ? 0
+      : _kGapTimeDescription +
+            _textHeight(
+              context,
+              description,
+              _descriptionStyle(context),
+              textWidth,
+              maxLines: lines,
+            );
+
+  if (!maxHeight.isFinite) {
+    return const MealPagePlan(
+      photoHeight: kMealPhotoHeight,
+      descriptionLines: kMealDescriptionMaxLines,
+    );
   }
-  final seen = <String, int>{};
-  return [
-    for (final label in base)
-      if (counts[label]! > 1)
-        '$label ${seen[label] = (seen[label] ?? 0) + 1}'
-      else
-        label,
-  ];
+  for (var lines = kMealDescriptionMaxLines; lines >= 1; lines--) {
+    final rest = fixed + descriptionHeight(lines);
+    if (!showImage) {
+      if (rest <= maxHeight || lines == 1) {
+        return MealPagePlan(photoHeight: 0, descriptionLines: lines);
+      }
+      continue;
+    }
+    final photo = maxHeight - rest;
+    if (photo >= kMealPhotoMinHeight || lines == 1) {
+      return MealPagePlan(
+        photoHeight: photo.clamp(kMealPhotoMinHeight, kMealPhotoHeight),
+        descriptionLines: lines,
+      );
+    }
+  }
+  return const MealPagePlan(
+    photoHeight: kMealPhotoMinHeight,
+    descriptionLines: 1,
+  );
 }
 
 /// Detailansicht einer Mahlzeit.
 ///
-/// Gibt es für denselben Tag und dieselbe Mahlzeit mehrere Alternativen,
-/// ist das ganze Sheet wischbar: jede Seite zeigt ein Gericht wie das
-/// Event-Sheet (Foto, kompakter Umschalter, Titel, Text). Startseite ist die
-/// angetippte Karte, also die zur Ernährungseinstellung passende. Sonst
-/// bleibt es bei der einfachen Ansicht ohne Umschalter.
+/// Gibt es für denselben Tag und dieselbe Mahlzeit Alternativen, wischt man
+/// zwischen ganzen Seiten (Foto mit Kennzeichnung, Titel, Uhrzeit,
+/// Beschreibung); darunter steht die Schiebepille. Startseite ist das Gericht,
+/// das zur Ernährungseinstellung in den Kalendereinstellungen passt.
 ///
-/// Das Widget scrollt selbst und braucht dafür eine begrenzte Höhe.
+/// Das Modal scrollt nie: Es ist so hoch wie sein Inhalt und passt sich bei
+/// großer Schrift an (siehe [planMealPage]).
 class MealBottomModal extends ConsumerStatefulWidget {
-  final CalendarEntry entry;
-
-  /// Meldet die Id des gerade sichtbaren Gerichts (für Aktionen wie
-  /// „Bearbeiten“).
-  final ValueChanged<String>? onVisibleEntryIdChanged;
-
   const MealBottomModal({
     super.key,
     required this.entry,
     this.onVisibleEntryIdChanged,
   });
 
+  final CalendarEntry entry;
+
+  /// Meldet die Id des gerade sichtbaren Gerichts (für „Bearbeiten“).
+  final ValueChanged<String>? onVisibleEntryIdChanged;
+
   @override
   ConsumerState<MealBottomModal> createState() => _MealBottomModalState();
 }
 
-class _MealBottomModalState extends ConsumerState<MealBottomModal> {
-  PageController? _controller;
+class _MealBottomModalState extends ConsumerState<MealBottomModal>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _page;
+
+  List<CalendarEntry> _entries = const [];
+  bool _positioned = false;
+  bool _interacted = false;
+  bool _dragging = false;
   String? _visibleId;
-  bool _animating = false;
+  double _width = 1;
+  Timer? _nudgeTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _page = AnimationController.unbounded(vsync: this)
+      ..addListener(_onPageChanged);
+  }
 
   @override
   void dispose() {
-    _controller?.dispose();
+    _nudgeTimer?.cancel();
+    _page.dispose();
     super.dispose();
   }
 
-  void _setVisible(List<CalendarEntry> entries, int index) {
-    final id = entries[index].id;
+  int get _currentIndex =>
+      _page.value.round().clamp(0, math.max(0, _entries.length - 1));
+
+  void _onPageChanged() {
+    if (_entries.isEmpty) return;
+    final id = _entries[_currentIndex].id;
     if (id == _visibleId) return;
-    setState(() => _visibleId = id);
-    widget.onVisibleEntryIdChanged?.call(id);
+    _visibleId = id;
+    if (_dragging) AppHaptics.selection();
+    final callback = widget.onVisibleEntryIdChanged;
+    if (callback == null) return;
+    // Während des Builds (Begrenzen der Seite) erst nach dem Frame melden.
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _visibleId == id) callback(id);
+      });
+    } else {
+      callback(id);
+    }
   }
 
-  Future<void> _animateTo(List<CalendarEntry> entries, int index) async {
-    final controller = _controller;
-    if (controller == null || !controller.hasClients) return;
-    _animating = true;
-    _setVisible(entries, index);
-    try {
-      await controller.animateToPage(
-        index,
-        duration: const Duration(milliseconds: 280),
-        curve: Curves.easeOutCubic,
-      );
-    } finally {
-      _animating = false;
+  bool get _reduceMotion => MediaQuery.disableAnimationsOf(context);
+
+  void _markInteracted() {
+    _nudgeTimer?.cancel();
+    if (_interacted) return;
+    _interacted = true;
+    unawaited(ref.read(mealPagerNudgePendingProvider.notifier).markDone());
+  }
+
+  void _scheduleNudge(int start) {
+    unawaited(
+      ref.read(mealPagerNudgePendingProvider.future).then((pending) {
+        if (!pending || !mounted || _interacted || _reduceMotion) return;
+        _nudgeTimer = Timer(const Duration(milliseconds: 450), () async {
+          if (!mounted || _interacted || _entries.length < 2) return;
+          final direction = start < _entries.length - 1 ? 1 : -1;
+          final peak = start + direction * kMealPagerNudgeDistance / _width;
+          await _page.animateTo(
+            peak,
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeOutCubic,
+          );
+          if (!mounted || _interacted) return;
+          await _page.animateTo(
+            start.toDouble(),
+            duration: const Duration(milliseconds: 420),
+            curve: Curves.easeOutBack,
+          );
+        });
+      }),
+    );
+  }
+
+  double _withResistance(double next) {
+    final last = (_entries.length - 1).toDouble();
+    if (next < 0) return next * 0.3;
+    if (next > last) return last + (next - last) * 0.3;
+    return next;
+  }
+
+  void _dragStart() {
+    _markInteracted();
+    _dragging = true;
+    _page.stop();
+  }
+
+  void _dragBy(double pageDelta) {
+    _page.value = _withResistance(_page.value + pageDelta);
+  }
+
+  void _dragEnd(double pageVelocity, {required double flingThreshold}) {
+    _dragging = false;
+    final position = _page.value;
+    int target;
+    if (pageVelocity.abs() > flingThreshold) {
+      target = pageVelocity > 0 ? position.floor() + 1 : position.ceil() - 1;
+    } else {
+      target = position.round();
     }
+    _goTo(target.clamp(0, _entries.length - 1));
+  }
+
+  /// Abgebrochene Geste (z. B. Systemgeste): auf die nächste Seite einrasten.
+  void _dragCancel() {
+    if (!_dragging) return;
+    _dragEnd(0, flingThreshold: 1);
+  }
+
+  void _goTo(int index) {
+    if (_reduceMotion) {
+      _page.value = index.toDouble();
+      return;
+    }
+    _page.animateTo(
+      index.toDouble(),
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  void _select(int index) {
+    _markInteracted();
+    if (index != _currentIndex) AppHaptics.selection();
+    _goTo(index);
   }
 
   @override
   Widget build(BuildContext context) {
     final alternatives = watchMealAlternatives(ref, widget.entry);
-    if (!alternatives.hasMultiple) {
-      return SingleChildScrollView(
-        child: MealDetailContent(entry: widget.entry),
-      );
-    }
+    final showMealImages = ref.watch(showMealImagesProvider);
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
 
-    final entries = alternatives.entries;
-    final controller = _controller ??= PageController(
-      initialPage: alternatives.startIndex,
-    );
-    final found = entries.indexWhere((e) => e.id == _visibleId);
-    final selected = found < 0 ? alternatives.startIndex : found;
-    final labels = mealAlternativeLabels(entries);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        _width = width <= 0 ? 1 : width;
 
-    return ChronoPageCarousel(
-      controller: controller,
-      itemCount: entries.length,
-      onPageChanged: (index) {
-        if (_animating) return;
-        _setVisible(entries, index);
-      },
-      itemBuilder: (context, index) => SingleChildScrollView(
-        key: PageStorageKey<String>('meal-alternative-${entries[index].id}'),
-        child: MealDetailContent(
-          entry: entries[index],
-          switcher: ChronoSegmentedSwitcher(
-            labels: labels,
-            semanticLabels: [
-              for (var i = 0; i < entries.length; i++)
-                '${labels[i]}: ${entries[i].eventName}',
+        if (!alternatives.hasMultiple) {
+          _entries = [widget.entry];
+          final available = constraints.maxHeight - bottomInset;
+          return Padding(
+            padding: EdgeInsets.only(bottom: bottomInset),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: math.max(0, available)),
+              child: ClipRect(
+                child: MealDetailPage(
+                  entry: widget.entry,
+                  plan: planMealPage(
+                    context: context,
+                    entry: widget.entry,
+                    width: width,
+                    maxHeight: available,
+                    showImage: _showImage(widget.entry, showMealImages),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+
+        _entries = alternatives.entries;
+        if (!_positioned) {
+          _positioned = true;
+          _visibleId = _entries[alternatives.startIndex].id;
+          _page.value = alternatives.startIndex.toDouble();
+          _scheduleNudge(alternatives.startIndex);
+        } else if (_page.value > _entries.length - 1) {
+          // Alternative entfallen: erst nach dem Frame begrenzen, nicht im
+          // Build benachrichtigen.
+          final last = (_entries.length - 1).toDouble();
+          SchedulerBinding.instance.addPostFrameCallback((_) {
+            if (mounted && _page.value > last) _page.value = last;
+          });
+        }
+
+        final pillArea = AppSpacing.xs + kMealDietPillHeight + _kPillBottom;
+        final available = constraints.maxHeight - bottomInset - pillArea;
+
+        return Padding(
+          padding: EdgeInsets.only(bottom: bottomInset),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: math.max(0, available)),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onHorizontalDragStart: (_) => _dragStart(),
+                  onHorizontalDragUpdate: (details) =>
+                      _dragBy(-details.primaryDelta! / _width),
+                  onHorizontalDragEnd: (details) => _dragEnd(
+                    -details.primaryVelocity! / _width,
+                    flingThreshold: 350 / _width,
+                  ),
+                  onHorizontalDragCancel: _dragCancel,
+                  child: MealPager(
+                    page: _page,
+                    children: [
+                      for (final entry in _entries)
+                        MealDetailPage(
+                          key: ValueKey<String>('meal-page-${entry.id}'),
+                          entry: entry,
+                          plan: planMealPage(
+                            context: context,
+                            entry: entry,
+                            width: width,
+                            maxHeight: available,
+                            showImage: _showImage(entry, showMealImages),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              MealDietPill(
+                kinds: [for (final e in _entries) e.dietKind],
+                titles: [for (final e in _entries) e.eventName],
+                page: _page,
+                onSelect: _select,
+                onDragStart: _dragStart,
+                onDragUpdate: _dragBy,
+                onDragEnd: (velocity) => _dragEnd(velocity, flingThreshold: 6),
+                onDragCancel: _dragCancel,
+              ),
+              const SizedBox(height: _kPillBottom),
             ],
-            selectedIndex: selected,
-            onChanged: (i) => _animateTo(entries, i),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
 
-/// Inhalt eines Gerichts: Bild, Titel mit Vegetarisch-Kennzeichnung, Text.
-///
-/// Mit [switcher] (Alternativen) sieht die Seite aus wie das Event-Sheet:
-/// Foto mit Standard-Abstand, darunter der zentrierte Umschalter, dann Titel
-/// in der Event-Schrift. Ohne Foto steht der Umschalter oben unter dem Griff.
-class MealDetailContent extends ConsumerWidget {
-  const MealDetailContent({super.key, required this.entry, this.switcher});
+bool _showImage(CalendarEntry entry, bool showMealImages) =>
+    showMealImages &&
+    ((entry.imageUrls?.isNotEmpty ?? false) ||
+        (entry.imagePaths?.isNotEmpty ?? false));
+
+/// Eine Seite des Speiseplans: Foto mit Kennzeichnung oben links, Titel,
+/// Uhrzeit und Beschreibung (eingeklappt mit „Mehr anzeigen“).
+class MealDetailPage extends ConsumerWidget {
+  const MealDetailPage({super.key, required this.entry, required this.plan});
 
   final CalendarEntry entry;
-  final Widget? switcher;
+  final MealPagePlan plan;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final showMealImages = ref.watch(showMealImagesProvider);
-    final vegetarianStatus = watchMealVegetarianStatus(ref, entry);
-    final hasImages =
-        (entry.imageUrls?.isNotEmpty ?? false) ||
-        (entry.imagePaths?.isNotEmpty ?? false);
-    final showImage = showMealImages && hasImages;
-    final withSwitcher = switcher != null;
-
-    final text = BottomModalText(
-      entry: entry,
-      titleStyle: withSwitcher
-          ? GoogleFonts.libreBaskerville(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              height: 1.15,
-            )
-          : null,
-      titleSuffix: vegetarianStatus == MealVegetarianStatus.unknown
-          ? null
-          : CalendarMealDietTag(
-              status: vegetarianStatus,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-              large: true,
-            ),
-    );
+    final showImage = _showImage(entry, ref.watch(showMealImagesProvider));
+    final description = entry.displayDescription;
+    const inset = EventBottomModalTypography.imageHeaderSpacing;
+    const horizontal = EventBottomModalTypography.contentHorizontal;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (showImage)
-          BottomModalImages(
-            entry: entry,
-            layout: BottomModalImagesLayout.single,
-            imageOuterBorderRadius: withSwitcher ? AppRadius.sheet : null,
+          Stack(
+            children: [
+              BottomModalImages(
+                entry: entry,
+                layout: BottomModalImagesLayout.single,
+                imageOuterBorderRadius: AppRadius.sheet,
+                panelHeight: plan.photoHeight,
+              ),
+              Positioned(
+                left: inset + AppSpacing.m,
+                top: inset + AppSpacing.m,
+                // Platz für die Admin-Schaltfläche oben rechts.
+                right: 56,
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: MealDietBadge(kind: entry.dietKind),
+                ),
+              ),
+            ],
           )
-        else if (withSwitcher)
-          const SizedBox(height: kMealAlternativesSwitcherTop),
-        if (withSwitcher) ...[
-          const SizedBox(height: kMealAlternativesSwitcherGap),
-          // Bündig mit der Textkante des Titels.
+        else
           Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: EventBottomModalTypography.contentHorizontal,
+            padding: const EdgeInsets.fromLTRB(
+              horizontal,
+              kMealPageTopWithoutPhoto - 28,
+              56,
+              0,
             ),
-            child: switcher!,
-          ),
-          const SizedBox(height: kMealAlternativesSwitcherGap),
-          // Der Text im Standard-Layout hat 16 px Rand, das Event-Sheet 20 px.
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal:
-                  EventBottomModalTypography.contentHorizontal - AppSpacing.l,
+            child: SizedBox(
+              height: 28,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: MealDietBadge(kind: entry.dietKind),
+              ),
             ),
-            child: text,
           ),
-        ] else
-          text,
+        const SizedBox(height: _kGapAfterTop),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: horizontal),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                entry.eventName,
+                style: _titleStyle(context),
+                semanticsLabel: entry.eventName,
+              ),
+              const SizedBox(height: _kGapTitleTime),
+              Text(
+                calendarEntryTimeRangeText(entry, suffix: ' Uhr'),
+                style: _timeStyle(context),
+              ),
+              if (description.isNotEmpty) ...[
+                const SizedBox(height: _kGapTimeDescription),
+                BottomModalExpandableTextSection(
+                  text: description,
+                  bodyStyle: _descriptionStyle(context),
+                  maxCollapsedLines: plan.descriptionLines,
+                ),
+              ],
+              const SizedBox(height: _kPageBottom),
+            ],
+          ),
+        ),
       ],
     );
   }

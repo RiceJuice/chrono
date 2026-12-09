@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:chronoapp/core/haptics/app_haptics.dart';
 import 'package:chronoapp/core/time/app_date_time.dart';
 import 'package:chronoapp/core/widgets/app_modal_scroll_surface.dart';
@@ -259,25 +261,36 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
     );
   }
 
-  /// Feste Höhe + innerer Scroll — kein Expand/Snap (Lesson, Meal, Choir).
+  /// Lesson, Choir: feste Höhe + innerer Scroll; Meal: Höhe = Inhalt.
   Widget _buildSimpleDetailSheet({
     required BuildContext context,
     required Color sheetSurface,
     required double morph,
   }) {
-    final sheetHeight =
-        MediaQuery.sizeOf(context).height * kAppDetailModalInitialSize;
+    final isMeal = _liveEntry.type == CalendarEntryType.meal;
+    final screenHeight = MediaQuery.sizeOf(context).height;
 
-    return SizedBox(
-      height: sheetHeight,
+    // Mahlzeit: so hoch wie der Inhalt, nie scrollbar (bis knapp unter die
+    // Statusleiste). Sonst feste Höhe mit innerem Scroll.
+    return ConstrainedBox(
+      constraints: isMeal
+          ? BoxConstraints(
+              maxHeight: math.max(
+                0,
+                screenHeight - MediaQuery.viewPaddingOf(context).top - 8,
+              ),
+            )
+          : BoxConstraints.tightFor(
+              height: screenHeight * kAppDetailModalInitialSize,
+            ),
       child: AppModalSheetChrome(
         color: sheetSurface,
         clipTopCorners: true,
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            if (_liveEntry.type == CalendarEntryType.meal)
-              // Die Mahlzeit scrollt selbst (Seiten der Alternativen).
+            if (isMeal)
+              // Die Mahlzeit bestimmt ihre Höhe selbst und scrollt nie.
               _buildModalContent(morph)
             else
               SingleChildScrollView(child: _buildModalContent(morph)),
