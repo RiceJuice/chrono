@@ -535,6 +535,9 @@ class _BaseBottomModalState extends ConsumerState<BaseBottomModal>
       CalendarEntryType.lesson => LessonBottomModal(entry: entry),
       CalendarEntryType.meal => MealBottomModal(
         entry: entry,
+        // Das Sheet geht mindestens auf 60 % der Displayhöhe hoch.
+        minHeight:
+            MediaQuery.sizeOf(context).height * kMealModalMinHeightFraction,
         onVisibleEntryIdChanged: (id) {
           if (id == _visibleMealId) return;
           setState(() => _visibleMealId = id);

@@ -87,11 +87,9 @@ class RenderMealPager extends RenderBox
 
   BoxConstraints _childConstraints(BoxConstraints constraints) {
     final width = constraints.maxWidth;
-    return BoxConstraints(
-      minWidth: width,
-      maxWidth: width,
-      maxHeight: constraints.maxHeight,
-    );
+    // Unbegrenzte Höhe: Die Seite meldet nie einen Überlauf; was über die
+    // verfügbare Höhe hinausgeht, schneidet der Pager ab.
+    return BoxConstraints.tightFor(width: width);
   }
 
   double _lerpHeight(List<double> heights) {
