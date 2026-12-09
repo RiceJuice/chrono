@@ -41,20 +41,21 @@ void main() {
     expect(rows.single.semanticsLabel, 'Abfahrt 09:15');
   });
 
-  test('Kaufungen Tag 2: Konzert und Ankunft 24:00', () {
+  test('Kaufungen Tag 2: Konzert, Konzertende und Ankunft 24:00', () {
     final rows = calendarEntryTimeRows(kaufungen, day: DateTime(2026, 7, 12));
-    expect(_texts(rows), ['16:00', '24:00']);
-    expect(rows.map((r) => r.bold), [false, false]);
+    expect(_texts(rows), ['16:00', '18:00', '24:00']);
+    expect(rows.map((r) => r.bold), [false, false, true]);
     expect(rows.map((r) => r.semanticsLabel), [
       'Konzert 16:00',
+      'Konzertende 18:00',
       'Ankunft 24:00',
     ]);
   });
 
   test('ohne Tag: Abfahrt, Konzert, Ankunft chronologisch', () {
     final rows = calendarEntryTimeRows(kaufungen);
-    expect(_texts(rows), ['09:15', '16:00', '24:00']);
-    expect(rows.map((r) => r.bold), [true, false, false]);
+    expect(_texts(rows), ['09:15', '16:00', '18:00', '24:00']);
+    expect(rows.map((r) => r.bold), [true, false, false, true]);
   });
 
   test('Mitteltag: ganztägig', () {
@@ -72,8 +73,8 @@ void main() {
       last: _l(12, 21, 30),
     );
     final rows = calendarEntryTimeRows(e, day: DateTime(2026, 7, 12));
-    expect(_texts(rows), ['13:00', '16:00', '21:30']);
-    expect(rows.first.bold, isTrue);
+    expect(_texts(rows), ['13:00', '16:00', '18:00', '21:30']);
+    expect(rows.map((r) => r.bold), [true, false, false, true]);
   });
 
   test('nur frühere Abfahrt: Ende der Terminzeile bleibt sichtbar', () {

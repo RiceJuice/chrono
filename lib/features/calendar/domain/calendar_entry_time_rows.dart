@@ -23,7 +23,7 @@ class CalendarTimeRow {
   /// Text für VoiceOver, z. B. „Abfahrt 09:15“.
   final String semanticsLabel;
 
-  /// Nur die Abfahrt wird fett gesetzt.
+  /// Abfahrt und Ankunft werden fett gesetzt.
   final bool bold;
 
   @override
@@ -70,7 +70,9 @@ CalendarTimeRow _row(CalendarTimeRowKind kind, String text, String prefix) {
     kind: kind,
     text: text,
     semanticsLabel: prefix.isEmpty ? text : '$prefix $text',
-    bold: kind == CalendarTimeRowKind.departure,
+    bold:
+        kind == CalendarTimeRowKind.departure ||
+        kind == CalendarTimeRowKind.arrival,
   );
 }
 
@@ -85,9 +87,9 @@ const CalendarTimeRow _allDayRow = CalendarTimeRow(
 /// * Ohne Uhrzeit (Beginn 00:00): „ganztägig“.
 /// * Ohne Reisezeiten: Beginn und Ende wie bisher.
 /// * Mit Reisezeiten, chronologisch: Abfahrt (fett, nur am ersten Tag),
-///   Konzertzeit (nur am Tag, an dem die Terminzeile beginnt), Ankunft (nur am
-///   letzten Tag; genau 00:00 des Folgetags als „24:00“). Mittlere Tage ohne
-///   Zeiten: „ganztägig“.
+///   Konzertbeginn und Konzertende (nur am Tag, an dem die Terminzeile
+///   beginnt), Ankunft (fett, nur am letzten Tag; genau 00:00 des Folgetags als
+///   „24:00“). Mittlere Tage ohne Zeiten: „ganztägig“.
 /// * [day] `null`: alle Zeiten des Termins (z. B. in der Vorschau im Sheet).
 List<CalendarTimeRow> calendarEntryTimeRows(
   CalendarEntry entry, {
@@ -134,6 +136,11 @@ List<CalendarTimeRow> calendarEntryTimeRows(
   }
   if (showConcert) {
     rows.add(_row(CalendarTimeRowKind.start, _hm(concertStart), 'Konzert'));
+    if (AppDateTime.localDay(concertEnd) ==
+            AppDateTime.localDay(concertStart) &&
+        entry.endTime.isAfter(entry.startTime)) {
+      rows.add(_row(CalendarTimeRowKind.end, _hm(concertEnd), 'Konzertende'));
+    }
   }
   if (showArrival) {
     final arrival = span.arrival!;
@@ -146,12 +153,6 @@ List<CalendarTimeRow> calendarEntryTimeRows(
         'Ankunft',
       ),
     );
-  } else if (showConcert &&
-      AppDateTime.localDay(entry.endTime.toLocal()) ==
-          AppDateTime.localDay(concertStart) &&
-      entry.endTime.isAfter(entry.startTime)) {
-    // Ohne Ankunft geht das Ende der Terminzeile nicht verloren.
-    rows.add(_row(CalendarTimeRowKind.end, _hm(entry.endTime), ''));
   }
   if (rows.isEmpty) return const [_allDayRow];
   return rows;

@@ -68,11 +68,15 @@ void main() {
         );
         expect(tester.takeException(), isNull);
         expect(find.text('16:00'), findsOneWidget);
+        expect(find.text('18:00'), findsOneWidget);
         expect(find.text('24:00'), findsOneWidget);
         final concert = tester.widget<Text>(find.text('16:00'));
         final arrival = tester.widget<Text>(find.text('24:00'));
         expect(concert.style?.color, arrival.style?.color);
         expect(concert.style?.fontWeight, isNot(FontWeight.w700));
+        expect(arrival.style?.fontWeight, FontWeight.w700);
+        final concertEnd = tester.widget<Text>(find.text('18:00'));
+        expect(concertEnd.style?.fontWeight, isNot(FontWeight.w700));
       });
     }
   }
@@ -98,7 +102,9 @@ void main() {
     final handle = tester.ensureSemantics();
     await _pump(tester, TimeColumn(entry: _kaufungen));
     expect(
-      find.bySemanticsLabel('Abfahrt 09:15, Konzert 16:00, Ankunft 24:00'),
+      find.bySemanticsLabel(
+        'Abfahrt 09:15, Konzert 16:00, Konzertende 18:00, Ankunft 24:00',
+      ),
       findsOneWidget,
     );
     handle.dispose();
