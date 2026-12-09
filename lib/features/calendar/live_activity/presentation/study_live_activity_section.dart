@@ -1,3 +1,4 @@
+import 'package:chronoapp/core/study/study_time_section.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -30,7 +31,22 @@ final studyLiveActivityControlsProvider = Provider<StudyLiveActivityControls>(
   (ref) => const _BootstrapLiveActivityControls(),
 );
 
-/// Abschnitt „Live Activities“ im Menü „Studienmodus“.
+/// Kurzer Text zum Ergebnis von [StudyLiveActivityControls.startNow].
+String studyLiveActivityResultText(StudyLiveActivityStartResult result) {
+  return switch (result) {
+    StudyLiveActivityStartResult.started => 'Live Activity läuft',
+    StudyLiveActivityStartResult.nothingDue =>
+      'Zur geltenden Zeit gibt es keine Stunde und keinen Termin',
+    StudyLiveActivityStartResult.disabled =>
+      'Live Activities sind in den iOS-Einstellungen ausgeschaltet',
+    StudyLiveActivityStartResult.unavailable =>
+      'Live Activities sind hier nicht verfügbar',
+  };
+}
+
+/// Abschnitt „Live Activities“ im Menü „Studienmodus“. Mit „Übernehmen“
+/// startet die Live Activity automatisch; die Knöpfe hier sind nur für
+/// Sonderfälle (neu starten, alles beenden).
 class StudyLiveActivitySection extends ConsumerStatefulWidget {
   const StudyLiveActivitySection({super.key});
 
@@ -61,15 +77,7 @@ class _StudyLiveActivitySectionState
 
   Future<String> _startNow() async {
     final result = await ref.read(studyLiveActivityControlsProvider).startNow();
-    return switch (result) {
-      StudyLiveActivityStartResult.started => 'Live Activity läuft',
-      StudyLiveActivityStartResult.nothingDue =>
-        'Zur geltenden Zeit gibt es keine Stunde und keinen Termin',
-      StudyLiveActivityStartResult.disabled =>
-        'Live Activities sind in den iOS-Einstellungen ausgeschaltet',
-      StudyLiveActivityStartResult.unavailable =>
-        'Live Activities sind hier nicht verfügbar',
-    };
+    return studyLiveActivityResultText(result);
   }
 
   Future<String> _endAll() async {
@@ -87,29 +95,39 @@ class _StudyLiveActivitySectionState
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Live Activities', style: theme.textTheme.titleMedium),
-        const SizedBox(height: 4),
-        Text(
-          'Stundenplan und Ablaufplan folgen der geltenden Zeit.',
-          style: theme.textTheme.bodySmall?.copyWith(color: muted),
+        Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: 8),
+          child: Text('Live Activities', style: theme.textTheme.titleSmall),
         ),
-        const SizedBox(height: 12),
-        FilledButton.tonal(
-          onPressed: _busy ? null : () => _run(_startNow),
-          child: const Text('Live Activity jetzt starten'),
+        StudyCardSurface(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ListTile(
+                enabled: !_busy,
+                leading: const Icon(Icons.play_circle_outline),
+                title: const Text('Live Activity jetzt starten'),
+                onTap: () => _run(_startNow),
+              ),
+              const Divider(height: 1, indent: 16),
+              ListTile(
+                enabled: !_busy,
+                leading: const Icon(Icons.stop_circle_outlined),
+                title: const Text('Alle Live Activities beenden'),
+                onTap: () => _run(_endAll),
+              ),
+            ],
+          ),
         ),
-        const SizedBox(height: 8),
-        OutlinedButton(
-          onPressed: _busy ? null : () => _run(_endAll),
-          child: const Text('Alle Live Activities beenden'),
-        ),
-        if (_status != null) ...[
-          const SizedBox(height: 8),
-          Text(
-            _status!,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+          child: Text(
+            _status ??
+                'Startet mit „Übernehmen“ automatisch zur neuen Studienzeit.',
             style: theme.textTheme.bodySmall?.copyWith(color: muted),
           ),
-        ],
+        ),
       ],
     );
   }

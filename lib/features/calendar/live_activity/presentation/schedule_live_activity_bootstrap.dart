@@ -33,7 +33,8 @@ enum StudyLiveActivityStartResult {
 ///
 /// Studienversion R12: Unter einer Studienzeit startet zusätzlich der
 /// Ablaufplan-Coordinator. Eine neue Studienzeit beendet alle laufenden
-/// Activities und startet die passenden neu.
+/// Activities und startet die passenden neu; „Übernehmen“ im Menü
+/// „Studienmodus“ ruft danach zusätzlich [startNow] auf.
 class ScheduleLiveActivityBootstrap with WidgetsBindingObserver {
   ScheduleLiveActivityBootstrap({
     required ProfileGateNotifier profileGate,
@@ -44,11 +45,12 @@ class ScheduleLiveActivityBootstrap with WidgetsBindingObserver {
        _router = router {
     WidgetsBinding.instance.addObserver(this);
     _profileGate.addListener(_onProfileGateChanged);
-    _clockSub = _ref.listenManual<Duration>(appClockProvider, (
-      previous,
-      next,
-    ) {
-      if (previous != next) unawaited(_onStudyTimeChanged(next));
+    _clockSub = _ref.listenManual<Duration>(appClockProvider, (previous, next) {
+      if (previous != next) {
+        final change = _onStudyTimeChanged(next);
+        _clockChange = change;
+        unawaited(change);
+      }
     });
     _onProfileGateChanged();
   }
@@ -60,6 +62,10 @@ class ScheduleLiveActivityBootstrap with WidgetsBindingObserver {
   TimetableLiveActivityCoordinator? _timetableCoordinator;
   ScheduleLiveActivityCoordinator? _scheduleCoordinator;
   ProviderSubscription<Duration>? _clockSub;
+
+  /// Laufender Neustart nach einer neuen Studienzeit; [startNow] wartet ihn
+  /// ab, damit beide sich nicht überholen.
+  Future<void>? _clockChange;
 
   /// Nach „Alle Live Activities beenden“ startet die App keine Activity, bis
   /// „Live Activity jetzt starten“, eine neue Studienzeit oder ein Neustart.
@@ -226,6 +232,8 @@ class ScheduleLiveActivityBootstrap with WidgetsBindingObserver {
 
   /// Menü „Studienmodus“: Activities zur geltenden Zeit sofort (neu) starten.
   Future<StudyLiveActivityStartResult> startNow() async {
+    final pending = _clockChange;
+    if (pending != null) await pending;
     if (!_hasSession) return StudyLiveActivityStartResult.unavailable;
     final service = _ref.read(scheduleLiveActivityServiceProvider);
     _paused = false;

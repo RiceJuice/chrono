@@ -70,10 +70,11 @@ class CalendarPresentationTheme {
     return Colors.white;
   }
 
-  /// Durchscheinender Platzhalter-Punkt am ausgewählten Tag ohne Termine:
-  /// zeigt nur „hier stünden Punkte“, ohne wie ein Termin zu wirken.
+  /// Platzhalter-Punkt am ausgewählten Tag ohne Termine in der
+  /// Hintergrundfarbe des Kalenderkopfs (`surfaceContainer`, siehe
+  /// `CalendarHeader`): wirkt wie ein Loch in der Auswahl-Fläche.
   static Color selectedDayEmptyDotColor(BuildContext context) {
-    return selectedDayDotColor(context).withValues(alpha: 0.45);
+    return Theme.of(context).colorScheme.surfaceContainer;
   }
 
   static Color vacationRangeFill(BuildContext context) {

@@ -25,8 +25,8 @@ class CalendarDayMarkerDots extends StatelessWidget {
 
   /// Punkte liegen auf der Auswahl-Fläche: ein schmaler weißer Ring hält
   /// sie sichtbar, auch wenn ihre Farbe der Fläche gleicht (Chor-Beige auf
-  /// der Auswahl). Ohne Termine steht dort ein durchscheinender
-  /// Platzhalter-Punkt.
+  /// der Auswahl). Ohne Termine steht dort ein Platzhalter-Punkt
+  /// in der Hintergrundfarbe des Kalenderkopfs.
   final bool onSelection;
 
   @override

@@ -138,7 +138,8 @@ Future<void> _pump(
                     width: _width,
                     child: Material(
                       child: ColoredBox(
-                        color: Theme.of(context).colorScheme.surface,
+                        // Hintergrund wie im Kalenderkopf ([CalendarHeader]).
+                        color: Theme.of(context).colorScheme.surfaceContainer,
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.start,
