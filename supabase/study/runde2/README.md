@@ -107,3 +107,21 @@ Schema `study_backup` (nur `postgres`, keine Rechte für `anon`/
 - Rückgängig: `undo_d24_meal_photo.sql` (Schritte 1 und 2 in einem
   zurückgerollten Testlauf geprüft; die Datei selbst muss über Dashboard oder
   CLI gelöscht werden)
+
+## R18: Diät-Kennzeichnung der Mahlzeiten (09.12.2026)
+
+- Migration `20261209142225_diet_enum_meal_kinds.sql`: Enum `public.diet`
+  um `Vegan`, `Mit Fleisch`, `Mit Fisch` erweitert (für das Foto-Badge im
+  Speiseplan-Modal).
+- Testdaten: 53 der 60 Studien-Mahlzeiten (01.05.–31.07.2026) mit
+  „Keine Einschränkung“ umgestellt, 50 auf `Mit Fleisch`, 3 auf `Mit Fisch`
+  (Fischstäbchen, Buffet mit Lachs, Fish and Chips). 7 Gerichte ohne Fleisch
+  und Fisch bleiben „Keine Einschränkung“ und zeigen kein Badge.
+- Die App ordnet `Vegan` für Profil und Filter als vegetarisch,
+  `Mit Fleisch`/`Mit Fisch` als „Keine Einschränkung“ ein.
+- Nebenwirkung: Ältere App-Versionen (main) kennen die neuen Werte nicht und
+  lesen sie als unbekannt; der Ernährungsfilter dort zeigt in diesen Slots
+  beide Gerichte. Der Editor bietet die neuen Werte nicht an und würde sie beim
+  Speichern überschreiben.
+- Sicherung: `study_backup.r2_r18_meal_diet`, `backup_r18_meal_diet.sql`
+- Rückgängig: `undo_r18_meal_diet.sql` (Enum-Werte bleiben bestehen)

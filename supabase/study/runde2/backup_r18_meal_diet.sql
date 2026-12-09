@@ -1,0 +1,72 @@
+-- Sicherung R18 (Runde 2): Diät-Feld der Studien-Mahlzeiten vor der
+-- Kennzeichnung "Mit Fleisch" / "Mit Fisch" (09.12.2026).
+--
+-- Stand vor der Aenderung: alle 60 Mahlzeiten mit "Keine Einschränkung"
+-- im Studienzeitraum (01.05.-31.07.2026). 53 davon wurden umgestellt, 7
+-- (vegetarische Gerichte ohne eigene Kennzeichnung) blieben unveraendert.
+-- Dieselben Werte liegen in study_backup.r2_r18_meal_diet.
+
+CREATE SCHEMA IF NOT EXISTS study_backup;
+CREATE TABLE IF NOT EXISTS study_backup.r2_r18_meal_diet (id uuid PRIMARY KEY, diet public.diet);
+INSERT INTO study_backup.r2_r18_meal_diet (id, diet) VALUES
+  ('008d7d2a-eccb-40a7-a5b8-5c7dfcdb5705', 'Keine Einschränkung'),
+  ('dad8731a-a9cf-44af-afc0-cb87cdd25573', 'Keine Einschränkung'),
+  ('51f55bc9-7b31-4683-8bd5-3b58085847c0', 'Keine Einschränkung'),
+  ('5506a083-1304-42b5-95f4-b95dadf2dbd7', 'Keine Einschränkung'),
+  ('6e290f2e-fc63-4f05-b88e-192e120a8773', 'Keine Einschränkung'),
+  ('4e716d6f-fb77-4c43-9ffe-70fe72861c3c', 'Keine Einschränkung'),
+  ('29e0c292-0a24-4877-9802-eec70c019f57', 'Keine Einschränkung'),
+  ('57dd8b56-7bdb-49f0-a5fd-cbdff14c5640', 'Keine Einschränkung'),
+  ('17bdf869-6d52-44fe-9a01-f234abad15a6', 'Keine Einschränkung'),
+  ('b0cd84ce-360d-4d51-a5bd-7de5db219af8', 'Keine Einschränkung'),
+  ('d63058d6-b1c2-4fdf-a888-62da1f0ad214', 'Keine Einschränkung'),
+  ('70a36d37-10da-45b0-a308-2c3fa4d9cfa1', 'Keine Einschränkung'),
+  ('5c425731-9640-4d56-b50a-97625f6a61d6', 'Keine Einschränkung'),
+  ('4a7123f5-bca5-480a-ab67-8d6a34f9030c', 'Keine Einschränkung'),
+  ('3af043c6-567f-4f0d-8e6d-e88f61619f92', 'Keine Einschränkung'),
+  ('d418f502-90ca-45c1-a030-b3276a07ef49', 'Keine Einschränkung'),
+  ('220dfb05-2ab4-4d41-bc75-04e782b97ad5', 'Keine Einschränkung'),
+  ('486ecb35-32e7-4413-a850-1cdeade07b69', 'Keine Einschränkung'),
+  ('30e968b2-4cee-4090-9be8-75730fc6a5bb', 'Keine Einschränkung'),
+  ('335fcfbb-7402-43b3-930d-76d52ad4ed7d', 'Keine Einschränkung'),
+  ('97269a2f-5b6f-46d9-90a1-ab62c21f348e', 'Keine Einschränkung'),
+  ('6ed67f7f-629f-418b-8880-7bdd7b2c8885', 'Keine Einschränkung'),
+  ('59c2a098-2647-4a3a-aed7-5a253e456b10', 'Keine Einschränkung'),
+  ('2066e71e-41b5-4d0c-8bc1-d251c47ea23d', 'Keine Einschränkung'),
+  ('038b1ad2-3db2-48e3-b0e4-85b29515543f', 'Keine Einschränkung'),
+  ('6391b43b-1da3-4065-ae96-31d309dc7483', 'Keine Einschränkung'),
+  ('98777be8-0bda-438b-bc60-60c43061e27d', 'Keine Einschränkung'),
+  ('a0e49c7c-ff5d-4247-af65-41df45cbffc6', 'Keine Einschränkung'),
+  ('afa039d5-bd15-4430-a322-020e135d2845', 'Keine Einschränkung'),
+  ('8dba13cf-3a5b-4a24-afe8-de42cec983d0', 'Keine Einschränkung'),
+  ('0622d2e3-073b-4763-9221-3f19691bc73e', 'Keine Einschränkung'),
+  ('12678223-5ab3-4b3e-9758-ef0f54a405e5', 'Keine Einschränkung'),
+  ('28687bd9-3b1a-46f5-bb32-88658efad48c', 'Keine Einschränkung'),
+  ('fdcb95a2-bb41-4763-85dc-cb433d713b9e', 'Keine Einschränkung'),
+  ('5dd5bd70-b094-43f4-acde-3d8841788759', 'Keine Einschränkung'),
+  ('14b87bb1-6d3b-495a-b031-a0de05e1a9f7', 'Keine Einschränkung'),
+  ('394db96d-d0e4-4a88-af3f-243ba802c0f1', 'Keine Einschränkung'),
+  ('a5e3d4d8-e25d-411c-8c96-374133178028', 'Keine Einschränkung'),
+  ('4fc50566-ffa6-472e-809b-3703ce7616e9', 'Keine Einschränkung'),
+  ('2b096297-c791-4fae-ae7a-3eef882897f3', 'Keine Einschränkung'),
+  ('537c501b-0072-4973-9d5f-6b2d7448deba', 'Keine Einschränkung'),
+  ('98ab53e8-c636-463e-8a4c-44c0ea0eb2d5', 'Keine Einschränkung'),
+  ('2720c7a5-0f1b-414a-94cc-23633c583830', 'Keine Einschränkung'),
+  ('4d05f64c-6878-49b7-a972-850e57718c5c', 'Keine Einschränkung'),
+  ('c763d399-1eca-4a29-93e1-2bf07477669e', 'Keine Einschränkung'),
+  ('7ae96ab8-7a28-4ce0-b4be-3c03052e14b3', 'Keine Einschränkung'),
+  ('d34f1543-a9dc-4dda-8780-9869eba21c32', 'Keine Einschränkung'),
+  ('f2da204b-6a1b-4410-bdfd-a56c7388b9aa', 'Keine Einschränkung'),
+  ('e4e18f3e-c73d-46b9-888d-0b54ffdec762', 'Keine Einschränkung'),
+  ('8f1983b8-fb94-483c-b162-0676a1a11ba3', 'Keine Einschränkung'),
+  ('a295574b-f2b6-496c-b157-052c851d8151', 'Keine Einschränkung'),
+  ('eb3d2f0f-3a68-4020-a92f-50b2eda0a45e', 'Keine Einschränkung'),
+  ('eaaa99d0-ceac-4b9e-b431-e9f7bc43e3ef', 'Keine Einschränkung'),
+  ('df4868d5-0380-4baa-af39-db701b1b6246', 'Keine Einschränkung'),
+  ('830e0249-099a-4231-a161-901f1eb73bda', 'Keine Einschränkung'),
+  ('f641e645-5387-4276-bdaf-20c815ac8a05', 'Keine Einschränkung'),
+  ('ab928699-8295-4af5-a08b-6ef5b980d518', 'Keine Einschränkung'),
+  ('89facc47-2a9b-446a-a95f-cf2ef0593948', 'Keine Einschränkung'),
+  ('e4c3bc0f-f08c-4dc3-9d20-bc3d901ed48f', 'Keine Einschränkung'),
+  ('9aaa9b36-3766-4572-a9ec-1ea4367249ee', 'Keine Einschränkung')
+ON CONFLICT (id) DO NOTHING;
