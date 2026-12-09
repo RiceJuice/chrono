@@ -1,4 +1,14 @@
-# Chrono – dauerhafte Arbeitsregeln für Codex
+# Chrono – dauerhafte Arbeitsregeln für Codex und Claude Code
+
+## Arbeitsweise: autonom und sparsam
+
+- Arbeite autonom. Frage nicht nach, sondern entscheide selbst und nenne nicht triviale Entscheidungen mit einem Satz Begründung im Abschlussbericht unter **Offen**. Halte nur an bei Unumkehrbarem, das die Aufgabe nicht abdeckt (echte Daten ändern oder löschen, Force-Push, Löschen außerhalb des Repositorys).
+- Lege zu Beginn die Stufe der Aufgabe fest und nenne sie im Abschlussbericht:
+  - **S – klein** (ein Bereich, wenige Dateien, keine Migration): alles selbst, keine Subagents.
+  - **M – mittel** (ein Feature oder zusammenhängende Änderungen in denselben Dateien): selbst bauen, am Ende genau ein `reviewer` auf den Gesamt-Diff, höchstens eine Nachbesserungsrunde.
+  - **L – groß** (mehrere unabhängige Stränge oder Schema und Oberfläche parallel): je Strang ein `implementer` im eigenen Worktree, `db-agent` für Supabase, ein `reviewer` je Strang; höchstens drei Subagents gleichzeitig, höchstens zwei Runden.
+  - Im Zweifel die kleinere Stufe. Hochstufen nur, wenn sich der Umfang zeigt, mit Begründung im Bericht.
+- Spare Tokens: erst gezielt suchen, dann nur die nötigen Ausschnitte lesen; generierte Dateien (`*.g.dart`, `*.freezed.dart`) nicht lesen. Subagents bekommen einen knappen Brief (Ziel, Abnahmekriterien, Pfade) und antworten in höchstens 15 Zeilen. Während der Arbeit nur betroffene Tests, die volle Suite einmal am Ende. Die Abschlussprüfung macht die Hauptsitzung selbst.
 
 ## Aufgaben in Notion verwalten
 
@@ -61,8 +71,9 @@
 
 ## Xcode-Cloud-Builds auf dem Forschungsbranch
 
+- Auf `study/chrono-neu` nie nach `main` pushen und `main` nicht pauschal hineinmergen. Commits gehen nur zum Forschungsbranch.
 - Auf `study/chrono-neu` startet Xcode Cloud nur, wenn sich die Datei `ios/ci_scripts/BUILD_TRIGGER` ändert. Normale Commits lösen keinen Build aus.
-- Löse einen Build nur aus, wenn eine Aufgabe vollständig umgesetzt und geprüft ist (`flutter analyze` ohne neue Errors oder Warnings, passende Tests grün) oder wenn der Mensch ausdrücklich einen Build verlangt. Zwischenstände lösen keinen Build aus.
+- Löse einen Build ohne Rückfrage aus, wenn eine Aufgabe vollständig umgesetzt und geprüft ist (`flutter analyze` ohne neue Errors oder Warnings, passende Tests grün) oder wenn der Mensch ausdrücklich einen Build verlangt. Zwischenstände lösen keinen Build aus.
 - Zum Auslösen überschreibst du `ios/ci_scripts/BUILD_TRIGGER` mit genau einer Zeile im Format `<ISO-Zeitstempel> <kurzer Commit-Hash des letzten Inhalts-Commits> <Kurzbeschreibung>`. Committe das als eigenen Commit `chore(ci): trigger build – <Kurzbeschreibung>` und pushe ihn ohne Force-Push zum Forschungsbranch.
 - Ändere die Trigger-Datei nie nebenbei in anderen Commits.
 - Nenne im Abschlussbericht unter **Commits**, ob ein Build ausgelöst wurde.
