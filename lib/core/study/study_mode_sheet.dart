@@ -42,19 +42,28 @@ class _StudyModeSheetState extends ConsumerState<StudyModeSheet> {
     super.dispose();
   }
 
+  /// Setzt die Studienzeit, schließt das Menü sofort und startet danach die
+  /// Live Activity zur neuen Zeit. Das Ergebnis meldet eine Snackbar.
   Future<void> _apply() async {
     setState(() => _applying = true);
     final messenger = ScaffoldMessenger.maybeOf(context);
     final navigator = Navigator.of(context);
+    final controls = ref.read(studyLiveActivityControlsProvider);
     final label =
         '${formatStudyDay(_draft.value)}, '
         '${formatStudyClock(_draft.value)}';
     await _draft.apply(ref);
     if (!mounted) return;
-    setState(() => _applying = false);
     if (navigator.canPop()) navigator.pop();
+
+    String liveActivity;
+    try {
+      liveActivity = studyLiveActivityResultText(await controls.startNow());
+    } catch (_) {
+      liveActivity = 'Live Activity konnte nicht starten';
+    }
     messenger?.showSnackBar(
-      SnackBar(content: Text('Studienzeit gilt ab $label')),
+      SnackBar(content: Text('Studienzeit gilt ab $label. $liveActivity')),
     );
   }
 

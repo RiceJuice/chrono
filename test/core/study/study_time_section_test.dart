@@ -1,6 +1,8 @@
 import 'package:chronoapp/core/study/study_mode_sheet.dart';
 import 'package:chronoapp/core/study/study_time_section.dart';
 import 'package:chronoapp/core/time/app_clock.dart';
+import 'package:chronoapp/features/calendar/live_activity/presentation/schedule_live_activity_bootstrap.dart';
+import 'package:chronoapp/features/calendar/live_activity/presentation/study_live_activity_section.dart';
 import 'package:chronoapp/core/time/app_clock_rebuild_scope.dart';
 import 'package:chronoapp/core/time/app_date_time.dart';
 import 'package:flutter/cupertino.dart';
@@ -8,6 +10,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _RecordingControls implements StudyLiveActivityControls {
+  final calls = <String>[];
+
+  @override
+  Future<StudyLiveActivityStartResult> startNow() async {
+    calls.add('start');
+    return StudyLiveActivityStartResult.started;
+  }
+
+  @override
+  Future<void> endAll() async => calls.add('endAll');
+}
 
 class _FakeRealClock {
   _FakeRealClock(this.now);
@@ -17,8 +32,15 @@ class _FakeRealClock {
 Future<ProviderContainer> _pumpSheet(
   WidgetTester tester, {
   TargetPlatform platform = TargetPlatform.iOS,
+  _RecordingControls? controls,
 }) async {
-  final container = ProviderContainer();
+  final container = ProviderContainer(
+    overrides: [
+      studyLiveActivityControlsProvider.overrideWithValue(
+        controls ?? _RecordingControls(),
+      ),
+    ],
+  );
   addTearDown(container.dispose);
   tester.view.physicalSize = const Size(393, 1200);
   tester.view.devicePixelRatio = 1;
@@ -113,10 +135,10 @@ void main() {
     expect(find.text('Sa 05.12.2026, 10:00:01'), findsOneWidget);
   });
 
-  testWidgets('Auswahl wirkt erst mit „Übernehmen“ und schließt das Menü', (
-    tester,
-  ) async {
-    await _pumpSheet(tester);
+  testWidgets('„Übernehmen“ setzt die Zeit, schließt und startet die Live '
+      'Activity', (tester) async {
+    final controls = _RecordingControls();
+    await _pumpSheet(tester, controls: controls);
 
     await _pick(
       tester,
@@ -138,8 +160,11 @@ void main() {
 
     expect(AppClock.now(), DateTime(2026, 7, 11, 12, 30));
     expect(find.byType(StudyModeSheet), findsNothing);
+    expect(controls.calls, ['start']);
     expect(
-      find.text('Studienzeit gilt ab Sa 11.07.2026, 12:30'),
+      find.text(
+        'Studienzeit gilt ab Sa 11.07.2026, 12:30. Live Activity läuft',
+      ),
       findsOneWidget,
     );
     final preferences = await SharedPreferences.getInstance();

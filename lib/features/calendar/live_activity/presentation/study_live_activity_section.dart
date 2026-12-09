@@ -31,7 +31,22 @@ final studyLiveActivityControlsProvider = Provider<StudyLiveActivityControls>(
   (ref) => const _BootstrapLiveActivityControls(),
 );
 
-/// Abschnitt „Live Activities“ im Menü „Studienmodus“.
+/// Kurzer Text zum Ergebnis von [StudyLiveActivityControls.startNow].
+String studyLiveActivityResultText(StudyLiveActivityStartResult result) {
+  return switch (result) {
+    StudyLiveActivityStartResult.started => 'Live Activity läuft',
+    StudyLiveActivityStartResult.nothingDue =>
+      'Zur geltenden Zeit gibt es keine Stunde und keinen Termin',
+    StudyLiveActivityStartResult.disabled =>
+      'Live Activities sind in den iOS-Einstellungen ausgeschaltet',
+    StudyLiveActivityStartResult.unavailable =>
+      'Live Activities sind hier nicht verfügbar',
+  };
+}
+
+/// Abschnitt „Live Activities“ im Menü „Studienmodus“. Mit „Übernehmen“
+/// startet die Live Activity automatisch; die Knöpfe hier sind nur für
+/// Sonderfälle (neu starten, alles beenden).
 class StudyLiveActivitySection extends ConsumerStatefulWidget {
   const StudyLiveActivitySection({super.key});
 
@@ -62,15 +77,7 @@ class _StudyLiveActivitySectionState
 
   Future<String> _startNow() async {
     final result = await ref.read(studyLiveActivityControlsProvider).startNow();
-    return switch (result) {
-      StudyLiveActivityStartResult.started => 'Live Activity läuft',
-      StudyLiveActivityStartResult.nothingDue =>
-        'Zur geltenden Zeit gibt es keine Stunde und keinen Termin',
-      StudyLiveActivityStartResult.disabled =>
-        'Live Activities sind in den iOS-Einstellungen ausgeschaltet',
-      StudyLiveActivityStartResult.unavailable =>
-        'Live Activities sind hier nicht verfügbar',
-    };
+    return studyLiveActivityResultText(result);
   }
 
   Future<String> _endAll() async {
@@ -103,11 +110,7 @@ class _StudyLiveActivitySectionState
                 title: const Text('Live Activity jetzt starten'),
                 onTap: () => _run(_startNow),
               ),
-              Divider(
-                height: 1,
-                indent: 16,
-                color: theme.colorScheme.outlineVariant,
-              ),
+              const Divider(height: 1, indent: 16),
               ListTile(
                 enabled: !_busy,
                 leading: const Icon(Icons.stop_circle_outlined),
@@ -120,7 +123,8 @@ class _StudyLiveActivitySectionState
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
           child: Text(
-            _status ?? 'Stundenplan und Ablaufplan folgen der geltenden Zeit.',
+            _status ??
+                'Startet mit „Übernehmen“ automatisch zur neuen Studienzeit.',
             style: theme.textTheme.bodySmall?.copyWith(color: muted),
           ),
         ),

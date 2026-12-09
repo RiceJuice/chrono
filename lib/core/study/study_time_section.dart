@@ -237,7 +237,7 @@ class _StudyTimeSectionState extends ConsumerState<StudyTimeSection> {
                       onDateTimeChanged: widget.draft.setDay,
                     ),
                   ),
-                Divider(height: 1, indent: 16, color: scheme.outlineVariant),
+                const Divider(height: 1, indent: 16),
                 _PickerRow(
                   key: StudyTimeSection.timeRowKey,
                   label: 'Uhrzeit',
@@ -299,16 +299,17 @@ class _PickerRow extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             child: Row(
               children: [
-                Expanded(child: Text(label, style: theme.textTheme.bodyLarge)),
+                Text(label, style: theme.textTheme.bodyLarge),
                 const SizedBox(width: AppSpacing.m),
-                Flexible(
+                Expanded(
                   child: Text(
                     value,
                     textAlign: TextAlign.end,
                     style: theme.textTheme.bodyLarge?.copyWith(
                       color: selected
-                          ? scheme.primary
+                          ? scheme.onSurface
                           : scheme.onSurfaceVariant,
+                      fontWeight: selected ? FontWeight.w600 : null,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
