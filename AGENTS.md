@@ -12,6 +12,7 @@
 
 ## Aufgaben in Notion verwalten
 
+- **Ausnahme Stufe S:** Bei kleinen Aufgaben entfallen alle Notion-Schritte dieses Abschnitts. Funde außerhalb der Aufgabe nennst du dann nur im Abschlussbericht unter **Offen**.
 - Prüfe vor Beginn jeder Aufgabe in der Notion **Chrono Planungszentrale**, ob bereits eine gleiche oder ähnliche Aufgabe existiert. Diese Prüfung erfolgt immer vor der Bearbeitung.
 - Nutze einen passenden vorhandenen Eintrag und vermeide doppelte Aufgaben.
 - Falls kein passender Eintrag existiert, lege die Aufgabe vor Arbeitsbeginn in der Chrono Planungszentrale an.
