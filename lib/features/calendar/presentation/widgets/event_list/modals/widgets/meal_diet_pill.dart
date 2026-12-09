@@ -148,8 +148,8 @@ class _FlutterPill extends StatelessWidget {
                           onTap: () => pill.onSelect(i),
                           excludeSemantics: true,
                           child: Center(
-                            child: Icon(
-                              mealDietIcon(pill.kinds[i]),
+                            child: MealDietIcon(
+                              kind: pill.kinds[i],
                               size: 26,
                               color: i == selected
                                   ? MealDietColors.of(pill.kinds[i]).onLight
