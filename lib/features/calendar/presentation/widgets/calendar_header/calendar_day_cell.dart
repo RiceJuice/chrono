@@ -23,15 +23,21 @@ class CalendarDayMarkerDots extends StatelessWidget {
   final CalendarDayMarkerData? marker;
   final CalendarMarkerColorResolver colorResolver;
 
-  /// Punkte liegen auf der Auswahl-Fläche: ein schmaler Ring in der
-  /// Hintergrundfarbe hält sie sichtbar, auch wenn ihre Farbe der Fläche
-  /// gleicht (Chor-Beige auf der Auswahl).
+  /// Punkte liegen auf der Auswahl-Fläche: ein schmaler weißer Ring hält
+  /// sie sichtbar, auch wenn ihre Farbe der Fläche gleicht (Chor-Beige auf
+  /// der Auswahl). Ohne Termine steht dort ein weißer Platzhalter-Punkt.
   final bool onSelection;
 
   @override
   Widget build(BuildContext context) {
-    final colors = calendarDayMarkerDotColors(marker, colorResolver);
-    if (colors.isEmpty) return const SizedBox.shrink();
+    final selectionDot = CalendarPresentationTheme.selectedDayDotColor(context);
+    var colors = calendarDayMarkerDotColors(marker, colorResolver);
+    var ringColor = onSelection ? selectionDot : null;
+    if (colors.isEmpty) {
+      if (!onSelection) return const SizedBox.shrink();
+      colors = [selectionDot];
+      ringColor = null;
+    }
     final label = marker?.multiDay?.semanticsLabel;
 
     return Positioned(
@@ -45,12 +51,7 @@ class CalendarDayMarkerDots extends StatelessWidget {
         label: label,
         container: label != null,
         child: CustomPaint(
-          painter: _CalendarDayDotsPainter(
-            colors,
-            ringColor: onSelection
-                ? Theme.of(context).colorScheme.surface
-                : null,
-          ),
+          painter: _CalendarDayDotsPainter(colors, ringColor: ringColor),
         ),
       ),
     );
