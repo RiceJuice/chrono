@@ -5,7 +5,6 @@ import 'package:chronoapp/core/theme/theme_tokens.dart';
 import 'package:chronoapp/core/widgets/chrono_page_carousel.dart';
 import 'package:chronoapp/core/widgets/event_schedule_scroll_coordinator.dart';
 import 'package:chronoapp/features/calendar/domain/schedule_day_pages.dart';
-import 'package:chronoapp/core/widgets/chrono_segmented_switcher.dart';
 import 'package:chronoapp/features/calendar/live_activity/presentation/schedule_list_filter_provider.dart';
 import 'package:chronoapp/features/calendar/domain/filter/event_schedule_filter.dart';
 import 'package:chronoapp/features/calendar/domain/models/event_schedule.dart';
@@ -14,6 +13,7 @@ import 'package:chronoapp/features/calendar/presentation/theme/calendar_presenta
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/calendar_now_anchor.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/event_bottom_modal_typography.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/event_modal_sticky_header.dart';
+import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/schedule_day_switcher.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/schedule_scroll_edge_hint.dart';
 import 'package:figma_squircle/figma_squircle.dart';
 import 'package:flutter/material.dart';
@@ -477,21 +477,23 @@ class _BottomModalScheduleSectionState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ChronoSegmentedSwitcher(
-            key: const ValueKey('schedule-day-switcher'),
+          Padding(
             padding: const EdgeInsets.fromLTRB(
               EventBottomModalTypography.contentHorizontal,
               AppSpacing.xs,
               EventBottomModalTypography.contentHorizontal,
               EventBottomModalTypography.gapLabelBody,
             ),
-            labels: [for (final p in pages) scheduleDaySwitcherLabel(p.day)],
-            semanticLabels: [
-              for (var i = 0; i < pages.length; i++)
-                scheduleDaySemanticLabel(pages[i].day, i, pages.length),
-            ],
-            selectedIndex: _dayIndex,
-            onChanged: _selectDay,
+            child: ScheduleDaySwitcher(
+              key: const ValueKey('schedule-day-switcher'),
+              labels: [for (final p in pages) scheduleDaySwitcherLabel(p.day)],
+              semanticLabels: [
+                for (var i = 0; i < pages.length; i++)
+                  scheduleDaySemanticLabel(pages[i].day, i, pages.length),
+              ],
+              selectedIndex: _dayIndex,
+              onChanged: _selectDay,
+            ),
           ),
           Stack(
             children: [

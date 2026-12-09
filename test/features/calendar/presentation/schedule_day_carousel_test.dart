@@ -1,6 +1,6 @@
 import 'package:chronoapp/core/theme/app_theme.dart';
 import 'package:chronoapp/core/widgets/chrono_page_carousel.dart';
-import 'package:chronoapp/core/widgets/chrono_segmented_switcher.dart';
+import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/schedule_day_switcher.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
 import 'package:chronoapp/features/calendar/domain/models/event_schedule.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/calendar_providers.dart';
@@ -102,7 +102,7 @@ void main() {
   ) async {
     await _pump(tester, entry: _trip(), schedules: _tripSchedules);
     expect(find.byType(ChronoPageCarousel), findsOneWidget);
-    expect(find.byType(ChronoSegmentedSwitcher), findsOneWidget);
+    expect(find.byType(ScheduleDaySwitcher), findsOneWidget);
     expect(find.text('Sa 11.07.'), findsOneWidget);
     expect(find.text('So 12.07.'), findsOneWidget);
     expect(find.text('Punkt A1'), findsWidgets);
@@ -127,8 +127,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Punkt A1').hitTestable(), findsOneWidget);
     // Der Umschalter folgt dem Wischen: Tag 1 gewählt.
-    final switcher = tester.widget<ChronoSegmentedSwitcher>(
-      find.byType(ChronoSegmentedSwitcher),
+    final switcher = tester.widget<ScheduleDaySwitcher>(
+      find.byType(ScheduleDaySwitcher),
     );
     expect(switcher.selectedIndex, 0);
   });
@@ -153,8 +153,8 @@ void main() {
     await tester.tap(find.text('So 12.07.'));
     await tester.pumpAndSettle();
     expect(find.text('Punkt B1').hitTestable(), findsOneWidget);
-    final switcher = tester.widget<ChronoSegmentedSwitcher>(
-      find.byType(ChronoSegmentedSwitcher),
+    final switcher = tester.widget<ScheduleDaySwitcher>(
+      find.byType(ScheduleDaySwitcher),
     );
     expect(switcher.selectedIndex, 1);
   });
@@ -182,7 +182,7 @@ void main() {
       schedules: [_s('X1', _l(12, 10), _l(12, 11))],
     );
     expect(find.byType(ChronoPageCarousel), findsNothing);
-    expect(find.byType(ChronoSegmentedSwitcher), findsNothing);
+    expect(find.byType(ScheduleDaySwitcher), findsNothing);
     expect(find.text('Punkt X1'), findsOneWidget);
   });
 
@@ -198,7 +198,7 @@ void main() {
         textScale: 2,
       );
       expect(tester.takeException(), isNull);
-      expect(find.byType(ChronoSegmentedSwitcher), findsOneWidget);
+      expect(find.byType(ScheduleDaySwitcher), findsOneWidget);
     });
   }
 }
