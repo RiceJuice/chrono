@@ -71,9 +71,10 @@ class CalendarPresentationTheme {
   }
 
   /// Platzhalter-Punkt am ausgewählten Tag ohne Termine in der
-  /// Hintergrundfarbe: wirkt wie ein Loch in der Auswahl-Fläche.
+  /// Hintergrundfarbe des Kalenderkopfs (`surfaceContainer`, siehe
+  /// `CalendarHeader`): wirkt wie ein Loch in der Auswahl-Fläche.
   static Color selectedDayEmptyDotColor(BuildContext context) {
-    return Theme.of(context).colorScheme.surface;
+    return Theme.of(context).colorScheme.surfaceContainer;
   }
 
   static Color vacationRangeFill(BuildContext context) {
