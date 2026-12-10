@@ -12,6 +12,7 @@ import 'calendar_day_cell.dart';
 import 'calendar_day_markers.dart';
 import 'calendar_header_entry_range.dart';
 import 'calendar_day_spring_interaction.dart';
+import 'study/calendar_swipe_hint.dart';
 import 'week_timetable_mobile_day_header.dart';
 import '../calendar_week_layout_tokens.dart';
 
@@ -40,6 +41,7 @@ class CustomTableCalendar extends ConsumerStatefulWidget {
 class _CustomTableCalendarState extends ConsumerState<CustomTableCalendar> {
   DateTime? _pendingProgrammaticFocusedDay;
   bool _skipInitialPageChanged = true;
+  final _swipeHintLink = CalendarSwipeHintLink();
 
   bool _isSameMonth(DateTime a, DateTime b) {
     return a.year == b.year && a.month == b.month;
@@ -190,6 +192,7 @@ class _CustomTableCalendarState extends ConsumerState<CustomTableCalendar> {
     });
 
     final table = TableCalendar(
+      onCalendarCreated: _swipeHintLink.attach,
       locale: 'de_DE',
       startingDayOfWeek: StartingDayOfWeek.monday,
       firstDay: kCalendarTableFirstDay,
@@ -429,7 +432,8 @@ class _CustomTableCalendarState extends ConsumerState<CustomTableCalendar> {
       duration: _calendarMorphDuration,
       curve: _calendarMorphCurve,
       padding: EdgeInsets.only(left: widget.leftGutterWidth),
-      child: table,
+      // Studienversion: einmaliger Wisch-Hinweis für die Leiste.
+      child: CalendarSwipeHint(link: _swipeHintLink, child: table),
     );
   }
 }

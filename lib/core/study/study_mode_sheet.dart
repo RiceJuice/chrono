@@ -1,3 +1,4 @@
+import 'package:chronoapp/core/study/study_swipe_hint_section.dart';
 import 'package:chronoapp/core/study/study_time_section.dart';
 import 'package:chronoapp/core/theme/theme_tokens.dart';
 import 'package:chronoapp/core/widgets/app_modal_sheet.dart';
@@ -121,6 +122,8 @@ class _StudyModeSheetState extends ConsumerState<StudyModeSheet> {
                   StudyTimeSection(draft: _draft),
                   const SizedBox(height: AppSpacing.xl * 1.5),
                   const StudyLiveActivitySection(),
+                  const SizedBox(height: AppSpacing.xl * 1.5),
+                  const StudySwipeHintSection(),
                 ],
               ),
             ),
