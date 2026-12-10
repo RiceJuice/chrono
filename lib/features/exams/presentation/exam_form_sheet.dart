@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:chronoapp/features/exams/domain/exam_period.dart';
 
 import 'package:chronoapp/core/widgets/app_modal_sheet.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
@@ -215,6 +216,8 @@ class _ExamFormState extends ConsumerState<_ExamForm> {
   late String? _profileId;
   bool _saving = false;
   bool _subjectChosen = false;
+  bool _periodChosen = false;
+  bool _customPeriod = false;
   String? _error;
 
   @override
@@ -231,23 +234,15 @@ class _ExamFormState extends ConsumerState<_ExamForm> {
 
   void _applyLesson({DateTime? day}) {
     final entries = ref.read(filteredCalendarAllEntriesProvider).asData?.value;
-    final now = DateTime.now();
-    final lessons =
-        entries
-            ?.where(
-              (entry) =>
-                  entry.type == CalendarEntryType.lesson &&
-                  entry.subjectId == _subject &&
-                  (day == null
-                      ? entry.endTime.isAfter(now)
-                      : DateUtils.isSameDay(day, entry.startTime)),
-            )
-            .toList()
-          ?..sort((a, b) => a.startTime.compareTo(b.startTime));
-    if (lessons != null && lessons.isNotEmpty) {
-      _start = lessons.first.startTime;
-      _end = lessons.first.endTime;
-    }
+    final period = suggestExamPeriod(
+      entries: entries ?? [],
+      subjectId: _subject,
+      current: (start: _start, end: _end),
+      day: day,
+    );
+    _start = period.start;
+    _end = period.end;
+    _customPeriod = false;
   }
 
   Future<void> _date() async {
@@ -259,14 +254,7 @@ class _ExamFormState extends ConsumerState<_ExamForm> {
     );
     if (day == null || !mounted) return;
     setState(() {
-      _start = DateTime(
-        day.year,
-        day.month,
-        day.day,
-        _start.hour,
-        _start.minute,
-      );
-      _end = DateTime(day.year, day.month, day.day, _end.hour, _end.minute);
+      _periodChosen = true;
       _applyLesson(day: day);
     });
   }
@@ -279,6 +267,8 @@ class _ExamFormState extends ConsumerState<_ExamForm> {
     );
     if (time == null || !mounted) return;
     setState(() {
+      _periodChosen = true;
+      _customPeriod = true;
       final date = DateTime(
         _start.year,
         _start.month,
@@ -287,7 +277,9 @@ class _ExamFormState extends ConsumerState<_ExamForm> {
         time.minute,
       );
       if (start) {
+        final duration = _end.difference(_start);
         _start = date;
+        _end = date.add(duration);
       } else {
         _end = date;
       }
@@ -340,8 +332,12 @@ class _ExamFormState extends ConsumerState<_ExamForm> {
       }
       setState(() {
         _subject = subject;
-        _applyLesson();
+        if (!_periodChosen) _applyLesson();
       });
+    });
+    ref.listen(filteredCalendarAllEntriesProvider, (_, entries) {
+      if (widget.exam != null || _periodChosen || !entries.hasValue) return;
+      setState(() => _applyLesson());
     });
     final options = ref.watch(_examOptionsProvider);
     final subjects = ref.watch(subjectsListProvider);
@@ -387,7 +383,7 @@ class _ExamFormState extends ConsumerState<_ExamForm> {
                   : (value) => setState(() {
                       _subjectChosen = true;
                       _subject = value;
-                      _applyLesson();
+                      _applyLesson(day: _start);
                     }),
             ),
             const SizedBox(height: 16),
@@ -408,6 +404,39 @@ class _ExamFormState extends ConsumerState<_ExamForm> {
               title: const Text('Datum'),
               subtitle: Text(localizations.formatFullDate(_start)),
               onTap: _saving ? null : _date,
+            ),
+            DropdownButtonFormField<int>(
+              key: ValueKey(('duration', _start, _end)),
+              initialValue: _customPeriod
+                  ? 0
+                  : examSchoolHours((start: _start, end: _end)),
+              decoration: const InputDecoration(labelText: 'Zeitraum'),
+              isExpanded: true,
+              items: [
+                const DropdownMenuItem(
+                  value: 0,
+                  child: Text('Eigener Zeitraum'),
+                ),
+                for (var hours = 1; hours <= 8; hours++)
+                  DropdownMenuItem(
+                    value: hours,
+                    child: Text(
+                      '$hours ${hours == 1 ? 'Schulstunde' : 'Schulstunden'} (${hours * 45} Min.)',
+                    ),
+                  ),
+              ],
+              onChanged: _saving
+                  ? null
+                  : (hours) {
+                      if (hours == null) return;
+                      setState(() {
+                        _periodChosen = true;
+                        _customPeriod = hours == 0;
+                        if (hours != 0) {
+                          _end = examPeriodForSchoolHours(_start, hours).end;
+                        }
+                      });
+                    },
             ),
             ListTile(
               title: const Text('Beginn'),

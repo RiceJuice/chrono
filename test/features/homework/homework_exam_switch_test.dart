@@ -1,4 +1,5 @@
 import 'package:chronoapp/features/homework/presentation/widgets/homework_exam_switch.dart';
+import 'package:chronoapp/features/homework/presentation/widgets/homework_page_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -33,4 +34,37 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets(
+    'compact switch replaces the heading on the left and plus stays right',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(platform: TargetPlatform.android),
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 320,
+                child: HomeworkPageHeader(
+                  sectionSwitch: HomeworkExamSwitch(
+                    index: 0,
+                    onChanged: (_) {},
+                  ),
+                  onAddPressed: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Hausaufgaben'), findsOneWidget);
+      expect(find.text('Aufgaben'), findsNothing);
+      final control = tester.getRect(find.byType(HomeworkExamSwitch));
+      final plus = tester.getRect(find.byTooltip('Neue Hausaufgabe'));
+      expect(control.left, lessThan(plus.left));
+      expect(control.right, lessThanOrEqualTo(plus.left));
+      expect(control.height, lessThanOrEqualTo(56));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

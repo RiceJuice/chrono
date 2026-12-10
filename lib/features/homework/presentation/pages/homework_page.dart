@@ -128,7 +128,19 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             HomeworkPageHeader(
-              title: _section == 0 ? 'Hausaufgaben' : 'Prüfungen',
+              hideNativeControls: ref.watch(
+                mainShellSearchOverlayVisibleProvider,
+              ),
+              sectionSwitch: Visibility(
+                visible: !ref.watch(mainShellSearchOverlayVisibleProvider),
+                maintainState: true,
+                maintainAnimation: true,
+                maintainSize: true,
+                child: HomeworkExamSwitch(
+                  index: _section,
+                  onChanged: (index) => setState(() => _section = index),
+                ),
+              ),
               addLabel: _section == 0 ? 'Neue Hausaufgabe' : 'Neue Prüfung',
               onAddPressed: sectionReadOnly
                   ? null
@@ -239,24 +251,7 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
                       },
                     ),
             ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                AppSpacing.xl,
-                AppSpacing.s,
-                AppSpacing.xl,
-                mainShellBottomContentInset(context) + AppSpacing.s,
-              ),
-              child: Visibility(
-                visible: !ref.watch(mainShellSearchOverlayVisibleProvider),
-                maintainState: true,
-                maintainAnimation: true,
-                maintainSize: true,
-                child: HomeworkExamSwitch(
-                  index: _section,
-                  onChanged: (index) => setState(() => _section = index),
-                ),
-              ),
-            ),
+            SizedBox(height: mainShellBottomContentInset(context)),
           ],
         ),
       ),

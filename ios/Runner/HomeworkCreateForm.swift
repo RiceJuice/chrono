@@ -54,6 +54,9 @@ final class ExamFormChannel {
         sheet.modalPresentationStyle = .formSheet
         sheet.preferredContentSize = CGSize(width: 540, height: 610)
         sheet.isModalInPresentation = true
+        if let tint = options["tint"] as? NSNumber {
+          sheet.view.tintColor = UIColor(chronoARGB: tint.intValue)
+        }
         if let dark = options["isDark"] as? Bool { sheet.overrideUserInterfaceStyle = dark ? .dark : .light }
         model.close = { [weak sheet] in sheet?.dismiss(animated: true, completion: finish) }
         presenter.present(sheet, animated: true)
@@ -90,6 +93,7 @@ private final class ExamFormModel: ObservableObject {
   @Published var failed = false
   @Published var saving = false
   @Published var error: String?
+  @Published var customPeriod = false
   let editing: Bool
   let tint: Color?
   var close: () -> Void = {}
@@ -166,15 +170,31 @@ private final class ExamFormModel: ObservableObject {
     suggestLesson(on: value)
   }
 
-  func selectStart(_ value: Date) { touched = true; start = value }
-  func selectEnd(_ value: Date) { touched = true; end = value }
+  func selectStart(_ value: Date) {
+    touched = true; customPeriod = true
+    let duration = end.timeIntervalSince(start)
+    start = value; end = value.addingTimeInterval(duration)
+  }
+  func selectEnd(_ value: Date) { touched = true; customPeriod = true; end = value }
   func selectKind(_ value: Int) { touched = true; kind = value }
+
+  var schoolHours: Int {
+    let duration = end.timeIntervalSince(start)
+    let hours = Int(duration / (45 * 60))
+    return !customPeriod && hours >= 1 && hours <= 8 && duration == Double(hours * 45 * 60) ? hours : 0
+  }
+
+  func selectSchoolHours(_ value: Int) {
+    touched = true
+    customPeriod = value == 0
+    if value >= 1 && value <= 8 { end = start.addingTimeInterval(Double(value * 45 * 60)) }
+  }
 
   private func suggestLesson(on day: Date?) {
     guard let lesson = lessons.first(where: { lesson in
       lesson.subjectId == subjectId && (day.map { Calendar.current.isDate(lesson.start, inSameDayAs: $0) } ?? (lesson.end > Date()))
     }) else { return }
-    start = lesson.start; end = lesson.end
+    start = lesson.start; end = lesson.end; customPeriod = false
   }
 
   var canSave: Bool { !saving && subjects.contains(where: { $0.id == subjectId }) && kind >= 0 && end > start }
@@ -217,6 +237,12 @@ private struct ExamNativeForm: View {
         }
         Section {
           DatePicker("Datum", selection: Binding(get: { model.start }, set: model.selectDay), displayedComponents: .date)
+          Picker("Zeitraum", selection: Binding(get: { model.schoolHours }, set: model.selectSchoolHours)) {
+            Text("Eigener Zeitraum").tag(0)
+            ForEach(1...8, id: \.self) { hours in
+              Text("\(hours) \(hours == 1 ? "Schulstunde" : "Schulstunden") (\(hours * 45) Min.)").tag(hours)
+            }
+          }
           DatePicker("Beginn", selection: Binding(get: { model.start }, set: model.selectStart), displayedComponents: .hourAndMinute)
           DatePicker("Ende", selection: Binding(get: { model.end }, set: model.selectEnd), displayedComponents: .hourAndMinute)
           if model.end <= model.start { Text("Das Ende muss nach dem Beginn liegen.").foregroundColor(.red) }
@@ -225,6 +251,9 @@ private struct ExamNativeForm: View {
       }
       .disabled(model.saving)
       .navigationTitle(model.editing ? "Prüfung bearbeiten" : "Neue Prüfung")
+      #if os(iOS)
+      .navigationBarTitleDisplayMode(.inline)
+      #endif
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { model.close() }.disabled(model.saving) }
         ToolbarItem(placement: .confirmationAction) { Button(model.saving ? "Speichern …" : "Speichern") { model.save() }.disabled(!model.canSave) }

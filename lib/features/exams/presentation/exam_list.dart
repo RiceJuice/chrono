@@ -4,71 +4,22 @@ import 'package:chronoapp/features/exams/presentation/exam_form_sheet.dart';
 import 'package:chronoapp/features/school_assessments/domain/models/school_assessment.dart';
 import 'package:chronoapp/features/school_assessments/domain/models/school_assessment_kind.dart';
 import 'package:chronoapp/features/school_assessments/presentation/providers/school_assessment_providers.dart';
-import 'package:flutter/cupertino.dart';
+import 'package:chronoapp/features/exams/presentation/exam_actions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class ExamList extends ConsumerWidget {
   const ExamList({super.key});
 
-  Future<void> _delete(
+  Future<bool> _delete(
     BuildContext context,
     WidgetRef ref,
     SchoolAssessment exam,
   ) async {
-    final apple =
-        Theme.of(context).platform == TargetPlatform.iOS ||
-        Theme.of(context).platform == TargetPlatform.macOS;
-    final confirmed = apple
-        ? await showCupertinoDialog<bool>(
-            context: context,
-            builder: (context) => CupertinoAlertDialog(
-              title: const Text('Prüfung löschen?'),
-              content: const Text(
-                'Diese Prüfung wird aus deinem Kalender entfernt.',
-              ),
-              actions: [
-                CupertinoDialogAction(
-                  onPressed: () => Navigator.pop(context, false),
-                  child: const Text('Abbrechen'),
-                ),
-                CupertinoDialogAction(
-                  isDestructiveAction: true,
-                  onPressed: () => Navigator.pop(context, true),
-                  child: const Text('Löschen'),
-                ),
-              ],
-            ),
-          )
-        : await showDialog<bool>(
-            context: context,
-            builder: (context) => AlertDialog(
-              title: const Text('Prüfung löschen?'),
-              content: const Text(
-                'Diese Prüfung wird aus deinem Kalender entfernt.',
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context, false),
-                  child: const Text('Abbrechen'),
-                ),
-                TextButton(
-                  style: TextButton.styleFrom(
-                    foregroundColor: Theme.of(context).colorScheme.error,
-                  ),
-                  onPressed: () => Navigator.pop(context, true),
-                  child: const Text('Löschen'),
-                ),
-              ],
-            ),
-          );
-    if (confirmed != true ||
-        !context.mounted ||
-        !ref.read(canCreateSchoolAssessmentProvider)) {
-      return;
-    }
+    if (!ref.read(canCreateSchoolAssessmentProvider)) return false;
     try {
       await ref.read(schoolAssessmentActionsProvider).delete(exam.id);
+      return true;
     } catch (_) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -77,6 +28,7 @@ class ExamList extends ConsumerWidget {
           ),
         );
       }
+      return false;
     }
   }
 
@@ -147,7 +99,7 @@ class ExamList extends ConsumerWidget {
                 final end = localizations.formatTimeOfDay(
                   TimeOfDay.fromDateTime(exam.endTime),
                 );
-                return ListTile(
+                final tile = ListTile(
                   key: ValueKey(exam.id),
                   leading: Icon(
                     exam.kind.icon,
@@ -161,17 +113,17 @@ class ExamList extends ConsumerWidget {
                   ),
                   subtitle: Text('$date\n$start – $end'),
                   isThreeLine: true,
-                  onTap: canEdit
-                      ? () => ExamFormSheet.show(context, exam: exam)
-                      : null,
-                  trailing: canEdit
-                      ? IconButton(
-                          tooltip: 'Prüfung löschen',
-                          icon: Icon(Icons.delete_outline, color: scheme.error),
-                          onPressed: () => _delete(context, ref, exam),
-                        )
-                      : null,
                 );
+                return canEdit
+                    ? ExamActions(
+                        key: ValueKey('exam-actions-${exam.id}'),
+                        title:
+                            '${exam.kind.label} · ${subject?.name ?? 'Fach'}',
+                        onEdit: () => ExamFormSheet.show(context, exam: exam),
+                        onDelete: () => _delete(context, ref, exam),
+                        child: tile,
+                      )
+                    : tile;
               },
             );
           },

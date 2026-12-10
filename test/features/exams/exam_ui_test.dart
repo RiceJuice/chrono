@@ -151,6 +151,12 @@ void main() {
       await tester.tap(find.text('Prüfung'));
       await tester.pumpAndSettle();
       expect(options?['currentSubjectId'], subject.id);
+      expect(
+        options?['tint'],
+        ThemeData(
+          platform: TargetPlatform.iOS,
+        ).colorScheme.secondary.toARGB32(),
+      );
       final kinds = (options!['kinds'] as List).cast<Map<Object?, Object?>>();
       expect(
         kinds.map((kind) => kind['label']),
@@ -164,6 +170,76 @@ void main() {
           .cast<Map<Object?, Object?>>();
       expect(lessons.single['start'], lesson.startTime.millisecondsSinceEpoch);
       expect(lessons.single['end'], lesson.endTime.millisecondsSinceEpoch);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'calendar duration is exact and can be extended in school-hour steps',
+    (tester) async {
+      final tomorrow = DateTime.now().add(const Duration(days: 1));
+      final start = DateTime(tomorrow.year, tomorrow.month, tomorrow.day, 8);
+      final lesson = CalendarEntry(
+        id: 'lesson',
+        eventName: 'Physik',
+        subjectId: subject.id,
+        startTime: start,
+        endTime: start.add(const Duration(minutes: 40)),
+        accentColor: Colors.orange,
+        type: CalendarEntryType.lesson,
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            canCreateSchoolAssessmentProvider.overrideWithValue(true),
+            effectiveSchoolAssessmentProfileIdProvider.overrideWithValue(
+              'student',
+            ),
+            currentSubjectIdProvider.overrideWithValue(subject.id),
+            subjectsListProvider.overrideWith((ref) => Stream.value([subject])),
+            filteredCalendarAllEntriesProvider.overrideWithValue(
+              AsyncData([lesson]),
+            ),
+            effectiveHomeworkProfileProvider.overrideWithValue(null),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.android),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => ExamFormSheet.show(context),
+                  child: const Text('Öffnen'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Öffnen'));
+      await tester.pumpAndSettle();
+      final localizations = MaterialLocalizations.of(
+        tester.element(find.text('Zeitraum')),
+      );
+      expect(
+        find.text(
+          localizations.formatTimeOfDay(const TimeOfDay(hour: 8, minute: 40)),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Eigener Zeitraum'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('2 Schulstunden (90 Min.)').last);
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          localizations.formatTimeOfDay(const TimeOfDay(hour: 9, minute: 30)),
+        ),
+        findsOneWidget,
+      );
+      // Both precise system time pickers remain reachable after using a preset.
+      expect(find.text('Beginn'), findsOneWidget);
+      expect(find.text('Ende'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

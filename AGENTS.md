@@ -46,6 +46,8 @@
 
 ## Plattformspezifisches Design
 
+- Wenn auf Apple-Plattformen ein natives Systemlayout verwendet wird (zum Beispiel Farbpicker, Datum-/Terminauswahl oder Zeitpicker), verwende auf Android ebenfalls die verfügbare native beziehungsweise offizielle plattformtypische Systemkomponente von Android/Material 3. Übertrage das Apple-Layout nicht auf Android; prüfe diese Entsprechung bei jeder solchen Änderung ausdrücklich.
+
 - Chrono soll sich auf jeder Plattform wie eine native App anfühlen. Wenn du auf einer Plattform native Komponenten einsetzt (zum Beispiel Apple-Komponenten wie Cupertino-Widgets, Liquid Glass, native SwiftUI-Sheets oder die native Tab-Bar auf iOS), sieh für jede andere unterstützte Plattform ebenfalls die dort native Entsprechung vor.
 - Verwende auf anderen Plattformen nicht einfach ein generisches Fallback-Design. Auf Android (zum Beispiel Samsung-Geräten) nutze die passenden Material-3-Komponenten beziehungsweise die nativen Android-Elemente (etwa Navigation Bar, Bottom Sheets, Material-Date- und Time-Picker, Dialoge, Snackbars). Entsprechendes gilt für weitere Plattformen wie Web, macOS oder Windows.
 - Halte dabei die Chrono-Markenfarben und das grundlegende Layout bei, richte aber Bedienelemente, Gesten, Übergänge und Systemdialoge nach den Konventionen der jeweiligen Plattform aus.

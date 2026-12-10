@@ -43,8 +43,8 @@ class _HomeworkExamSwitchState extends State<HomeworkExamSwitch> {
       // Allow the native text to grow without running into the adjacent cell.
       return LayoutBuilder(
         builder: (context, constraints) {
-          final fontSize = scale.scale(15);
-          final labelWidth = constraints.maxWidth / 2 - 20;
+          final fontSize = scale.scale(13);
+          final labelWidth = constraints.maxWidth / 2 - 12;
           final lines = (fontSize * 7.5 / labelWidth).ceil();
           final params = <String, Object>{
             'labels': labels,
@@ -61,7 +61,7 @@ class _HomeworkExamSwitchState extends State<HomeworkExamSwitch> {
           }
           _lastParams = params;
           return SizedBox(
-            height: math.max(56, fontSize * 1.3 * lines + 28),
+            height: math.max(44, fontSize * 1.3 * lines + 20),
             child: UiKitView(
               viewType: 'chrono/tuning_note_bar',
               creationParams: params,
@@ -96,8 +96,8 @@ class _HomeworkExamSwitchState extends State<HomeworkExamSwitch> {
         children: {
           for (var i = 0; i < labels.length; i++)
             i: Padding(
-              padding: const EdgeInsets.all(10),
-              child: Text(labels[i]),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+              child: Text(labels[i], style: theme.textTheme.labelMedium),
             ),
         },
         onValueChanged: (value) {
@@ -111,6 +111,11 @@ class _HomeworkExamSwitchState extends State<HomeworkExamSwitch> {
         if (velocity.abs() > 80) widget.onChanged(velocity > 0 ? 1 : 0);
       },
       child: SegmentedButton<int>(
+        showSelectedIcon: false,
+        style: SegmentedButton.styleFrom(
+          textStyle: theme.textTheme.labelMedium,
+          visualDensity: VisualDensity.compact,
+        ),
         segments: [
           for (var i = 0; i < labels.length; i++)
             ButtonSegment(value: i, label: Text(labels[i])),

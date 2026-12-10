@@ -558,6 +558,7 @@ private final class HomeworkContextMenuView: NSObject, FlutterPlatformView, UICo
   private let completed: Bool
   private let flagged: Bool
   private let title: String
+  private let examOnly: Bool
 
   init(frame: CGRect, id: Int64, args: [String: Any], messenger: FlutterBinaryMessenger) {
     content = UIView(frame: frame)
@@ -565,21 +566,25 @@ private final class HomeworkContextMenuView: NSObject, FlutterPlatformView, UICo
     completed = args["completed"] as? Bool ?? false
     flagged = args["flagged"] as? Bool ?? false
     title = args["title"] as? String ?? "Aufgabe"
+    examOnly = args["examOnly"] as? Bool ?? false
     super.init()
     content.backgroundColor = .clear
     content.addInteraction(UIContextMenuInteraction(delegate: self))
     content.isAccessibilityElement = true
     content.accessibilityLabel = title
-    content.accessibilityHint = "Gedrückt halten für Aufgabenaktionen"
+    content.accessibilityHint = examOnly ? "Gedrückt halten für Prüfungsaktionen" : "Gedrückt halten für Aufgabenaktionen"
     content.accessibilityCustomActions = [
       UIAccessibilityCustomAction(name: "Bearbeiten", actionHandler: { [weak self] _ in self?.send("edit"); return true }),
       UIAccessibilityCustomAction(name: completed ? "Als offen markieren" : "Als erledigt markieren", actionHandler: { [weak self] _ in self?.send("toggle"); return true }),
       UIAccessibilityCustomAction(name: flagged ? "Markierung entfernen" : "Markieren", actionHandler: { [weak self] _ in self?.send("flag"); return true }),
       UIAccessibilityCustomAction(name: "Löschen", actionHandler: { [weak self] _ in self?.send("delete"); return true })
     ]
+    if examOnly {
+      content.accessibilityCustomActions = content.accessibilityCustomActions?.filter { $0.name == "Bearbeiten" || $0.name == "Löschen" }
+    }
     let swipe = UISwipeGestureRecognizer(target: self, action: #selector(swiped))
     swipe.direction = .left
-    content.addGestureRecognizer(swipe)
+    if !examOnly { content.addGestureRecognizer(swipe) }
   }
   func view() -> UIView { content }
   private func send(_ action: String) { channel.invokeMethod("action", arguments: action) }
@@ -595,6 +600,9 @@ private final class HomeworkContextMenuView: NSObject, FlutterPlatformView, UICo
       let flag = UIAction(title: self.flagged ? "Markierung entfernen" : "Markieren",
                           image: UIImage(systemName: self.flagged ? "flag.slash" : "flag")) { [weak self] _ in self?.send("flag") }
       let delete = UIAction(title: "Löschen", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in self?.send("delete") }
+      if self.examOnly {
+        return UIMenu(children: [edit, UIMenu(options: .displayInline, children: [delete])])
+      }
       return UIMenu(children: [edit, toggle, flag, UIMenu(options: .displayInline, children: [delete])])
     }
   }
