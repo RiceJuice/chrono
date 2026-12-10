@@ -34,28 +34,39 @@ void main() {
     last: _l(13),
   );
 
-  test('Kaufungen Tag 1: nur Abfahrt, fett', () {
+  test('Kaufungen Tag 1: Startzeit mit „Start“', () {
     final rows = calendarEntryTimeRows(kaufungen, day: DateTime(2026, 7, 11));
-    expect(_texts(rows), ['09:15']);
-    expect(rows.single.bold, isTrue);
-    expect(rows.single.semanticsLabel, 'Abfahrt 09:15');
+    expect(_texts(rows), ['09:15', 'Start']);
+    expect(rows.last.kind, CalendarTimeRowKind.marker);
+    expect(rows.first.semanticsLabel, 'Start 09:15');
   });
 
-  test('Kaufungen Tag 2: Konzert, Konzertende und Ankunft 24:00', () {
+  test('Kaufungen Tag 2: nur Endzeit mit „Ende“, keine Konzertzeiten', () {
     final rows = calendarEntryTimeRows(kaufungen, day: DateTime(2026, 7, 12));
-    expect(_texts(rows), ['16:00', '18:00', '24:00']);
-    expect(rows.map((r) => r.bold), [false, false, true]);
-    expect(rows.map((r) => r.semanticsLabel), [
-      'Konzert 16:00',
-      'Konzertende 18:00',
-      'Ankunft 24:00',
-    ]);
+    expect(_texts(rows), ['24:00', 'Ende']);
+    expect(rows.first.semanticsLabel, 'Ende 24:00');
   });
 
-  test('ohne Tag: Abfahrt, Konzert, Ankunft chronologisch', () {
-    final rows = calendarEntryTimeRows(kaufungen);
-    expect(_texts(rows), ['09:15', '16:00', '18:00', '24:00']);
-    expect(rows.map((r) => r.bold), [true, false, false, true]);
+  test('ohne Tag: erste bis letzte Uhrzeit', () {
+    expect(_texts(calendarEntryTimeRows(kaufungen)), ['09:15', '– 24:00']);
+  });
+
+  test('mehrtägig mit Uhrzeit: Start, ganztägig, Ende', () {
+    final e = _entry(start: _l(6, 14), end: _l(8, 11));
+    List<String> on(int d) =>
+        _texts(calendarEntryTimeRows(e, day: DateTime(2026, 7, d)));
+    expect(on(6), ['14:00', 'Start']);
+    expect(on(7), ['ganztägig']);
+    expect(on(8), ['11:00', 'Ende']);
+  });
+
+  test('mehrtägig ohne Uhrzeit: an allen Tagen ganztägig', () {
+    final e = _entry(start: _l(6), end: _l(9));
+    for (final d in [6, 7, 8]) {
+      expect(_texts(calendarEntryTimeRows(e, day: DateTime(2026, 7, d))), [
+        'ganztägig',
+      ]);
+    }
   });
 
   test('Mitteltag: ganztägig', () {
@@ -65,7 +76,7 @@ void main() {
     ]);
   });
 
-  test('eintägiges Konzert mit früherer Abfahrt', () {
+  test('eintägiges Konzert: erste bis letzte Uhrzeit mit Strich', () {
     final e = _entry(
       start: _l(12, 16),
       end: _l(12, 18),
@@ -73,11 +84,11 @@ void main() {
       last: _l(12, 21, 30),
     );
     final rows = calendarEntryTimeRows(e, day: DateTime(2026, 7, 12));
-    expect(_texts(rows), ['13:00', '16:00', '18:00', '21:30']);
-    expect(rows.map((r) => r.bold), [true, false, false, true]);
+    expect(_texts(rows), ['13:00', '– 21:30']);
+    expect(rows.map((r) => r.semanticsLabel), ['13:00', 'bis 21:30']);
   });
 
-  test('nur frühere Abfahrt: Ende der Terminzeile bleibt sichtbar', () {
+  test('nur frühere Abfahrt: Ende der Terminzeile ist das Ende', () {
     final e = _entry(
       start: _l(12, 16),
       end: _l(12, 18),
@@ -86,16 +97,15 @@ void main() {
     );
     expect(_texts(calendarEntryTimeRows(e, day: DateTime(2026, 7, 12))), [
       '13:00',
-      '16:00',
-      '18:00',
+      '– 18:00',
     ]);
   });
 
-  test('eintägig ohne Ablaufplan: wie bisher Beginn und Ende', () {
+  test('eintägig ohne Ablaufplan: Beginn und Ende mit Strich', () {
     final e = _entry(start: _l(12, 16), end: _l(12, 18));
     expect(_texts(calendarEntryTimeRows(e, day: DateTime(2026, 7, 12))), [
       '16:00',
-      '18:00',
+      '– 18:00',
     ]);
     expect(calendarEntryHasTravelTimes(e), isFalse);
   });
@@ -109,7 +119,7 @@ void main() {
     );
     expect(_texts(calendarEntryTimeRows(e, day: DateTime(2026, 7, 12))), [
       '16:00',
-      '18:00',
+      '– 18:00',
     ]);
   });
 
@@ -118,5 +128,20 @@ void main() {
     final rows = calendarEntryTimeRows(e);
     expect(_texts(rows), ['ganztägig']);
     expect(rows.single.kind, CalendarTimeRowKind.allDay);
+  });
+
+  test('ohne Endzeit: nur Beginn', () {
+    final e = _entry(start: _l(12, 16));
+    expect(_texts(calendarEntryTimeRows(e, day: DateTime(2026, 7, 12))), [
+      '16:00',
+    ]);
+  });
+
+  test('Ende genau Mitternacht am selben Tag: 24:00', () {
+    final e = _entry(start: _l(12, 20), end: _l(13));
+    expect(_texts(calendarEntryTimeRows(e, day: DateTime(2026, 7, 12))), [
+      '20:00',
+      '– 24:00',
+    ]);
   });
 }

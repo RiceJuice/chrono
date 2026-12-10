@@ -4,7 +4,10 @@ import 'calendar_entry_span.dart';
 import 'models/calendar_entry.dart';
 
 /// Art einer Zeile der Zeitspalte.
-enum CalendarTimeRowKind { departure, start, end, arrival, allDay }
+///
+/// [marker] ist die Beschriftung „Start“ bzw. „Ende“ unter der Uhrzeit eines
+/// mehrtägigen Termins.
+enum CalendarTimeRowKind { start, end, marker, allDay }
 
 /// Eine Zeile der Zeitspalte links am Termin.
 class CalendarTimeRow {
@@ -12,35 +15,30 @@ class CalendarTimeRow {
     required this.kind,
     required this.text,
     required this.semanticsLabel,
-    this.bold = false,
   });
 
   final CalendarTimeRowKind kind;
 
-  /// Angezeigter Text (nur die Zeit bzw. „ganztägig“).
+  /// Angezeigter Text, z. B. „09:15“, „– 18:00“, „Start“ oder „ganztägig“.
   final String text;
 
-  /// Text für VoiceOver, z. B. „Abfahrt 09:15“.
+  /// Text für VoiceOver; leer, wenn die Zeile nichts Eigenes beiträgt.
   final String semanticsLabel;
-
-  /// Abfahrt und Ankunft werden fett gesetzt.
-  final bool bold;
 
   @override
   bool operator ==(Object other) =>
-      other is CalendarTimeRow &&
-      other.kind == kind &&
-      other.text == text &&
-      other.bold == bold;
+      other is CalendarTimeRow && other.kind == kind && other.text == text;
 
   @override
-  int get hashCode => Object.hash(kind, text, bold);
+  int get hashCode => Object.hash(kind, text);
 
   @override
-  String toString() => 'CalendarTimeRow($kind, $text, bold: $bold)';
+  String toString() => 'CalendarTimeRow($kind, $text)';
 }
 
 const String kCalendarAllDayLabel = 'ganztägig';
+const String kCalendarMultiDayStartLabel = 'Start';
+const String kCalendarMultiDayEndLabel = 'Ende';
 
 /// Zeigt die Zeitspalte Reisezeiten (Abfahrt, Ankunft) für [entry]?
 ///
@@ -65,15 +63,11 @@ DateTime _minute(DateTime t) =>
 
 String _hm(DateTime local) => AppDateTime.formatLocalHourMinute(local);
 
-CalendarTimeRow _row(CalendarTimeRowKind kind, String text, String prefix) {
-  return CalendarTimeRow(
-    kind: kind,
-    text: text,
-    semanticsLabel: prefix.isEmpty ? text : '$prefix $text',
-    bold:
-        kind == CalendarTimeRowKind.departure ||
-        kind == CalendarTimeRowKind.arrival,
-  );
+/// Uhrzeit des Endes; genau 00:00 nach dem Beginn erscheint als „24:00“.
+String _endHm(DateTime end, DateTime start) {
+  final local = end.toLocal();
+  final isMidnight = local == AppDateTime.localDay(local);
+  return isMidnight && local.isAfter(start.toLocal()) ? '24:00' : _hm(local);
 }
 
 const CalendarTimeRow _allDayRow = CalendarTimeRow(
@@ -82,80 +76,102 @@ const CalendarTimeRow _allDayRow = CalendarTimeRow(
   semanticsLabel: kCalendarAllDayLabel,
 );
 
+/// Zeilen „09:00“ und „– 10:30“ eines Zeitraums an einem Tag.
+List<CalendarTimeRow> _rangeRows(DateTime start, DateTime end) {
+  final from = _hm(start);
+  final to = _endHm(end, start);
+  if (!end.isAfter(start) || from == to) {
+    return [
+      CalendarTimeRow(
+        kind: CalendarTimeRowKind.start,
+        text: from,
+        semanticsLabel: from,
+      ),
+    ];
+  }
+  return [
+    CalendarTimeRow(
+      kind: CalendarTimeRowKind.start,
+      text: from,
+      semanticsLabel: from,
+    ),
+    CalendarTimeRow(
+      kind: CalendarTimeRowKind.end,
+      text: '– $to',
+      semanticsLabel: 'bis $to',
+    ),
+  ];
+}
+
 /// Zeilen der Zeitspalte eines Termins.
 ///
+/// Maßgeblich ist der ganze Zeitraum: früheste Zeit aus Beginn und erstem
+/// Ablaufplan-Punkt (Abfahrt) bis späteste aus Ende und letztem
+/// Ablaufplan-Punkt (Ankunft). Konzertbeginn und -ende erscheinen nicht
+/// zusätzlich.
+///
 /// * Ohne Uhrzeit (Beginn 00:00): „ganztägig“.
-/// * Ohne Reisezeiten: Beginn und Ende wie bisher.
-/// * Mit Reisezeiten, chronologisch: Abfahrt (fett, nur am ersten Tag),
-///   Konzertbeginn und Konzertende (nur am Tag, an dem die Terminzeile
-///   beginnt), Ankunft (fett, nur am letzten Tag; genau 00:00 des Folgetags als
-///   „24:00“). Mittlere Tage ohne Zeiten: „ganztägig“.
-/// * [day] `null`: alle Zeiten des Termins (z. B. in der Vorschau im Sheet).
+/// * An einem Tag: „09:00“ und darunter „– 10:30“.
+/// * Mehrtägig wie in anderen Kalendern: am ersten Tag die Startzeit mit
+///   „Start“, am letzten Tag die Endzeit mit „Ende“ (genau 00:00 des
+///   Folgetags als „24:00“), dazwischen „ganztägig“.
+/// * [day] `null` (z. B. Vorschau im Sheet): der ganze Zeitraum wie an
+///   einem Tag.
 List<CalendarTimeRow> calendarEntryTimeRows(
   CalendarEntry entry, {
   DateTime? day,
 }) {
-  final hasClock = calendarEntryHasClockTime(entry);
-  if (!calendarEntryHasTravelTimes(entry)) {
-    if (!hasClock) return const [_allDayRow];
-    return [
-      _row(CalendarTimeRowKind.start, _hm(entry.startTime), ''),
-      _row(CalendarTimeRowKind.end, _hm(entry.endTime), ''),
-    ];
+  if (entry.type == CalendarEntryType.breakType) {
+    return _rangeRows(entry.startTime.toLocal(), entry.endTime.toLocal());
   }
 
   final span = calendarEntrySpan(entry);
-  final target = day == null ? null : AppDateTime.localDay(day);
-  final firstDay = span.days.first;
-  final lastDay = span.days.last;
-  if (target != null && !span.coversDay(target)) {
-    return const [_allDayRow];
+  final hasClock = calendarStartHasClockTime(span.start);
+  if (!span.isMultiDay || day == null) {
+    if (!hasClock) return const [_allDayRow];
+    return _rangeRows(span.start, span.end);
   }
 
-  final concertStart = entry.startTime.toLocal();
-  final concertEnd = entry.endTime.toLocal();
-  final departure = span.departure;
-  final arrival = span.arrival;
-  final showDeparture =
-      departure != null &&
-      _minute(departure).isBefore(_minute(concertStart)) &&
-      (target == null || target == firstDay);
-  final showArrival =
-      arrival != null &&
-      _minute(arrival).isAfter(_minute(concertEnd)) &&
-      (target == null || target == lastDay);
-  final showConcert =
-      hasClock &&
-      (target == null || target == AppDateTime.localDay(concertStart));
+  final target = AppDateTime.localDay(day);
+  if (!span.coversDay(target)) return const [_allDayRow];
 
-  final rows = <CalendarTimeRow>[];
-  if (showDeparture) {
-    rows.add(
-      _row(CalendarTimeRowKind.departure, _hm(span.departure!), 'Abfahrt'),
-    );
-  }
-  if (showConcert) {
-    rows.add(_row(CalendarTimeRowKind.start, _hm(concertStart), 'Konzert'));
-    if (AppDateTime.localDay(concertEnd) ==
-            AppDateTime.localDay(concertStart) &&
-        entry.endTime.isAfter(entry.startTime)) {
-      rows.add(_row(CalendarTimeRowKind.end, _hm(concertEnd), 'Konzertende'));
-    }
-  }
-  if (showArrival) {
-    final arrival = span.arrival!;
-    final isMidnight =
-        arrival == AppDateTime.localDay(arrival) && arrival.isAfter(span.start);
-    rows.add(
-      _row(
-        CalendarTimeRowKind.arrival,
-        isMidnight ? '24:00' : _hm(arrival),
-        'Ankunft',
+  if (target == span.days.first) {
+    if (!hasClock) return const [_allDayRow];
+    final text = _hm(span.start);
+    return [
+      CalendarTimeRow(
+        kind: CalendarTimeRowKind.start,
+        text: text,
+        semanticsLabel: 'Start $text',
       ),
-    );
+      const CalendarTimeRow(
+        kind: CalendarTimeRowKind.marker,
+        text: kCalendarMultiDayStartLabel,
+        semanticsLabel: '',
+      ),
+    ];
   }
-  if (rows.isEmpty) return const [_allDayRow];
-  return rows;
+
+  if (target == span.days.last) {
+    // Ein Ende genau um 00:00 ist bei Terminen ohne Uhrzeit das Tagesende.
+    final endsAtMidnight = span.end == AppDateTime.localDay(span.end);
+    if (!hasClock && endsAtMidnight) return const [_allDayRow];
+    final text = _endHm(span.end, span.start);
+    return [
+      CalendarTimeRow(
+        kind: CalendarTimeRowKind.end,
+        text: text,
+        semanticsLabel: 'Ende $text',
+      ),
+      const CalendarTimeRow(
+        kind: CalendarTimeRowKind.marker,
+        text: kCalendarMultiDayEndLabel,
+        semanticsLabel: '',
+      ),
+    ];
+  }
+
+  return const [_allDayRow];
 }
 
 /// „09:00 – 10:30“ mit [separator] und [suffix] nach der Endzeit, bzw.

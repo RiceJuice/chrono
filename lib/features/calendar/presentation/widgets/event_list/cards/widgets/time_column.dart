@@ -44,12 +44,15 @@ class TimeColumn extends StatelessWidget {
         : baseStyle;
 
     final rows = calendarEntryTimeRows(entry, day: day);
+    final markerStyle = textStyle?.copyWith(
+      fontSize: (textStyle.fontSize ?? 14) * 0.85,
+    );
     final texts = <Widget>[
       for (final row in rows)
         Text(
           row.text,
-          style: row.bold
-              ? textStyle?.copyWith(fontWeight: FontWeight.w700)
+          style: row.kind == CalendarTimeRowKind.marker
+              ? markerStyle
               : textStyle,
         ),
     ];
@@ -70,9 +73,26 @@ class TimeColumn extends StatelessWidget {
       ],
     );
 
+    // Breite einer Endzeit mit Strich („– 00:00“) als Mindestbreite, damit
+    // Karten mit „Start“/„Ende“ bündig mit eintägigen Karten stehen.
+    final widthProbe = TextPainter(
+      text: TextSpan(text: '– 00:00', style: textStyle),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    column = ConstrainedBox(
+      constraints: BoxConstraints(minWidth: widthProbe.width.ceilToDouble()),
+      child: column,
+    );
+    widthProbe.dispose();
+
     column = Semantics(
       container: true,
-      label: rows.map((r) => r.semanticsLabel).join(', '),
+      label: rows
+          .map((r) => r.semanticsLabel)
+          .where((label) => label.isNotEmpty)
+          .join(' '),
       excludeSemantics: true,
       child: column,
     );

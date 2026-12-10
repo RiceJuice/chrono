@@ -67,21 +67,18 @@ void main() {
           scale: scale,
         );
         expect(tester.takeException(), isNull);
-        expect(find.text('16:00'), findsOneWidget);
-        expect(find.text('18:00'), findsOneWidget);
         expect(find.text('24:00'), findsOneWidget);
-        final concert = tester.widget<Text>(find.text('16:00'));
-        final arrival = tester.widget<Text>(find.text('24:00'));
-        expect(concert.style?.color, arrival.style?.color);
-        expect(concert.style?.fontWeight, isNot(FontWeight.w700));
-        expect(arrival.style?.fontWeight, FontWeight.w700);
-        final concertEnd = tester.widget<Text>(find.text('18:00'));
-        expect(concertEnd.style?.fontWeight, isNot(FontWeight.w700));
+        expect(find.text('Ende'), findsOneWidget);
+        expect(find.text('16:00'), findsNothing);
+        expect(find.text('18:00'), findsNothing);
+        final time = tester.widget<Text>(find.text('24:00'));
+        final marker = tester.widget<Text>(find.text('Ende'));
+        expect(marker.style?.color, time.style?.color);
       });
     }
   }
 
-  testWidgets('Tag 1: Abfahrt fett, gleiche Farbe, Semantik', (tester) async {
+  testWidgets('Tag 1: Startzeit mit „Start“, Semantik', (tester) async {
     final handle = tester.ensureSemantics();
     await _pump(
       tester,
@@ -91,22 +88,17 @@ void main() {
         textColor: Colors.black,
       ),
     );
-    final dep = tester.widget<Text>(find.text('09:15'));
-    expect(dep.style?.fontWeight, FontWeight.w700);
-    expect(dep.style?.color, Colors.black);
-    expect(find.bySemanticsLabel('Abfahrt 09:15'), findsOneWidget);
+    final start = tester.widget<Text>(find.text('09:15'));
+    expect(start.style?.color, Colors.black);
+    expect(find.text('Start'), findsOneWidget);
+    expect(find.bySemanticsLabel('Start 09:15'), findsOneWidget);
     handle.dispose();
   });
 
-  testWidgets('ohne Tag: Semantik liest alle Zeiten', (tester) async {
+  testWidgets('ohne Tag: Semantik liest erste bis letzte Zeit', (tester) async {
     final handle = tester.ensureSemantics();
     await _pump(tester, TimeColumn(entry: _kaufungen));
-    expect(
-      find.bySemanticsLabel(
-        'Abfahrt 09:15, Konzert 16:00, Konzertende 18:00, Ankunft 24:00',
-      ),
-      findsOneWidget,
-    );
+    expect(find.bySemanticsLabel('09:15 bis 24:00'), findsOneWidget);
     handle.dispose();
   });
 
@@ -139,7 +131,7 @@ void main() {
     expect(calendarEntryTimeRangeText(_noClock), 'ganztägig');
   });
 
-  testWidgets('eintägig ohne Ablaufplan: Beginn und Ende wie bisher', (
+  testWidgets('eintägig ohne Ablaufplan: Beginn und Ende mit Strich', (
     tester,
   ) async {
     final entry = CalendarEntry(
@@ -152,6 +144,6 @@ void main() {
     );
     await _pump(tester, TimeColumn(entry: entry, day: DateTime(2026, 7, 12)));
     expect(find.text('16:00'), findsOneWidget);
-    expect(find.text('18:00'), findsOneWidget);
+    expect(find.text('– 18:00'), findsOneWidget);
   });
 }
