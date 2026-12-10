@@ -11,6 +11,7 @@ class SchoolAssessment {
     required this.scheduleSource,
     required this.createdAt,
     this.updatedAt,
+    this.endedAt,
   });
 
   final String id;
@@ -21,6 +22,30 @@ class SchoolAssessment {
   final SchoolAssessmentScheduleSource scheduleSource;
   final DateTime createdAt;
   final DateTime? updatedAt;
+  final DateTime? endedAt;
+
+  DateTime get startTime => scheduledAt;
+
+  /// Older assessments have a start only; keep them visible as one lesson.
+  DateTime get endTime =>
+      endedAt ?? scheduledAt.add(const Duration(minutes: 45));
+
+  SchoolAssessment copyWith({
+    SchoolAssessmentKind? kind,
+    String? subjectId,
+    DateTime? startTime,
+    DateTime? endTime,
+  }) => SchoolAssessment(
+    id: id,
+    profileId: profileId,
+    kind: kind ?? this.kind,
+    subjectId: subjectId ?? this.subjectId,
+    scheduledAt: startTime ?? scheduledAt,
+    endedAt: endTime ?? this.endTime,
+    scheduleSource: scheduleSource,
+    createdAt: createdAt,
+    updatedAt: updatedAt,
+  );
 
   factory SchoolAssessment.fromRow(Map<String, dynamic> row) {
     final kind = schoolAssessmentKindFromJson(row['kind'] as String?);
@@ -37,6 +62,9 @@ class SchoolAssessment {
       kind: kind,
       subjectId: row['subject_id'] as String,
       scheduledAt: DateTime.parse(row['scheduled_at'] as String).toLocal(),
+      endedAt: row['ended_at'] == null
+          ? null
+          : DateTime.parse(row['ended_at'] as String).toLocal(),
       scheduleSource: scheduleSource,
       createdAt: DateTime.parse(row['created_at'] as String).toLocal(),
       updatedAt: row['updated_at'] == null

@@ -16,10 +16,18 @@ import 'package:chronoapp/features/settings/presentation/helpers/guardian_child_
 import 'package:chronoapp/features/settings/presentation/providers/settings_profile_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-final schoolAssessmentRepositoryProvider =
-    Provider<SchoolAssessmentRepository>((ref) {
-  return SchoolAssessmentRepository(ref.watch(dbProvider));
-});
+final schoolAssessmentRepositoryProvider = Provider<SchoolAssessmentRepository>(
+  (ref) {
+    return SchoolAssessmentRepository(
+      ref.watch(dbProvider),
+      writableProfileId: () {
+        final userId = ref.read(authUserIdProvider).value;
+        if (!ref.read(canCreateSchoolAssessmentProvider)) return null;
+        return userId;
+      },
+    );
+  },
+);
 
 final effectiveSchoolAssessmentProfileIdProvider = Provider<String?>((ref) {
   final userId = ref.watch(authUserIdProvider).value;
@@ -46,16 +54,17 @@ bool _isGuardianSchoolViewer({
 
 /// Schüler dürfen erstellen; Eltern im Kind-Kalender nur lesen.
 final canCreateSchoolAssessmentProvider = Provider<bool>((ref) {
+  final userId = ref.watch(authUserIdProvider).value;
   final gate = ref.watch(profileGateDataProvider);
   final ownProfile = ref.watch(syncedProfileProvider).asData?.value;
-  return !isGuardianCalendarViewer(gate: gate, ownProfile: ownProfile);
+  return userId != null &&
+      !isGuardianCalendarViewer(gate: gate, ownProfile: ownProfile);
 });
 
-final schoolAssessmentsProvider =
-    StreamProvider<List<SchoolAssessment>>((ref) {
+final schoolAssessmentsProvider = StreamProvider<List<SchoolAssessment>>((ref) {
   final profileId = ref.watch(effectiveSchoolAssessmentProfileIdProvider);
   if (profileId == null || profileId.isEmpty) {
-    return const Stream<List<SchoolAssessment>>.empty();
+    return Stream.value(const <SchoolAssessment>[]);
   }
   return ref
       .watch(schoolAssessmentRepositoryProvider)
@@ -64,31 +73,34 @@ final schoolAssessmentsProvider =
 
 final schoolAssessmentsByLessonKeyProvider =
     Provider<Map<String, SchoolAssessment>>((ref) {
-  final assessments = ref.watch(schoolAssessmentsProvider).asData?.value;
-  if (assessments == null) return const {};
-  return indexSchoolAssessmentsByLessonKey(assessments);
-});
+      final assessments = ref.watch(schoolAssessmentsProvider).asData?.value;
+      if (assessments == null) return const {};
+      return indexSchoolAssessmentsByLessonKey(assessments);
+    });
 
 final schoolAssessmentPreviewsByLessonKeyProvider =
     Provider<Map<String, SchoolAssessment>>((ref) {
-  final assessments = ref.watch(schoolAssessmentsProvider).asData?.value;
-  final lessons = ref.watch(filteredCalendarAllEntriesProvider).asData?.value;
-  if (assessments == null || lessons == null) return const {};
-  return indexSchoolAssessmentPreviewsByLessonKey(
-    assessments: assessments,
-    lessons: lessons,
-  );
-});
+      final assessments = ref.watch(schoolAssessmentsProvider).asData?.value;
+      final lessons = ref
+          .watch(filteredCalendarAllEntriesProvider)
+          .asData
+          ?.value;
+      if (assessments == null || lessons == null) return const {};
+      return indexSchoolAssessmentPreviewsByLessonKey(
+        assessments: assessments,
+        lessons: lessons,
+      );
+    });
 
 final schoolAssessmentForLessonKeyProvider =
     Provider.family<SchoolAssessment?, String>((ref, key) {
-  return ref.watch(schoolAssessmentsByLessonKeyProvider)[key];
-});
+      return ref.watch(schoolAssessmentsByLessonKeyProvider)[key];
+    });
 
 final schoolAssessmentPreviewForLessonKeyProvider =
     Provider.family<SchoolAssessment?, String>((ref, key) {
-  return ref.watch(schoolAssessmentPreviewsByLessonKeyProvider)[key];
-});
+      return ref.watch(schoolAssessmentPreviewsByLessonKeyProvider)[key];
+    });
 
 typedef CreateSchoolAssessmentParams = ({
   SchoolAssessmentKind kind,
@@ -97,7 +109,9 @@ typedef CreateSchoolAssessmentParams = ({
   SchoolAssessmentScheduleSource scheduleSource,
 });
 
-final schoolAssessmentActionsProvider = Provider<SchoolAssessmentActions>((ref) {
+final schoolAssessmentActionsProvider = Provider<SchoolAssessmentActions>((
+  ref,
+) {
   return SchoolAssessmentActions(ref);
 });
 
@@ -107,12 +121,11 @@ class SchoolAssessmentActions {
   final Ref _ref;
 
   Future<void> create(CreateSchoolAssessmentParams params) async {
-    final profileId = _ref.read(effectiveSchoolAssessmentProfileIdProvider);
-    if (profileId == null || profileId.isEmpty) {
-      throw StateError('Profil nicht verfügbar.');
-    }
+    final profileId = _requireWritableProfile();
 
-    await _ref.read(schoolAssessmentRepositoryProvider).insertAssessment(
+    await _ref
+        .read(schoolAssessmentRepositoryProvider)
+        .insertAssessment(
           profileId: profileId,
           kind: params.kind,
           subjectId: params.subjectId,
@@ -120,12 +133,57 @@ class SchoolAssessmentActions {
           scheduleSource: params.scheduleSource,
         );
   }
+
+  String _requireWritableProfile() {
+    final profileId = _ref.read(effectiveSchoolAssessmentProfileIdProvider);
+    final userId = _ref.read(authUserIdProvider).value;
+    if (!_ref.read(canCreateSchoolAssessmentProvider) ||
+        profileId == null ||
+        profileId.isEmpty ||
+        profileId != userId) {
+      throw StateError(
+        'Prüfungen können nur im eigenen Profil geändert werden.',
+      );
+    }
+    return profileId;
+  }
+
+  Future<void> createExam({
+    required String subjectId,
+    required SchoolAssessmentKind kind,
+    required DateTime startTime,
+    required DateTime endTime,
+  }) async {
+    final profileId = _requireWritableProfile();
+    await _ref
+        .read(schoolAssessmentRepositoryProvider)
+        .insertAssessment(
+          profileId: profileId,
+          kind: kind,
+          subjectId: subjectId.trim(),
+          scheduledAt: startTime,
+          endedAt: endTime,
+          scheduleSource: SchoolAssessmentScheduleSource.customDate,
+        );
+  }
+
+  Future<void> update(SchoolAssessment assessment) async {
+    final profileId = _requireWritableProfile();
+    if (assessment.profileId != profileId) throw StateError('Fremdes Profil.');
+    await _ref
+        .read(schoolAssessmentRepositoryProvider)
+        .updateAssessment(assessment);
+  }
+
+  Future<void> delete(String id) async {
+    final profileId = _requireWritableProfile();
+    await _ref
+        .read(schoolAssessmentRepositoryProvider)
+        .deleteAssessment(profileId: profileId, id: id);
+  }
 }
 
-SchoolAssessment? schoolAssessmentForEntry(
-  WidgetRef ref,
-  CalendarEntry entry,
-) {
+SchoolAssessment? schoolAssessmentForEntry(WidgetRef ref, CalendarEntry entry) {
   final key = schoolAssessmentLessonLookupKeyForEntry(entry);
   if (key == null) return null;
   return ref.watch(schoolAssessmentForLessonKeyProvider(key));
