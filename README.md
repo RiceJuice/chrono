@@ -27,7 +27,7 @@ Wenn alles fertig ist, bündelt Chrono folgendes:
 - **Chorpläne** – Proben, Termine, was auch immer der Chor von dir braucht
 - **Stundenplan** – Schule direkt integriert, kein manuelles Eintragen
 - **Konzerte & Events** – Auftritte und besondere Termine auf einen Blick
-- **Speiseplan** – Was gibt's heute in der Mensa?
+- **Speiseplan** – Was gibt's heute zum Mittag Essen?
 - **Vertretungsplan** – Ausfälle und Änderungen, bevor du in den falschen Raum läufst
 
 Und das Wichtigste: Du siehst nur, was für *dich* relevant ist.
