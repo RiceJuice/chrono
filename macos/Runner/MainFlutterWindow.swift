@@ -3,6 +3,7 @@ import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
   private var homeworkCreateChannel: AnyObject?
+  private var examFormChannel: AnyObject?
   private var musicLessonEditorChannel: AnyObject?
   private weak var homeworkUndoToast: HomeworkUndoToast?
 
@@ -27,6 +28,7 @@ class MainFlutterWindow: NSWindow {
     }
     if #available(macOS 11.0, *) {
       homeworkCreateChannel = HomeworkCreateChannel(messenger: messenger) { [weak self] in self }
+      examFormChannel = ExamFormChannel(messenger: messenger) { [weak self] in self }
     }
 
     FlutterMethodChannel(

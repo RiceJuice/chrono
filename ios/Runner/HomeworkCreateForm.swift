@@ -10,6 +10,233 @@ import AppKit
 typealias HomeworkCreateWindow = NSWindow
 #endif
 
+/// Native examination editor. SwiftUI owns the sheet, pickers and toolbar glass.
+@available(iOS 15.0, macOS 11.0, *)
+final class ExamFormChannel {
+  private let channel: FlutterMethodChannel
+  private let window: () -> HomeworkCreateWindow?
+  private var model: ExamFormModel?
+
+  init(messenger: FlutterBinaryMessenger, window: @escaping () -> HomeworkCreateWindow?) {
+    self.window = window
+    channel = FlutterMethodChannel(name: "chrono/exam_form", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self, let options = call.arguments as? [String: Any] else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      switch call.method {
+      case "update":
+        self.model?.update(options)
+        result(nil)
+      case "present":
+        guard self.model == nil, let window = self.window() else {
+          result(FlutterError(code: "unavailable", message: nil, details: nil))
+          return
+        }
+        let model = ExamFormModel(options: options, channel: self.channel)
+        self.model = model
+        let content = ExamNativeForm(model: model).environment(\.locale, Locale(identifier: "de_DE"))
+        let finish: () -> Void = { [weak self] in self?.model = nil; result(nil) }
+        #if os(iOS)
+        guard var presenter = window.rootViewController else {
+          self.model = nil
+          result(FlutterError(code: "unavailable", message: nil, details: nil))
+          return
+        }
+        while let next = presenter.presentedViewController { presenter = next }
+        guard presenter.viewIfLoaded?.window != nil, !presenter.isBeingDismissed else {
+          self.model = nil
+          result(FlutterError(code: "unavailable", message: nil, details: nil))
+          return
+        }
+        let sheet = UIHostingController(rootView: content)
+        sheet.modalPresentationStyle = .formSheet
+        sheet.preferredContentSize = CGSize(width: 540, height: 610)
+        sheet.isModalInPresentation = true
+        if let dark = options["isDark"] as? Bool { sheet.overrideUserInterfaceStyle = dark ? .dark : .light }
+        model.close = { [weak sheet] in sheet?.dismiss(animated: true, completion: finish) }
+        presenter.present(sheet, animated: true)
+        #elseif os(macOS)
+        guard window.attachedSheet == nil else {
+          self.model = nil
+          result(FlutterError(code: "unavailable", message: nil, details: nil))
+          return
+        }
+        let sheet = NSWindow(contentViewController: NSHostingController(rootView: content))
+        sheet.styleMask = [.titled]
+        sheet.setContentSize(NSSize(width: 520, height: 480))
+        model.close = { [weak window, weak sheet] in if let sheet { window?.endSheet(sheet) } }
+        window.beginSheet(sheet) { _ in finish() }
+        #endif
+      default: result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+}
+
+@available(iOS 15.0, macOS 11.0, *)
+private final class ExamFormModel: ObservableObject {
+  struct Subject: Identifiable { let id: String; let name: String }
+  struct Kind: Identifiable { let id: Int; let label: String }
+  struct Lesson { let subjectId: String; let start: Date; let end: Date }
+  @Published var subjects: [Subject] = []
+  @Published var kinds: [Kind] = []
+  @Published var subjectId = ""
+  @Published var kind = -1
+  @Published var start: Date
+  @Published var end: Date
+  @Published var loading = false
+  @Published var failed = false
+  @Published var saving = false
+  @Published var error: String?
+  let editing: Bool
+  let tint: Color?
+  var close: () -> Void = {}
+  private let channel: FlutterMethodChannel
+  private var lessons: [Lesson] = []
+  private var touched = false
+  private var originalKind: Kind?
+
+  init(options: [String: Any], channel: FlutterMethodChannel) {
+    self.channel = channel
+    tint = (options["tint"] as? NSNumber).map { chronoColor(argb: $0.intValue) }
+    let exam = options["exam"] as? [String: Any]
+    editing = exam != nil
+    let initialStart = Self.date(exam?["start"]) ?? Date()
+    start = initialStart
+    end = Self.date(exam?["end"]) ?? initialStart.addingTimeInterval(45 * 60)
+    if let exam {
+      subjectId = exam["subjectId"] as? String ?? ""
+      kind = exam["kind"] as? Int ?? -1
+      if let label = exam["kindLabel"] as? String { originalKind = Kind(id: kind, label: label) }
+      touched = true
+    }
+    update(options)
+  }
+
+  static func date(_ value: Any?) -> Date? {
+    (value as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) }
+  }
+
+  func update(_ options: [String: Any]) {
+    loading = options["subjectsLoading"] as? Bool ?? false
+    failed = options["subjectsFailed"] as? Bool ?? false
+    subjects = (options["subjects"] as? [[String: Any]] ?? []).compactMap {
+      guard let id = $0["id"] as? String, let name = $0["name"] as? String else { return nil }
+      return Subject(id: id, name: name)
+    }
+    let updatedKinds: [Kind] = (options["kinds"] as? [[String: Any]] ?? []).compactMap {
+      guard let id = $0["id"] as? Int, let label = $0["label"] as? String else { return nil }
+      return Kind(id: id, label: label)
+    }
+    // Keep an existing legacy type selectable when editing its date or subject.
+    kinds = updatedKinds
+    if let originalKind, !kinds.contains(where: { $0.id == originalKind.id }) {
+      kinds.append(originalKind)
+    }
+    if !kinds.contains(where: { $0.id == kind }) { kind = kinds.first?.id ?? -1 }
+    lessons = (options["lessons"] as? [[String: Any]] ?? []).compactMap {
+      guard let id = $0["subjectId"] as? String, let start = Self.date($0["start"]),
+            let end = Self.date($0["end"]) else { return nil }
+      return Lesson(subjectId: id, start: start, end: end)
+    }.sorted { $0.start < $1.start }
+    if !touched {
+      subjectId = options["currentSubjectId"] as? String ?? subjectId
+      suggestLesson(on: nil)
+    }
+  }
+
+  func selectSubject(_ value: String) {
+    touched = true
+    subjectId = value
+    suggestLesson(on: Calendar.current.startOfDay(for: start))
+  }
+
+  func selectDay(_ value: Date) {
+    touched = true
+    let calendar = Calendar.current
+    let day = calendar.dateComponents([.year, .month, .day], from: value)
+    func moved(_ date: Date) -> Date {
+      var components = calendar.dateComponents([.hour, .minute], from: date)
+      components.year = day.year; components.month = day.month; components.day = day.day
+      return calendar.date(from: components) ?? date
+    }
+    start = moved(start); end = moved(end)
+    suggestLesson(on: value)
+  }
+
+  func selectStart(_ value: Date) { touched = true; start = value }
+  func selectEnd(_ value: Date) { touched = true; end = value }
+  func selectKind(_ value: Int) { touched = true; kind = value }
+
+  private func suggestLesson(on day: Date?) {
+    guard let lesson = lessons.first(where: { lesson in
+      lesson.subjectId == subjectId && (day.map { Calendar.current.isDate(lesson.start, inSameDayAs: $0) } ?? (lesson.end > Date()))
+    }) else { return }
+    start = lesson.start; end = lesson.end
+  }
+
+  var canSave: Bool { !saving && subjects.contains(where: { $0.id == subjectId }) && kind >= 0 && end > start }
+
+  func save() {
+    guard canSave else { return }
+    saving = true
+    error = nil
+    channel.invokeMethod("save", arguments: [
+      "subjectId": subjectId, "kind": kind,
+      "start": Int64(start.timeIntervalSince1970 * 1000),
+      "end": Int64(end.timeIntervalSince1970 * 1000),
+    ]) { [weak self] response in
+      DispatchQueue.main.async {
+        guard let self else { return }
+        self.saving = false
+        if response == nil || response is NSNull { self.close() }
+        else { self.error = response as? String ?? "Prüfung konnte nicht gespeichert werden." }
+      }
+    }
+  }
+}
+
+@available(iOS 15.0, macOS 11.0, *)
+private struct ExamNativeForm: View {
+  @ObservedObject var model: ExamFormModel
+  var body: some View {
+    NavigationView {
+      Form {
+        Section {
+          if model.loading { ProgressView("Fächer werden geladen") }
+          if model.failed { Text("Fächer konnten nicht geladen werden.").foregroundColor(.red) }
+          Picker("Fach", selection: Binding(get: { model.subjectId }, set: model.selectSubject)) {
+            Text("Fach auswählen").tag("")
+            ForEach(model.subjects) { subject in Text(subject.name).tag(subject.id) }
+          }
+          Picker("Prüfungsart", selection: Binding(get: { model.kind }, set: model.selectKind)) {
+            ForEach(model.kinds) { kind in Text(kind.label).tag(kind.id) }
+          }
+        }
+        Section {
+          DatePicker("Datum", selection: Binding(get: { model.start }, set: model.selectDay), displayedComponents: .date)
+          DatePicker("Beginn", selection: Binding(get: { model.start }, set: model.selectStart), displayedComponents: .hourAndMinute)
+          DatePicker("Ende", selection: Binding(get: { model.end }, set: model.selectEnd), displayedComponents: .hourAndMinute)
+          if model.end <= model.start { Text("Das Ende muss nach dem Beginn liegen.").foregroundColor(.red) }
+        }
+        if let error = model.error { Section { Text(error).foregroundColor(.red).accessibilityLabel(error) } }
+      }
+      .disabled(model.saving)
+      .navigationTitle(model.editing ? "Prüfung bearbeiten" : "Neue Prüfung")
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { model.close() }.disabled(model.saving) }
+        ToolbarItem(placement: .confirmationAction) { Button(model.saving ? "Speichern …" : "Speichern") { model.save() }.disabled(!model.canSave) }
+      }
+    }
+    #if os(iOS)
+    .navigationViewStyle(.stack)
+    #endif
+    .accentColor(model.tint)
+  }
+}
+
 @available(iOS 15.0, macOS 11.0, *)
 final class HomeworkCreateChannel {
   private let channel: FlutterMethodChannel

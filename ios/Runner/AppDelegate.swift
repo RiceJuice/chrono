@@ -6,6 +6,7 @@ import SwiftUI
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var homeworkCreateChannel: HomeworkCreateChannel?
+  private var examFormChannel: ExamFormChannel?
   private var musicLessonEditorChannel: AnyObject?
   private var tuningForkHaptics: TuningForkHapticsChannel?
   private var dismissHomeworkUndo: (() -> Void)?
@@ -72,6 +73,7 @@ import SwiftUI
     registrar.register(HomeworkContextMenuFactory(messenger: registrar.messenger()),
                        withId: "chrono/homework_context_menu")
     homeworkCreateChannel = HomeworkCreateChannel(messenger: registrar.messenger()) { [weak self] in self?.keyWindow }
+    examFormChannel = ExamFormChannel(messenger: registrar.messenger()) { [weak self] in self?.keyWindow }
     let undoChannel = FlutterMethodChannel(name: "chrono/homework_undo", binaryMessenger: registrar.messenger())
     undoChannel.setMethodCallHandler { [weak self] call, result in
       guard call.method == "show",
