@@ -3,12 +3,19 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class HomeworkPageHeader extends StatelessWidget {
-  const HomeworkPageHeader({super.key, this.onAddPressed});
+  const HomeworkPageHeader({
+    super.key,
+    this.onAddPressed,
+    this.title = 'Hausaufgaben',
+    this.addLabel = 'Neue Hausaufgabe',
+  });
 
   static const _addButtonSize = 56.0;
   static const _addIconSize = 30.0;
 
   final VoidCallback? onAddPressed;
+  final String title;
+  final String addLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -25,7 +32,7 @@ class HomeworkPageHeader extends StatelessWidget {
         children: [
           Expanded(
             child: Text(
-              'Aufgaben',
+              title,
               style: GoogleFonts.libreBaskerville(
                 textStyle: Theme.of(context).textTheme.headlineLarge,
                 fontSize: 26,
@@ -41,7 +48,7 @@ class HomeworkPageHeader extends StatelessWidget {
               height: _addButtonSize,
               child: IconButton(
                 onPressed: onAddPressed,
-                tooltip: 'Neue Aufgabe',
+                tooltip: addLabel,
                 iconSize: _addIconSize,
                 style: IconButton.styleFrom(
                   backgroundColor: Colors.transparent,

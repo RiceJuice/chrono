@@ -13,14 +13,25 @@ import 'package:chronoapp/features/homework/presentation/widgets/homework_page_h
 import 'package:chronoapp/features/homework/presentation/widgets/homework_peer_suggestion_tile.dart';
 import 'package:chronoapp/features/homework/presentation/widgets/homework_create_form_sheet.dart';
 import 'package:chronoapp/features/homework/presentation/widgets/homework_task_swipe_to_delete.dart';
+import 'package:chronoapp/features/homework/presentation/widgets/homework_exam_switch.dart';
+import 'package:chronoapp/features/exams/presentation/exam_list.dart';
+import 'package:chronoapp/features/exams/presentation/exam_form_sheet.dart';
+import 'package:chronoapp/features/school_assessments/presentation/providers/school_assessment_providers.dart';
 import 'package:cupertino_native_better/cupertino_native_better.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class HomeworkPage extends ConsumerWidget {
+class HomeworkPage extends ConsumerStatefulWidget {
   const HomeworkPage({super.key});
+
+  @override
+  ConsumerState<HomeworkPage> createState() => _HomeworkPageState();
+}
+
+class _HomeworkPageState extends ConsumerState<HomeworkPage> {
+  int _section = 0;
 
   Future<void> _openCreateSheet(
     BuildContext context, {
@@ -28,7 +39,11 @@ class HomeworkPage extends ConsumerWidget {
   }) async {
     if (AppModalSheetTracker.depth.value > 0) return;
     feedback();
-    await HomeworkCreateFormSheet.show(context);
+    if (_section == 1) {
+      await ExamFormSheet.show(context);
+    } else {
+      await HomeworkCreateFormSheet.show(context);
+    }
   }
 
   Future<void> _acceptSuggestion(
@@ -87,7 +102,7 @@ class HomeworkPage extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     ref.listen(mainTabReselectProvider, (_, event) {
       if (event?.tab != MainTab.homework) return;
       resetMainTabToRoot(context);
@@ -95,6 +110,9 @@ class HomeworkPage extends ConsumerWidget {
     final tasksAsync = ref.watch(visibleHomeworkTasksProvider);
     final peerSuggestionsAsync = ref.watch(pendingPeerSuggestionsProvider);
     final readOnly = ref.watch(isGuardianHomeworkReadOnlyProvider);
+    final sectionReadOnly = _section == 1
+        ? !ref.watch(canCreateSchoolAssessmentProvider)
+        : readOnly;
     final subjectsAsync = ref.watch(subjectsListProvider);
     final subjectsById = subjectsAsync.asData?.value == null
         ? <String, CalendarSubject>{}
@@ -110,97 +128,133 @@ class HomeworkPage extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             HomeworkPageHeader(
-              onAddPressed: readOnly ? null : () => _openCreateSheet(context),
+              title: _section == 0 ? 'Hausaufgaben' : 'Prüfungen',
+              addLabel: _section == 0 ? 'Neue Hausaufgabe' : 'Neue Prüfung',
+              onAddPressed: sectionReadOnly
+                  ? null
+                  : () => _openCreateSheet(context),
             ),
             Expanded(
-              child: tasksAsync.when(
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (_, _) => Center(
-                  child: Text(
-                    'Aufgaben konnten nicht geladen werden.',
-                    style: Theme.of(context).textTheme.bodyLarge,
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-                data: (tasks) {
-                  final peerSuggestions =
-                      peerSuggestionsAsync.asData?.value ?? const [];
-                  final isLoadingPeer =
-                      peerSuggestionsAsync.isLoading &&
-                      peerSuggestionsAsync.asData == null;
+              child: _section == 1
+                  ? const ExamList()
+                  : tasksAsync.when(
+                      loading: () =>
+                          const Center(child: CircularProgressIndicator()),
+                      error: (_, _) => Center(
+                        child: Text(
+                          'Aufgaben konnten nicht geladen werden.',
+                          style: Theme.of(context).textTheme.bodyLarge,
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                      data: (tasks) {
+                        final peerSuggestions =
+                            peerSuggestionsAsync.asData?.value ?? const [];
+                        final isLoadingPeer =
+                            peerSuggestionsAsync.isLoading &&
+                            peerSuggestionsAsync.asData == null;
 
-                  if (tasks.isEmpty && peerSuggestions.isEmpty) {
-                    if (isLoadingPeer) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
+                        if (tasks.isEmpty && peerSuggestions.isEmpty) {
+                          if (isLoadingPeer) {
+                            return const Center(
+                              child: CircularProgressIndicator(),
+                            );
+                          }
 
-                    return _HomeworkEmptyState(
-                      onCreate: readOnly
-                          ? null
-                          : () => _openCreateSheet(context),
-                    );
-                  }
+                          return _HomeworkEmptyState(
+                            onCreate: readOnly
+                                ? null
+                                : () => _openCreateSheet(context),
+                          );
+                        }
 
-                  final sortedTasks = sortHomeworkTasksByDueDay(
-                    tasks,
-                    subjectName: (id) => subjectsById[id]?.name ?? '',
-                  );
-                  final itemCount = peerSuggestions.length + tasks.length;
-
-                  return ListView.builder(
-                    padding: EdgeInsets.only(
-                      bottom:
-                          mainShellBottomContentInset(context) + AppSpacing.l,
-                    ),
-                    itemCount: itemCount,
-                    itemBuilder: (context, index) {
-                      if (index < peerSuggestions.length) {
-                        final suggestion = peerSuggestions[index];
-                        final subject = subjectsById[suggestion.subjectId];
-
-                        return HomeworkPeerSuggestionTile(
-                          suggestion: suggestion,
-                          subject: subject,
-                          onAccept: readOnly
-                              ? null
-                              : () =>
-                                    _acceptSuggestion(context, ref, suggestion),
-                          onReject: readOnly
-                              ? null
-                              : () =>
-                                    _rejectSuggestion(context, ref, suggestion),
+                        final sortedTasks = sortHomeworkTasksByDueDay(
+                          tasks,
+                          subjectName: (id) => subjectsById[id]?.name ?? '',
                         );
-                      }
+                        final itemCount = peerSuggestions.length + tasks.length;
 
-                      final task = sortedTasks[index - peerSuggestions.length];
-                      final subject = task.subjectId == null
-                          ? null
-                          : subjectsById[task.subjectId];
+                        return ListView.builder(
+                          padding: EdgeInsets.only(bottom: AppSpacing.l),
+                          itemCount: itemCount,
+                          itemBuilder: (context, index) {
+                            if (index < peerSuggestions.length) {
+                              final suggestion = peerSuggestions[index];
+                              final subject =
+                                  subjectsById[suggestion.subjectId];
 
-                      return HomeworkTaskSwipeToDelete(
-                        key: ValueKey(task.id),
-                        onEdit: readOnly
-                            ? null
-                            : () => HomeworkCreateFormSheet.show(
-                                context,
-                                task: task,
-                              ),
-                        task: task,
-                        subject: subject,
-                        onToggleCompleted: readOnly
-                            ? null
-                            : (_) {
-                                ref
-                                    .read(homeworkTasksProvider.notifier)
-                                    .toggleCompleted(task.id);
-                              },
-                        onConfirmDelete: readOnly
-                            ? null
-                            : () => _confirmDeleteTask(context, ref, task.id),
-                      );
-                    },
-                  );
-                },
+                              return HomeworkPeerSuggestionTile(
+                                suggestion: suggestion,
+                                subject: subject,
+                                onAccept: readOnly
+                                    ? null
+                                    : () => _acceptSuggestion(
+                                        context,
+                                        ref,
+                                        suggestion,
+                                      ),
+                                onReject: readOnly
+                                    ? null
+                                    : () => _rejectSuggestion(
+                                        context,
+                                        ref,
+                                        suggestion,
+                                      ),
+                              );
+                            }
+
+                            final task =
+                                sortedTasks[index - peerSuggestions.length];
+                            final subject = task.subjectId == null
+                                ? null
+                                : subjectsById[task.subjectId];
+
+                            return HomeworkTaskSwipeToDelete(
+                              key: ValueKey(task.id),
+                              onEdit: readOnly
+                                  ? null
+                                  : () => HomeworkCreateFormSheet.show(
+                                      context,
+                                      task: task,
+                                    ),
+                              task: task,
+                              subject: subject,
+                              onToggleCompleted: readOnly
+                                  ? null
+                                  : (_) {
+                                      ref
+                                          .read(homeworkTasksProvider.notifier)
+                                          .toggleCompleted(task.id);
+                                    },
+                              onConfirmDelete: readOnly
+                                  ? null
+                                  : () => _confirmDeleteTask(
+                                      context,
+                                      ref,
+                                      task.id,
+                                    ),
+                            );
+                          },
+                        );
+                      },
+                    ),
+            ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.xl,
+                AppSpacing.s,
+                AppSpacing.xl,
+                mainShellBottomContentInset(context) + AppSpacing.s,
+              ),
+              child: Visibility(
+                visible: !ref.watch(mainShellSearchOverlayVisibleProvider),
+                maintainState: true,
+                maintainAnimation: true,
+                maintainSize: true,
+                child: HomeworkExamSwitch(
+                  index: _section,
+                  onChanged: (index) => setState(() => _section = index),
+                ),
               ),
             ),
           ],
@@ -232,7 +286,7 @@ class _HomeworkEmptyState extends ConsumerWidget {
       mainShellSearchOverlayVisibleProvider,
     );
     final flutterButton = IconButton.filled(
-      tooltip: 'Neue Aufgabe erstellen',
+      tooltip: 'Neue Hausaufgabe erstellen',
       enableFeedback: false,
       style: IconButton.styleFrom(
         backgroundColor: accent,
@@ -244,7 +298,7 @@ class _HomeworkEmptyState extends ConsumerWidget {
     );
 
     return Padding(
-      padding: EdgeInsets.only(bottom: mainShellBottomContentInset(context)),
+      padding: EdgeInsets.zero,
       child: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(AppSpacing.xl),
@@ -252,14 +306,14 @@ class _HomeworkEmptyState extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                'Noch keine Aufgaben.',
+                'Noch keine Hausaufgaben.',
                 style: theme.textTheme.titleLarge,
                 textAlign: TextAlign.center,
               ),
               if (onCreate != null) ...[
                 const SizedBox(height: AppSpacing.s),
                 Text(
-                  'Erstelle deine erste Aufgabe.',
+                  'Erstelle deine erste Hausaufgabe.',
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
@@ -279,7 +333,7 @@ class _HomeworkEmptyState extends ConsumerWidget {
                               maintainAnimation: true,
                               maintainSize: true,
                               child: Tooltip(
-                                message: 'Neue Aufgabe erstellen',
+                                message: 'Neue Hausaufgabe erstellen',
                                 child: CNButton.icon(
                                   icon: const CNSymbol(
                                     'plus',

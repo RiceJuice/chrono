@@ -52,8 +52,9 @@ const _defaultMarkerDuration = Duration(hours: 1);
 DateTime normalizeCalendarDay(DateTime day) => AppDateTime.localDay(day);
 
 Map<DateTime, CalendarDayMarkerData> buildCalendarDayMarkers(
-  List<CalendarEntry> entries,
-) {
+  List<CalendarEntry> entries, {
+  List<CalendarExamMarker> exams = const [],
+}) {
   final rawSegmentsByDay = <DateTime, List<_RawTimelineSegment>>{};
   final idsByDay = <DateTime, Set<String>>{};
 
@@ -118,6 +119,34 @@ Map<DateTime, CalendarDayMarkerData> buildCalendarDayMarkers(
     }
   }
 
+  for (final exam in exams) {
+    final start = exam.startTime.toLocal();
+    final end = exam.endTime.toLocal();
+    if (!end.isAfter(start)) continue;
+    var day = normalizeCalendarDay(start);
+    while (day.isBefore(end)) {
+      final nextDay = DateTime(day.year, day.month, day.day + 1);
+      final effectiveStart = start.isAfter(day) ? start : day;
+      final effectiveEnd = end.isBefore(nextDay) ? end : nextDay;
+      rawSegmentsByDay
+          .putIfAbsent(day, () => [])
+          .add(
+            _RawTimelineSegment(
+              type: CalendarEntryType.event,
+              choir: BackendChoir.unknown,
+              startMinute: effectiveStart.hour * 60 + effectiveStart.minute,
+              endMinute: effectiveEnd == nextDay
+                  ? Duration.minutesPerDay
+                  : effectiveEnd.hour * 60 + effectiveEnd.minute,
+              pointColor: exam.color,
+              label: exam.label,
+            ),
+          );
+      idsByDay.putIfAbsent(day, () => {}).add('exam:${exam.id}');
+      day = nextDay;
+    }
+  }
+
   final result = <DateTime, CalendarDayMarkerData>{};
   for (final dayEntry in rawSegmentsByDay.entries) {
     final day = dayEntry.key;
@@ -159,6 +188,8 @@ Map<DateTime, CalendarDayMarkerData> buildCalendarDayMarkers(
         TimelineSegment(
           type: segment.type,
           choir: segment.choir,
+          pointColor: segment.pointColor,
+          label: segment.label,
           startMinute: relativeStart,
           endMinute: relativeEnd,
         ),
@@ -213,15 +244,19 @@ List<_RawTimelineSegment> _mergeSegmentsByTypeAndChoir(
       <(CalendarEntryType, BackendChoir), List<_RawTimelineSegment>>{};
   for (final segment in segments) {
     if (segment.endMinute <= segment.startMinute) continue;
+    if (segment.pointColor != null) continue;
     byKey
-        .putIfAbsent(
-          (segment.type, segment.choir),
-          () => <_RawTimelineSegment>[],
-        )
+        .putIfAbsent((
+          segment.type,
+          segment.choir,
+        ), () => <_RawTimelineSegment>[])
         .add(segment);
   }
 
-  final merged = <_RawTimelineSegment>[];
+  final merged = [
+    for (final segment in segments)
+      if (segment.pointColor != null) segment,
+  ];
   for (final entry in byKey.entries) {
     final (type, choir) = entry.key;
     final sorted = entry.value
@@ -277,12 +312,16 @@ class _RawTimelineSegment {
     required this.choir,
     required this.startMinute,
     required this.endMinute,
+    this.pointColor,
+    this.label,
   });
 
   final CalendarEntryType type;
   final BackendChoir choir;
   final int startMinute;
   final int endMinute;
+  final Color? pointColor;
+  final String? label;
 
   int get durationMinutes => endMinute - startMinute;
 }
@@ -293,6 +332,8 @@ class TimelineSegment {
     required this.choir,
     required this.startMinute,
     required this.endMinute,
+    this.pointColor,
+    this.label,
   });
 
   final CalendarEntryType type;
@@ -304,6 +345,8 @@ class TimelineSegment {
   final BackendChoir choir;
   final int startMinute;
   final int endMinute;
+  final Color? pointColor;
+  final String? label;
 
   int get durationMinutes => endMinute - startMinute;
 }
@@ -472,12 +515,8 @@ List<_SegmentLayout> _resolveOverlappingLayouts(
 
     if (allNaturalSmall) {
       final rep = _pickRepresentativeLayout(groupLayouts);
-      var unionLeft = groupLayouts
-          .map((L) => L.left)
-          .reduce(math.min);
-      var unionRight = groupLayouts
-          .map((L) => L.right)
-          .reduce(math.max);
+      var unionLeft = groupLayouts.map((L) => L.left).reduce(math.min);
+      var unionRight = groupLayouts.map((L) => L.right).reduce(math.max);
       var w = unionRight - unionLeft;
       w = math.max(w, _minimumSegmentWidth);
       if (unionLeft + w > maxWidth) {
@@ -522,8 +561,7 @@ List<_SegmentLayout> _buildSegmentLayouts({
   final layouts = <_SegmentLayout>[];
   for (final segment in segments) {
     final naturalLeft = maxWidth * (segment.startMinute / timelineMinutes);
-    final naturalWidth =
-        maxWidth * (segment.durationMinutes / timelineMinutes);
+    final naturalWidth = maxWidth * (segment.durationMinutes / timelineMinutes);
 
     // Always render at least `_minimumSegmentWidth` so very short events
     // stay legible, but never wider than the pill itself.
@@ -553,8 +591,7 @@ List<_SegmentLayout> _buildSegmentLayouts({
   // pair that is close enough so the user perceives them as one shape.
   // Only fuse segments with the same visual identity so side-by-side
   // appointments from the overlap pass are not pulled together again.
-  final byLeft = resolved.toList()
-    ..sort((a, b) => a.left.compareTo(b.left));
+  final byLeft = resolved.toList()..sort((a, b) => a.left.compareTo(b.left));
   for (var i = 0; i < byLeft.length - 1; i++) {
     final left = byLeft[i];
     final right = byLeft[i + 1];
@@ -570,7 +607,8 @@ List<_SegmentLayout> _buildSegmentLayouts({
 
     if (gap > _segmentFusionGap) continue;
 
-    final isSmallEnough = left.width <= _smallSegmentFusionThreshold ||
+    final isSmallEnough =
+        left.width <= _smallSegmentFusionThreshold ||
         right.width <= _smallSegmentFusionThreshold;
     if (!isSmallEnough) continue;
 
@@ -644,8 +682,17 @@ class CalendarDayMarkerPill extends StatelessWidget {
             }
 
             final timelineMinutes = marker.timelineDurationMinutes;
+            final pointGroups = <int, List<TimelineSegment>>{};
+            for (final segment in marker.segments) {
+              if (segment.pointColor == null) continue;
+              pointGroups
+                  .putIfAbsent(segment.startMinute, () => [])
+                  .add(segment);
+            }
             final layouts = _buildSegmentLayouts(
-              segments: marker.segments,
+              segments: marker.segments
+                  .where((s) => s.pointColor == null)
+                  .toList(),
               maxWidth: maxWidth,
               timelineMinutes: timelineMinutes,
             );
@@ -656,30 +703,56 @@ class CalendarDayMarkerPill extends StatelessWidget {
             return ClipRRect(
               borderRadius: BorderRadius.circular(999),
               child: Stack(
-                children: layouts
-                    .map(
-                      (layout) => Positioned(
-                        left: layout.left,
+                children: [
+                  ...layouts.map(
+                    (layout) => Positioned(
+                      left: layout.left,
+                      top: 0,
+                      bottom: 0,
+                      width: layout.width,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: resolver.colorFor(layout.segment),
+                          borderRadius: BorderRadius.horizontal(
+                            left: layout.flattenLeft
+                                ? Radius.zero
+                                : const Radius.circular(999),
+                            right: layout.flattenRight
+                                ? Radius.zero
+                                : const Radius.circular(999),
+                          ),
+                        ),
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
+                  ),
+                  for (final group in pointGroups.values)
+                    for (var index = 0; index < group.length; index++)
+                      Positioned(
+                        left: _examPointLeft(
+                          group,
+                          index,
+                          maxWidth,
+                          constraints.maxHeight,
+                          timelineMinutes,
+                        ),
                         top: 0,
                         bottom: 0,
-                        width: layout.width,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: resolver.colorFor(layout.segment),
-                            borderRadius: BorderRadius.horizontal(
-                              left: layout.flattenLeft
-                                  ? Radius.zero
-                                  : const Radius.circular(999),
-                              right: layout.flattenRight
-                                  ? Radius.zero
-                                  : const Radius.circular(999),
+                        width: math.min(
+                          constraints.maxHeight,
+                          maxWidth / group.length,
+                        ),
+                        child: Semantics(
+                          label: group[index].label,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: group[index].pointColor,
+                              shape: BoxShape.circle,
                             ),
                           ),
-                          child: const SizedBox.expand(),
                         ),
                       ),
-                    )
-                    .toList(growable: false),
+                ],
               ),
             );
           },
@@ -687,4 +760,37 @@ class CalendarDayMarkerPill extends StatelessWidget {
       ),
     );
   }
+}
+
+class CalendarExamMarker {
+  const CalendarExamMarker({
+    required this.id,
+    required this.startTime,
+    required this.endTime,
+    required this.color,
+    required this.label,
+  });
+
+  final String id;
+  final DateTime startTime;
+  final DateTime endTime;
+  final Color color;
+  final String label;
+}
+
+double _examPointLeft(
+  List<TimelineSegment> group,
+  int index,
+  double width,
+  double height,
+  int timelineMinutes,
+) {
+  final diameter = math.min(height, width / group.length);
+  final groupWidth = diameter * group.length;
+  final anchor = width * group.first.startMinute / timelineMinutes;
+  final start = (anchor - groupWidth / 2).clamp(
+    0.0,
+    math.max(0.0, width - groupWidth),
+  );
+  return start + index * diameter;
 }

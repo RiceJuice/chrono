@@ -190,6 +190,7 @@ private final class ChronoTabBarController: UITabBarController, UITabBarControll
     searchController.delegate = self
     searchController.obscuresBackgroundDuringPresentation = false
     searchController.hidesNavigationBarDuringPresentation = false
+    searchController.automaticallyShowsCancelButton = false
     let searchBar = searchController.searchBar
     searchBar.delegate = self
     searchBar.autocorrectionType = .no
@@ -250,6 +251,7 @@ private final class ChronoTabBarController: UITabBarController, UITabBarControll
 
   func unfocusSearch() {
     searchController.searchBar.resignFirstResponder()
+    searchController.searchBar.setShowsCancelButton(false, animated: true)
   }
 
   private func activateSearchField() {
@@ -359,15 +361,18 @@ private final class ChronoTabBarController: UITabBarController, UITabBarControll
   }
 
   func searchBarTextDidBeginEditing(_ searchBar: UISearchBar) {
+    searchBar.setShowsCancelButton(true, animated: true)
     send("focusChanged", true)
   }
 
   func searchBarTextDidEndEditing(_ searchBar: UISearchBar) {
+    searchBar.setShowsCancelButton(false, animated: true)
     send("focusChanged", false)
   }
 
   func searchBarCancelButtonClicked(_ searchBar: UISearchBar) {
     endingSearchInput = true
+    unfocusSearch()
     // Fallback in case UIKit never dismisses the search after the X.
     DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
       self?.endingSearchInput = false
@@ -390,6 +395,7 @@ private final class ChronoTabBarController: UITabBarController, UITabBarControll
       self.searchController.isActive = true
       self.searchController.searchBar.text = self.lastText
       self.searchController.searchBar.resignFirstResponder()
+      self.searchController.searchBar.setShowsCancelButton(false, animated: true)
       DispatchQueue.main.async { [weak self] in
         guard let self else { return }
         self.searchController.searchBar.resignFirstResponder()
