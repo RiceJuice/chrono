@@ -83,15 +83,15 @@ class CalendarPresentationTheme {
 
   /// Neutraler Balken fuer Ferienbereiche im Kalenderkopf.
   ///
-  /// Liegt bewusst zwischen `surfaceContainer` und `surfaceContainerHigh`:
-  /// sichtbar als Range-Hintergrund, aber ruhiger als normale Cards/Inputs.
+  /// `onSurface` leicht ueber den Kopf-Hintergrund (`surfaceContainer`)
+  /// gelegt: deutlich vom Hintergrund abgesetzt (hell etwa 1,3:1, dunkel
+  /// etwa 1,6:1), die Tageszahlen darauf bleiben gut lesbar.
   static Color vacationRangeBarColor(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Color.lerp(
-          scheme.surfaceContainer,
-          scheme.surfaceContainerHighest,
-          1,
-        ) ??
-        scheme.surfaceContainerHigh;
+    final isDark = scheme.brightness == Brightness.dark;
+    return Color.alphaBlend(
+      scheme.onSurface.withValues(alpha: isDark ? 0.15 : 0.12),
+      scheme.surfaceContainer,
+    );
   }
 }
