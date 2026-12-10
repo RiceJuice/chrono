@@ -89,8 +89,9 @@ void main() {
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
         call,
       ) async {
-        if (call.method == 'present')
+        if (call.method == 'present') {
           options = call.arguments as Map<Object?, Object?>;
+        }
         return null;
       });
       addTearDown(
