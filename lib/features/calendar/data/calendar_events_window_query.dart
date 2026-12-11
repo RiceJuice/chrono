@@ -15,9 +15,19 @@ List<Object?> calendarEventsWindowParameters({
   ];
 }
 
+/// Ablaufplan-Punkt ohne Chor- und Stimmenangabe (gilt für alle).
+const String _kScheduleForAll = """
+(voices IS NULL OR trim(voices) IN ('', '[]', '{}', 'null'))
+AND (choir IS NULL OR trim(choir) IN ('', '[]', '{}', 'null'))""";
+
 /// Aggregierte Ablaufplan-Grenzen je Termin (Beginn des ersten, Ende des
 /// letzten Punkts; ohne Ende zählt der Beginn). Verglichen wird über
 /// `julianday`, nicht als Text.
+///
+/// Maßgeblich sind die Punkte für alle (ohne Chor- und Stimmenangabe). Punkte
+/// nur für einzelne Stimmen (zum Beispiel „Probe Sopran/Alt“ vor einem
+/// Auftritt) verschieben Abfahrt und Ankunft in der Zeitspalte sonst für alle
+/// anderen. Hat ein Termin nur solche Punkte, zählen alle.
 ///
 /// Größenordnung: `event_schedules` hat rund 800 Zeilen; die Gruppierung läuft
 /// über den Index auf `event_id` und ist damit unkritisch.
@@ -25,8 +35,15 @@ const String kCalendarEventScheduleBoundsJoin =
     '''
 LEFT JOIN (
   SELECT event_id,
-         MIN(julianday(start_time)) AS first_j,
-         MAX(julianday(COALESCE(end_time, start_time))) AS last_j
+         COALESCE(
+           MIN(CASE WHEN $_kScheduleForAll THEN julianday(start_time) END),
+           MIN(julianday(start_time))
+         ) AS first_j,
+         COALESCE(
+           MAX(CASE WHEN $_kScheduleForAll
+                    THEN julianday(COALESCE(end_time, start_time)) END),
+           MAX(julianday(COALESCE(end_time, start_time)))
+         ) AS last_j
   FROM $kEventSchedulesTable
   GROUP BY event_id
 ) sch ON sch.event_id = e.id

@@ -83,9 +83,13 @@ List<CalendarEntry> applyCalendarDisplayFilters({
                 mealSlotsWithDietAlternatives: mealSlotsWithAlternatives,
               ),
       )
-      .map((entry) => calendarEntryWithOwnChoirFirst(entry, filters.defaultChoirs))
+      .map(
+        (entry) => calendarEntryWithOwnChoirFirst(entry, filters.defaultChoirs),
+      )
       .toList(growable: false);
   return hideCalendarEntriesOnTripDays(
-    suppressCalendarEntriesOverlappedByEvents(filtered),
+    suppressCalendarEntriesOverlappedByEvents(
+      replaceHouseMealsWithChoirMeals(filtered),
+    ),
   );
 }
