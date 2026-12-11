@@ -135,9 +135,13 @@ double _thumbOffset(WidgetTester tester) =>
     tester.getTopLeft(_thumb).dx -
     tester.getTopLeft(find.byType(MealDietPill)).dx;
 
-/// Anzahl der Symbole in der Pille (= Gerichte zur Auswahl).
+/// Anzahl der Symbole in der Pille (= Gerichte zur Auswahl). Fleisch ist
+/// eine gezeichnete Keule, daher [MealDietIcon] statt [Icon].
 int _pillSegments() => find
-    .descendant(of: find.byType(MealDietPill), matching: find.byType(Icon))
+    .descendant(
+      of: find.byType(MealDietPill),
+      matching: find.byType(MealDietIcon),
+    )
     .evaluate()
     .length;
 
@@ -169,7 +173,7 @@ void main() {
         expect(
           find.descendant(
             of: find.byType(MealDietBadge),
-            matching: find.byType(Icon),
+            matching: find.byType(MealDietIcon),
           ),
           findsOneWidget,
         );
