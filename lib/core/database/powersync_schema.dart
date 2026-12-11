@@ -47,6 +47,8 @@ const powersyncSchema = Schema([
       Column.text('recurrence_id'),
       // Postgres boolean, von PowerSync als 0/1 geliefert (R16).
       Column.integer('is_trip'),
+      // Postgres boolean (0/1): Termin ist ausdruecklich ausgefallen.
+      Column.integer('is_cancelled'),
     ],
     indexes: [
       Index('calendar_events_start_time', [IndexedColumn('start_time')]),

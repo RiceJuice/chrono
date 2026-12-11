@@ -28,7 +28,8 @@ streams:
         image_paths,
         series_id,
         recurrence_id,
-        is_trip
+        is_trip,
+        is_cancelled
       FROM calendar_events
 
   appointments_calendar_series:
