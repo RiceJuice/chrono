@@ -10,6 +10,7 @@ import 'package:intl/intl.dart';
 import 'package:table_calendar/table_calendar.dart';
 import 'calendar_create_event_button.dart';
 import 'calendar_filter_deviation_icon.dart';
+import 'calendar_view_deviation_line.dart';
 import 'calendar_view_toggle_style.dart';
 import 'custom_table_calendar.dart';
 import 'study/calendar_handle_labels.dart';
@@ -235,6 +236,8 @@ class _CalendarHeaderState extends ConsumerState<CalendarHeader> {
               ],
               if (usePhoneLandscapeChrome)
                 const SizedBox(height: _landscapeCalendarTopPadding),
+              // Abweichung der Ansicht vom Profil, links am Monatsnamen.
+              const CalendarViewDeviationLine(),
               AnimatedSize(
                 duration: _headerMorphDuration,
                 curve: _headerMorphCurve,

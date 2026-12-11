@@ -30,6 +30,7 @@ import 'package:chronoapp/features/settings/presentation/providers/effective_cal
 import 'package:chronoapp/features/settings/presentation/providers/settings_profile_providers.dart';
 
 import '../widgets/calendar_header/calendar_header.dart';
+import '../widgets/calendar_header/calendar_view_summary.dart';
 import '../widgets/calendar_header/calendar_view_mode_overlay.dart';
 import '../widgets/calendar_header/study/calendar_month_navigation.dart';
 import '../widgets/calendar_header/study/calendar_month_picker_overlay.dart';
@@ -89,14 +90,20 @@ class _CalendarPageState extends ConsumerState<CalendarPage>
 
   Future<void> _openCalendarFilters() async {
     HapticFeedback.heavyImpact();
-    await AppModalSheet.show<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => const CalendarFilterBottomSheet(
-        mode: CalendarFilterBottomSheetMode.calendarSettings,
-      ),
-    );
+    final sheetOpen = ref.read(calendarViewSheetOpenProvider.notifier);
+    sheetOpen.set(isOpen: true);
+    try {
+      await AppModalSheet.show<void>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (_) => const CalendarFilterBottomSheet(
+          mode: CalendarFilterBottomSheetMode.calendarSettings,
+        ),
+      );
+    } finally {
+      sheetOpen.set(isOpen: false);
+    }
   }
 
   Future<void> _openCreateEventSheet() async {

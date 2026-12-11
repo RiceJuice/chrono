@@ -64,6 +64,7 @@ List<Widget> calendarSettingsFilterSections({
   required List<String> dietOptions,
   required CalendarFilterSectionActions actions,
   bool animateChipEntrance = false,
+  bool markProfileValues = false,
 }) {
   final chipColor = colorScheme.surfaceContainerHighest;
   final selectedColor = colorScheme.primary;
@@ -79,7 +80,11 @@ List<Widget> calendarSettingsFilterSections({
           isSearchFilterMode: false,
           options: choirOptions,
           labelFor: calendarFilterChoirLabel,
-          selectedAccentForOption: calendarFilterChoirChipSelectedAccent,
+          // In der Kalender-Ansicht sehen ausgewählte Chips überall gleich aus.
+          selectedAccentForOption: markProfileValues
+              ? null
+              : calendarFilterChoirChipSelectedAccent,
+          markProfileValues: markProfileValues,
           selectedColor: selectedColor,
           chipBackgroundColor: chipColor,
           onToggle: actions.toggleChoir,
@@ -96,6 +101,7 @@ List<Widget> calendarSettingsFilterSections({
           isSearchFilterMode: false,
           options: voiceOptions,
           labelFor: calendarFilterVoiceLabel,
+          markProfileValues: markProfileValues,
           selectedColor: selectedColor,
           chipBackgroundColor: chipColor,
           onToggle: actions.toggleVoice,
@@ -114,6 +120,7 @@ List<Widget> calendarSettingsFilterSections({
           isSearchFilterMode: false,
           options: dietOptions,
           labelFor: calendarFilterDietLabel,
+          markProfileValues: markProfileValues,
           selectedColor: selectedColor,
           chipBackgroundColor: chipColor,
           onToggle: actions.toggleDiet,
@@ -139,6 +146,7 @@ List<Widget> calendarSettingsFilterSections({
           isSearchFilterMode: false,
           options: schoolTrackOptions,
           labelFor: calendarFilterSchoolTrackLabel,
+          markProfileValues: markProfileValues,
           selectedColor: selectedColor,
           chipBackgroundColor: chipColor,
           onToggle: actions.toggleSchoolTrack,
@@ -233,6 +241,7 @@ class CalendarFilterChipSection extends StatelessWidget {
     required this.options,
     required this.labelFor,
     this.selectedAccentForOption,
+    this.markProfileValues = false,
     required this.selectedColor,
     required this.chipBackgroundColor,
     required this.onToggle,
@@ -252,6 +261,10 @@ class CalendarFilterChipSection extends StatelessWidget {
   /// When set, selected option chips use this colour instead of
   /// [selectedColor] (e.g. per-choir tints matching day-marker pills).
   final Color Function(String option)? selectedAccentForOption;
+
+  /// Markiert den Chip, der dem gespeicherten Profil entspricht
+  /// ([defaultValues]), mit einem kleinen Schild "Profil".
+  final bool markProfileValues;
   final Color selectedColor;
   final Color chipBackgroundColor;
   final ValueChanged<String> onToggle;
@@ -261,6 +274,18 @@ class CalendarFilterChipSection extends StatelessWidget {
 
   Color _accentForOption(String option) =>
       selectedAccentForOption?.call(option) ?? selectedColor;
+
+  Widget _chipLabel(String text, {required bool isProfile}) {
+    if (!isProfile) return Text(text);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(child: Text(text)),
+        const SizedBox(width: 6),
+        const CalendarProfileTag(),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -313,7 +338,10 @@ class CalendarFilterChipSection extends StatelessWidget {
           runSpacing: 8,
           children: [
             ChoiceChip(
-              label: const Text('Alle'),
+              label: _chipLabel(
+                'Alle',
+                isProfile: markProfileValues && defaultSet.isEmpty,
+              ),
               selected: showAllAsSelected,
               showCheckmark: false,
               labelStyle: TextStyle(
@@ -338,7 +366,10 @@ class CalendarFilterChipSection extends StatelessWidget {
             ),
             for (final option in options)
               ChoiceChip(
-                label: Text(labelFor(option)),
+                label: _chipLabel(
+                  labelFor(option),
+                  isProfile: markProfileValues && defaultSet.contains(option),
+                ),
                 selected: selectedValues.contains(option),
                 showCheckmark: false,
                 labelStyle: TextStyle(color: optionChipLabelColor(option)),
@@ -366,6 +397,35 @@ class CalendarFilterChipSection extends StatelessWidget {
     return _ChipSectionEntrance(
       staggerIndex: entranceStaggerIndex,
       child: column,
+    );
+  }
+}
+
+/// Kleines Schild "Profil" am Chip, der dem gespeicherten Profil entspricht.
+///
+/// Schrift und Rahmen übernehmen die Farbe der Chip-Beschriftung
+/// (wie `currentColor`), leicht transparent.
+class CalendarProfileTag extends StatelessWidget {
+  const CalendarProfileTag({super.key});
+
+  static const String label = 'Profil';
+
+  @override
+  Widget build(BuildContext context) {
+    final textStyle = DefaultTextStyle.of(context).style;
+    final base = textStyle.color ?? Theme.of(context).colorScheme.onSurface;
+    final color = base.withValues(alpha: 0.75);
+    final labelSmall = Theme.of(context).textTheme.labelSmall;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: color, width: 0.8),
+      ),
+      child: Text(
+        label,
+        style: labelSmall?.copyWith(color: color, height: 1.2),
+      ),
     );
   }
 }
