@@ -105,9 +105,11 @@ class MealCard extends ConsumerWidget {
     final dietTag = vegetarianStatus == MealVegetarianStatus.unknown
         ? null
         : CalendarMealDietTag(status: vegetarianStatus);
+    // Stretch: Bild und rechte Spalte sind immer so hoch wie die Karte,
+    // damit das Diät-Symbol auch bei langem Text in der Ecke bleibt.
     final content = IntrinsicHeight(
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
             child: Padding(
@@ -120,6 +122,7 @@ class MealCard extends ConsumerWidget {
                 primaryTextColor: style.primaryTextColor,
                 secondaryTextColor: style.secondaryTextColor,
                 showInlineTimeRange: showInlineTimeRange ?? !showTimeColumn,
+                titleMaxLines: 2,
                 descriptionMaxLines: 2,
               ),
             ),
