@@ -42,7 +42,7 @@ class CalendarMealDietTag extends StatelessWidget {
     // Mit der Systemschrift wachsen, aber die Titelzeile nicht sprengen.
     final iconSize = MediaQuery.textScalerOf(
       context,
-    ).clamp(maxScaleFactor: 1.6).scale(large ? 16 : 13);
+    ).clamp(maxScaleFactor: 1.3).scale(large ? 16 : 13);
 
     return Semantics(
       label: label,

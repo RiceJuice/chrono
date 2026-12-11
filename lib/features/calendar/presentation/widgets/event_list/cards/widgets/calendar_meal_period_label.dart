@@ -82,6 +82,10 @@ class CalendarMealPeriodLabel extends StatelessWidget {
         ),
         child: Text(
           period.label,
+          // Nebeninfo: wächst nur begrenzt mit, damit der Titel Platz behält.
+          textScaler: MediaQuery.textScalerOf(
+            context,
+          ).clamp(maxScaleFactor: 1.3),
           style: theme.textTheme.labelSmall?.copyWith(
             color: textColor.withValues(alpha: 0.9),
             fontSize: compact ? 9 : 10,
