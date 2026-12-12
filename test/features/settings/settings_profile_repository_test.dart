@@ -36,12 +36,9 @@ Future<ProfileSnapshot?> _watch({
   int remoteStatus = 200,
 }) async {
   final fake = FakeSupabase(
-    respond: (_) => remote == null
-        ? FakeSupabase.jsonResponse({
-            'code': 'PGRST116',
-            'message': 'no rows',
-          }, 406)
-        : FakeSupabase.jsonResponse(remote, remoteStatus),
+    respond: (_) => remoteStatus != 200
+        ? FakeSupabase.jsonResponse({'message': 'boom'}, remoteStatus)
+        : FakeSupabase.jsonResponse([?remote]),
   );
   final repo = SettingsProfileRepository(
     FakeSqliteConnection(onQuery: (_) => _local(local)),

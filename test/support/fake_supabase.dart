@@ -22,6 +22,7 @@ class RecordedRequest {
 class FakeSupabase {
   FakeSupabase({
     this.userId,
+    this.userExtras = const {},
     http.Response Function(http.Request request)? respond,
   }) : respond = respond ?? ((_) => http.Response('[]', 200)) {
     client = SupabaseClient(
@@ -40,11 +41,17 @@ class FakeSupabase {
           request: request,
         );
       }),
-      authOptions: const AuthClientOptions(autoRefreshToken: false),
+      authOptions: const AuthClientOptions(
+        autoRefreshToken: false,
+        authFlowType: AuthFlowType.implicit,
+      ),
     );
   }
 
   final String? userId;
+
+  /// Zusaetzliche Nutzerfelder (E-Mail, Identitaeten, Metadaten).
+  final Map<String, dynamic> userExtras;
   final http.Response Function(http.Request request) respond;
   final requests = <RecordedRequest>[];
   late final SupabaseClient client;
@@ -67,6 +74,7 @@ class FakeSupabase {
             'app_metadata': <String, dynamic>{},
             'user_metadata': <String, dynamic>{},
             'created_at': '2026-01-01T00:00:00Z',
+            ...userExtras,
           },
         }),
       );
