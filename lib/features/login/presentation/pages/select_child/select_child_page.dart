@@ -266,6 +266,8 @@ class _SelectChildPageState extends ConsumerState<SelectChildPage> {
 
     return LoginStepScaffold(
       step: LoginFlowStep.selectChild,
+      location: isSettingsFlow ? LoginPaths.selectChild : null,
+      includeChrome: !isSettingsFlow,
       titleOverride: roleUi.scaffoldTitle(LoginFlowStep.selectChild),
       subtitleOverride: canProceed
           ? 'Mindestens ein Kind hat bestätigt. Du kannst fortfahren.'

@@ -44,6 +44,8 @@ class LoginStepScaffold extends StatelessWidget {
     this.footerSpacing = const LoginFooterSpacing(),
     this.plainTitleFont = false,
     this.headerPadding,
+    this.location,
+    this.includeChrome = true,
   });
 
   static const double defaultContentMaxWidth = 400;
@@ -71,6 +73,14 @@ class LoginStepScaffold extends StatelessWidget {
   final LoginFooterSpacing footerSpacing;
   final bool plainTitleFont;
   final EdgeInsetsGeometry? headerPadding;
+
+  /// Feste Route fuer Layout-Entscheidungen. Noetig, wenn der Schritt
+  /// ausserhalb des Login-Routers eingebettet ist (zum Beispiel in einem
+  /// Sheet), wo es keinen [GoRouterState] gibt.
+  final String? location;
+
+  /// Zeigt Top-Bar und Schritt-Indikator des Login-Flows.
+  final bool includeChrome;
 
   Widget _wrapContentWidth(Widget content) {
     final Widget fullWidthContent = SizedBox(
@@ -252,7 +262,8 @@ class LoginStepScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String location = GoRouterState.of(context).matchedLocation;
+    final String location =
+        this.location ?? GoRouterState.of(context).matchedLocation;
     final LoginBottomBehavior resolvedBottomBehavior =
         bottomBehavior ?? LoginBottomBehavior.footerInScroll;
     final LoginFooterSpacing spacing = LoginFooterSpacing(
@@ -268,7 +279,7 @@ class LoginStepScaffold extends StatelessWidget {
     final Widget scrollArea = LoginFlowBody(
       location: location,
       scrollPadding: _scrollPadding(context, resolvedBottomBehavior, spacing),
-      includeChrome: true,
+      includeChrome: includeChrome,
       fillViewport: false,
       child: _wrapContentWidth(
         Column(
