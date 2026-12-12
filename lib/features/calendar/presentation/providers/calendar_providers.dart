@@ -1,6 +1,7 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' as fr;
+import 'package:table_calendar/table_calendar.dart' show CalendarFormat;
 
 import '../../../../core/haptics/app_haptics.dart';
 import '../../../../core/database/database_provider.dart';
@@ -271,19 +272,18 @@ class CalendarSearchQuery extends fr.Notifier<String> {
 final calendarSearchQueryProvider =
     fr.NotifierProvider<CalendarSearchQuery, String>(CalendarSearchQuery.new);
 
-/// Fordert den [CalendarHeader] auf, die Wochen-Zeile einzublenden (z. B. nach
-/// Verlassen der Suche über den Kalender-Tab). Bleibt gesetzt, bis der Header
-/// [acknowledge] aufruft — wichtig, wenn die Anforderung vor dem Mount kommt.
-class CalendarHeaderWeekExpandRequest extends fr.Notifier<bool> {
+/// Aktuelles Format (Woche, zwei Wochen, Monat) des Kalender-Headers.
+///
+/// Liegt im Provider statt im Widget-State, damit der Zustand erhalten bleibt,
+/// wenn der Header beim Wechsel in die Suche und zurück neu aufgebaut wird.
+class CalendarHeaderFormat extends fr.Notifier<CalendarFormat> {
   @override
-  bool build() => false;
+  CalendarFormat build() => CalendarFormat.month;
 
-  void request() => state = true;
-
-  void acknowledge() => state = false;
+  void set(CalendarFormat format) => state = format;
 }
 
-final calendarHeaderWeekExpandRequestProvider =
-    fr.NotifierProvider<CalendarHeaderWeekExpandRequest, bool>(
-      CalendarHeaderWeekExpandRequest.new,
+final calendarHeaderFormatProvider =
+    fr.NotifierProvider<CalendarHeaderFormat, CalendarFormat>(
+      CalendarHeaderFormat.new,
     );

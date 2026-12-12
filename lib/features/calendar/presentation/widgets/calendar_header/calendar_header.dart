@@ -50,7 +50,6 @@ class CalendarHeader extends ConsumerStatefulWidget {
 }
 
 class _CalendarHeaderState extends ConsumerState<CalendarHeader> {
-  CalendarFormat _calendarFormat = CalendarFormat.month;
   double _dragDelta = 0;
   bool _isHandlePressed = false;
 
@@ -60,21 +59,10 @@ class _CalendarHeaderState extends ConsumerState<CalendarHeader> {
     CalendarFormat.month,
   ];
 
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _applyPendingWeekExpand();
-    });
-  }
+  CalendarFormat get _calendarFormat => ref.read(calendarHeaderFormatProvider);
 
-  void _applyPendingWeekExpand() {
-    if (!mounted) return;
-    if (!ref.read(calendarHeaderWeekExpandRequestProvider)) return;
-    if (_calendarFormat != CalendarFormat.week) {
-      setState(() => _calendarFormat = CalendarFormat.week);
-    }
-    ref.read(calendarHeaderWeekExpandRequestProvider.notifier).acknowledge();
+  void _setCalendarFormat(CalendarFormat format) {
+    ref.read(calendarHeaderFormatProvider.notifier).set(format);
   }
 
   void _changeFormatByDrag({required bool dragDown}) {
@@ -87,9 +75,7 @@ class _CalendarHeaderState extends ConsumerState<CalendarHeader> {
         : (currentIndex - 1).clamp(0, _formats.length - 1);
 
     if (nextIndex != currentIndex) {
-      setState(() {
-        _calendarFormat = _formats[nextIndex];
-      });
+      _setCalendarFormat(_formats[nextIndex]);
       HapticFeedback.mediumImpact();
     }
   }
@@ -122,10 +108,7 @@ class _CalendarHeaderState extends ConsumerState<CalendarHeader> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen<bool>(calendarHeaderWeekExpandRequestProvider, (previous, next) {
-      if (!next) return;
-      _applyPendingWeekExpand();
-    });
+    final storedFormat = ref.watch(calendarHeaderFormatProvider);
 
     final usePhoneLandscapeChrome = calendarUsePhoneLandscapeChrome(context);
     final titleDay = ref.watch(selectedDayProvider);
@@ -133,7 +116,7 @@ class _CalendarHeaderState extends ConsumerState<CalendarHeader> {
     final weekNumber = _isoWeekNumber(titleDay);
     final calendarFormat = widget.weekTimetableMode
         ? CalendarFormat.week
-        : _calendarFormat;
+        : storedFormat;
     final selectedViewOption = calendarViewOptionFor(widget.viewMode);
 
     return GestureDetector(
@@ -214,8 +197,9 @@ class _CalendarHeaderState extends ConsumerState<CalendarHeader> {
                   scrolledUnderElevation: 0,
                   shadowColor: Colors.transparent,
                   surfaceTintColor: Colors.transparent,
-                  backgroundColor:
-                      Theme.of(context).colorScheme.surfaceContainer,
+                  backgroundColor: Theme.of(
+                    context,
+                  ).colorScheme.surfaceContainer,
                   actions: [
                     if (!widget.showCenteredViewControl &&
                         widget.onViewMenuPressed != null)
@@ -257,9 +241,7 @@ class _CalendarHeaderState extends ConsumerState<CalendarHeader> {
                       onFormatChanged: (format) {
                         if (widget.weekTimetableMode) return;
                         if (_calendarFormat == format) return;
-                        setState(() {
-                          _calendarFormat = format;
-                        });
+                        _setCalendarFormat(format);
                         HapticFeedback.mediumImpact();
                       },
                     ),
@@ -318,26 +300,26 @@ class _CalendarHeaderState extends ConsumerState<CalendarHeader> {
                         height: 10,
                       )
                     : usePhoneLandscapeChrome
-                        ? const SizedBox.shrink()
-                        : CalendarHandle(
-                            key: const ValueKey<String>('day-header-handle'),
-                            isPressed: _isHandlePressed,
-                            onTapDown: (_) {
-                              setState(() {
-                                _isHandlePressed = true;
-                              });
-                            },
-                            onTapUp: (_) {
-                              setState(() {
-                                _isHandlePressed = false;
-                              });
-                            },
-                            onTapCancel: () {
-                              setState(() {
-                                _isHandlePressed = false;
-                              });
-                            },
-                          ),
+                    ? const SizedBox.shrink()
+                    : CalendarHandle(
+                        key: const ValueKey<String>('day-header-handle'),
+                        isPressed: _isHandlePressed,
+                        onTapDown: (_) {
+                          setState(() {
+                            _isHandlePressed = true;
+                          });
+                        },
+                        onTapUp: (_) {
+                          setState(() {
+                            _isHandlePressed = false;
+                          });
+                        },
+                        onTapCancel: () {
+                          setState(() {
+                            _isHandlePressed = false;
+                          });
+                        },
+                      ),
               ),
             ],
           ),
@@ -393,10 +375,7 @@ class _CalendarWeekNumberGutter extends StatelessWidget {
                     child: Align(
                       alignment: Alignment.centerRight,
                       child: Transform.translate(
-                        offset: const Offset(
-                          0,
-                          kCalendarWeekdayLabelOffsetY,
-                        ),
+                        offset: const Offset(0, kCalendarWeekdayLabelOffsetY),
                         child: Text('KW', style: weekdayStyle),
                       ),
                     ),

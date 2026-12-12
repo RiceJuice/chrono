@@ -38,7 +38,8 @@ class CalendarSearchLayer extends ConsumerStatefulWidget {
   final Animation<double>? entranceAnimation;
 
   @override
-  ConsumerState<CalendarSearchLayer> createState() => _CalendarSearchLayerState();
+  ConsumerState<CalendarSearchLayer> createState() =>
+      _CalendarSearchLayerState();
 }
 
 class _CalendarSearchLayerState extends ConsumerState<CalendarSearchLayer> {
@@ -214,10 +215,7 @@ class _SearchPinnedHeader extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          animatedTitle,
-          animatedFilters,
-        ],
+        children: [animatedTitle, animatedFilters],
       ),
     );
   }
@@ -257,11 +255,14 @@ void estimateCalendarSearchMorphOrigin(WidgetRef ref, BuildContext context) {
   final padding = MediaQuery.paddingOf(context);
   const buttonSize = 44.0;
   const trailingInset = 8.0;
-  final top = size.height -
+  final top =
+      size.height -
       padding.bottom -
       _mainShellNavigationBarHeight +
       (_mainShellNavigationBarHeight - buttonSize) / 2;
-  ref.read(calendarSearchMorphOriginProvider.notifier).set(
+  ref
+      .read(calendarSearchMorphOriginProvider.notifier)
+      .set(
         Rect.fromLTWH(
           size.width - trailingInset - buttonSize,
           top,
@@ -271,15 +272,14 @@ void estimateCalendarSearchMorphOrigin(WidgetRef ref, BuildContext context) {
       );
 }
 
-/// Verlässt die Suche, wechselt zum Kalender-Tab und blendet die Wochen-Zeile
-/// im Header ein.
+/// Verlässt die Suche und wechselt zum Kalender-Tab. Das Header-Format
+/// (z. B. ausgeklappter Monat) bleibt unverändert.
 void exitCalendarSearchToCalendarTab(
   WidgetRef ref,
   BuildContext context, {
   CNTabBarSearchController? searchController,
 }) {
   closeCalendarSearchMode(ref, searchController: searchController);
-  ref.read(calendarHeaderWeekExpandRequestProvider.notifier).request();
 
   final location = GoRouterState.of(context).uri.path;
   if (!location.startsWith(_calendarPath)) {

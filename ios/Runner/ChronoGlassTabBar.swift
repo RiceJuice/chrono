@@ -257,7 +257,10 @@ private final class ChronoTabBarController: UITabBarController, UITabBarControll
   private func activateSearchField() {
     guard selectedTab === searchTab else { return }
     searchController.isActive = true
-    searchController.searchBar.becomeFirstResponder()
+    // iPhone: Tastatur erst auf Tap ins Suchfeld, nicht beim Oeffnen der Suche.
+    if UIDevice.current.userInterfaceIdiom != .phone {
+      searchController.searchBar.becomeFirstResponder()
+    }
   }
 
   private func rebuildTabs(_ newItems: [ChronoTabBarState.Item]) {
@@ -276,7 +279,7 @@ private final class ChronoTabBarController: UITabBarController, UITabBarControll
     let search = UISearchTab { [weak self] _ in
       self?.searchNavigation ?? ChronoClearViewController()
     }
-    search.automaticallyActivatesSearch = true
+    search.automaticallyActivatesSearch = UIDevice.current.userInterfaceIdiom != .phone
     searchTab = search
     setTabs(regularTabs + [search], animated: false)
   }
