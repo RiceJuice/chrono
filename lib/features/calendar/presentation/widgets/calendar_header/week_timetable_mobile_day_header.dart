@@ -1,3 +1,4 @@
+import 'package:chronoapp/features/calendar/presentation/providers/calendar_exam_markers_provider.dart';
 import 'package:chronoapp/core/time/app_date_time.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/calendar_providers.dart';
@@ -166,7 +167,10 @@ class _WeekTimetableMobileDayHeaderState
     final dayMarkersByDate = ref
         .watch(filteredCalendarEntriesInLocalRangeProvider(headerRange))
         .maybeWhen(
-          data: buildCalendarDayMarkers,
+          data: (entries) => buildCalendarDayMarkers(
+            entries,
+            exams: ref.watch(calendarExamMarkersProvider),
+          ),
           orElse: () => const <DateTime, CalendarDayMarkerData>{},
         );
     final breakRangeByDate = ref
@@ -212,7 +216,10 @@ class _WeekTimetableMobileDayHeaderState
           Widget buildVacationBarRow() {
             return Row(
               children: List.generate(7, (columnIndex) {
-                final day = AppDateTime.addLocalCalendarDays(monday, columnIndex);
+                final day = AppDateTime.addLocalCalendarDays(
+                  monday,
+                  columnIndex,
+                );
                 final normalizedDay = normalizeCalendarDay(day);
                 final breakSegment = breakRangeByDate[normalizedDay];
 
@@ -233,7 +240,10 @@ class _WeekTimetableMobileDayHeaderState
           Widget buildDayRow({required bool useSlidingSelectionOverlay}) {
             return Row(
               children: List.generate(7, (columnIndex) {
-                final day = AppDateTime.addLocalCalendarDays(monday, columnIndex);
+                final day = AppDateTime.addLocalCalendarDays(
+                  monday,
+                  columnIndex,
+                );
                 final normalizedDay = normalizeCalendarDay(day);
                 final isSelected = isSameDay(highlightDay, day);
                 final isToday = AppDateTime.isTodayLocal(day);
@@ -289,18 +299,18 @@ class _WeekTimetableMobileDayHeaderState
                       height: kCalendarDaysOfWeekHeight,
                       child: Center(
                         child: Transform.translate(
-                          offset: const Offset(
-                            0,
-                            kCalendarWeekdayLabelOffsetY,
-                          ),
+                          offset: const Offset(0, kCalendarWeekdayLabelOffsetY),
                           child: Text(
-                          weekdayFmt.format(day),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                color: scheme.onSurface.withValues(alpha: 0.65),
-                                fontWeight: FontWeight.w600,
-                              ),
+                            weekdayFmt.format(day),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  color: scheme.onSurface.withValues(
+                                    alpha: 0.65,
+                                  ),
+                                  fontWeight: FontWeight.w600,
+                                ),
                           ),
                         ),
                       ),
@@ -323,7 +333,9 @@ class _WeekTimetableMobileDayHeaderState
                             ),
                             itemCount: 7,
                             animate: scrollPreviewDay == null,
-                            child: buildDayRow(useSlidingSelectionOverlay: true),
+                            child: buildDayRow(
+                              useSlidingSelectionOverlay: true,
+                            ),
                           ),
                         ],
                       )

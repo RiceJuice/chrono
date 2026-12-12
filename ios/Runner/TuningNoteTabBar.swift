@@ -35,6 +35,9 @@ private final class TuningNoteTabBarView: NSObject, FlutterPlatformView, UITabBa
   private let tabBar = UITabBar()
   private let channel: FlutterMethodChannel
   private var labels: [String] = []
+  private var textLabels = false
+  private var labelFontSize: CGFloat = 20
+  private var labelMaxWidth: CGFloat = 0
   private var items: [UITabBarItem] = []
   private var letterSize = CGSize.zero
   private var hovered: Int?
@@ -94,7 +97,15 @@ private final class TuningNoteTabBarView: NSObject, FlutterPlatformView, UITabBa
 
     let newLabels = args["labels"] as? [String] ?? []
     let spoken = args["spokenLabels"] as? [String] ?? newLabels
-    if newLabels != labels { rebuildItems(newLabels, spoken: spoken) }
+    let newTextLabels = args["textLabels"] as? Bool ?? false
+    let newFontSize = CGFloat((args["fontSize"] as? NSNumber)?.doubleValue ?? 20)
+    let newMaxWidth = CGFloat((args["labelWidth"] as? NSNumber)?.doubleValue ?? 0)
+    if newLabels != labels || newTextLabels != textLabels || newFontSize != labelFontSize || newMaxWidth != labelMaxWidth {
+      textLabels = newTextLabels
+      labelFontSize = newFontSize
+      labelMaxWidth = newMaxWidth
+      rebuildItems(newLabels, spoken: spoken)
+    }
 
     let index = (args["selectedIndex"] as? NSNumber)?.intValue ?? -1
     let target = items.indices.contains(index) ? items[index] : nil
@@ -103,8 +114,19 @@ private final class TuningNoteTabBarView: NSObject, FlutterPlatformView, UITabBa
 
   private func rebuildItems(_ newLabels: [String], spoken: [String]) {
     labels = newLabels
-    let font = UIFont.systemFont(ofSize: 20, weight: .semibold)
-    letterSize = CGSize(width: 28, height: 26)
+    let font = UIFont.systemFont(ofSize: labelFontSize, weight: .semibold)
+    let widest = newLabels.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 28
+    let width = labelMaxWidth > 0 ? labelMaxWidth : ceil(widest)
+    let paragraph = NSMutableParagraphStyle()
+    paragraph.alignment = .center
+    paragraph.lineBreakMode = .byCharWrapping
+    let tallest = newLabels.map {
+      ($0 as NSString).boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude),
+        options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font, .paragraphStyle: paragraph], context: nil).height
+    }.max() ?? font.lineHeight
+    letterSize = textLabels
+      ? CGSize(width: width, height: ceil(tallest))
+      : CGSize(width: 28, height: 26)
     items = newLabels.enumerated().map { index, label in
       let image = Self.letterImage(label, font: font, size: letterSize)
       let item = UITabBarItem(title: nil, image: image, tag: index)
@@ -192,13 +214,17 @@ private final class TuningNoteTabBarView: NSObject, FlutterPlatformView, UITabBa
   // MARK: Helpers
 
   private static func letterImage(_ text: String, font: UIFont, size: CGSize) -> UIImage {
-    let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor.black]
+    let paragraph = NSMutableParagraphStyle()
+    paragraph.alignment = .center
+    paragraph.lineBreakMode = .byCharWrapping
+    let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor.black, .paragraphStyle: paragraph]
     let textSize = (text as NSString).size(withAttributes: attributes)
     let image = UIGraphicsImageRenderer(size: size).image { _ in
-      (text as NSString).draw(
-        at: CGPoint(x: (size.width - textSize.width) / 2, y: (size.height - textSize.height) / 2),
-        withAttributes: attributes
-      )
+      if textSize.width > size.width {
+        (text as NSString).draw(with: CGRect(origin: .zero, size: size), options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: attributes, context: nil)
+      } else {
+        (text as NSString).draw(at: CGPoint(x: (size.width - textSize.width) / 2, y: (size.height - textSize.height) / 2), withAttributes: attributes)
+      }
     }
     return image.withRenderingMode(.alwaysTemplate)
   }

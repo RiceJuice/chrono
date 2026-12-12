@@ -1,3 +1,4 @@
+import 'package:chronoapp/features/calendar/presentation/providers/calendar_exam_markers_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:table_calendar/table_calendar.dart';
@@ -117,7 +118,10 @@ class _CustomTableCalendarState extends ConsumerState<CustomTableCalendar> {
     final dayMarkersByDate = ref
         .watch(filteredCalendarEntriesInLocalRangeProvider(headerRange))
         .maybeWhen(
-          data: buildCalendarDayMarkers,
+          data: (entries) => buildCalendarDayMarkers(
+            entries,
+            exams: ref.watch(calendarExamMarkersProvider),
+          ),
           orElse: () => const <DateTime, CalendarDayMarkerData>{},
         );
     final breakRangeByDate = ref

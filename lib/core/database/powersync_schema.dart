@@ -228,6 +228,7 @@ const powersyncSchema = Schema([
       Column.text('kind'),
       Column.text('subject_id'),
       Column.text('scheduled_at'),
+      Column.text('ended_at'),
       Column.text('schedule_source'),
       Column.text('created_at'),
       Column.text('updated_at'),
