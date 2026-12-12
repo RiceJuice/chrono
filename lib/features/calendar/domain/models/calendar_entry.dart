@@ -38,6 +38,9 @@ class CalendarEntry {
   /// Konzert- oder Reisetermin (`is_trip`).
   final bool isTrip;
 
+  /// Ausdrücklich ausgefallener Termin (`is_cancelled`), z. B. Serien-Ausnahme.
+  final bool isCancelled;
+
   /// Beginn des ersten Ablaufplan-Punkts (UTC), falls vorhanden.
   final DateTime? firstScheduleStart;
 
@@ -71,6 +74,7 @@ class CalendarEntry {
     this.isRecurringInstance = false,
     this.subjectId,
     this.isTrip = false,
+    this.isCancelled = false,
     this.firstScheduleStart,
     this.lastScheduleEnd,
   }) : choirs =
@@ -103,6 +107,7 @@ class CalendarEntry {
     bool clearSubjectId = false,
     List<BackendChoir>? choirs,
     bool? isTrip,
+    bool? isCancelled,
     DateTime? firstScheduleStart,
     DateTime? lastScheduleEnd,
     bool clearFirstScheduleStart = false,
@@ -137,6 +142,7 @@ class CalendarEntry {
       isRecurringInstance: isRecurringInstance ?? this.isRecurringInstance,
       subjectId: clearSubjectId ? null : (subjectId ?? this.subjectId),
       isTrip: isTrip ?? this.isTrip,
+      isCancelled: isCancelled ?? this.isCancelled,
       firstScheduleStart: clearFirstScheduleStart
           ? null
           : (firstScheduleStart ?? this.firstScheduleStart),

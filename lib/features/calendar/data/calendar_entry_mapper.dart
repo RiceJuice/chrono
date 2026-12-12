@@ -154,6 +154,7 @@ class CalendarEntryMapper {
       recurrenceId: parsedRecurrenceId,
       isRecurringInstance: isRecurringInstance,
       isTrip: parseIsTrip(_rowValue(row, 'is_trip')),
+      isCancelled: parseIsTrip(_rowValue(row, 'is_cancelled')),
       firstScheduleStart: _parseDateTimeOrNull(
         _rowValue(row, 'first_schedule_start'),
       ),

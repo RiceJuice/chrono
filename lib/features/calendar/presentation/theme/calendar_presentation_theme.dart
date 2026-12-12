@@ -26,6 +26,16 @@ class CalendarPresentationTheme {
     return baseStyle?.copyWith(color: pastTextColor(context));
   }
 
+  /// Rot für ausgefallene Termine; auf dunklen Kartenflächen aufgehellt.
+  static Color cancelledTextColor(
+    BuildContext context, {
+    required bool onDarkBackground,
+  }) {
+    final error = Theme.of(context).colorScheme.error;
+    if (!onDarkBackground) return error;
+    return HSLColor.fromColor(error).withLightness(0.7).toColor();
+  }
+
   static Color pastTextColor(BuildContext context) {
     return Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.58);
   }

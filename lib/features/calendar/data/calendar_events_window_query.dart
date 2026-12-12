@@ -55,7 +55,7 @@ const String kCalendarEventSelectColumns = '''
 'event' AS source,
 e.id, e.event_name, e.description, e.location, e.note, e.start_time,
 e.end_time, e.type, e.choir, e.voices, e.schooltrack, e.class, e.diet,
-e.image_paths, e.series_id, e.recurrence_id, e.is_trip,
+e.image_paths, e.series_id, e.recurrence_id, e.is_trip, e.is_cancelled,
 CASE WHEN sch.first_j IS NULL THEN NULL
      ELSE strftime('%Y-%m-%dT%H:%M:%fZ', sch.first_j) END AS first_schedule_start,
 CASE WHEN sch.last_j IS NULL THEN NULL
@@ -76,7 +76,7 @@ SELECT
     source,
     id, event_name, description, location, note, start_time, end_time, type,
     choir, voices, schooltrack, class, diet, image_paths, series_id, recurrence_id,
-    is_trip, first_schedule_start, last_schedule_end,
+    is_trip, is_cancelled, first_schedule_start, last_schedule_end,
     rrule, series_start, series_end,
     subject_id, subject_name, subject_default_color
 FROM (
@@ -136,6 +136,7 @@ SELECT
     cs.id AS series_id,
     NULL AS recurrence_id,
     NULL AS is_trip,
+    NULL AS is_cancelled,
     NULL AS first_schedule_start,
     NULL AS last_schedule_end,
     cs.rrule,

@@ -2,6 +2,7 @@ import 'package:chronoapp/core/theme/theme_tokens.dart';
 import 'package:chronoapp/features/calendar/domain/calendar_entry_time_rows.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
 import 'package:chronoapp/features/calendar/presentation/helpers/lesson_week_grid_display_name.dart';
+import 'package:chronoapp/features/calendar/presentation/theme/calendar_presentation_theme.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/lesson_card_indicators.dart';
 import 'package:chronoapp/core/database/backend_enums.dart';
 import 'package:chronoapp/features/school_assessments/domain/models/school_assessment_kind.dart';
@@ -330,6 +331,26 @@ class TextContent extends StatelessWidget {
     final subtitleColor = secondaryTextColor ?? theme.colorScheme.onSurface;
     final title =
         titleOverride ?? calendarEntryCardTitle(entry, compact: compact);
+    final onDarkCard =
+        ThemeData.estimateBrightnessForColor(
+          primaryTextColor ?? theme.colorScheme.onSurface,
+        ) ==
+        Brightness.light;
+    final baseTitleStyle = theme.textTheme.bodyLarge?.copyWith(
+      color: primaryTextColor,
+      height: compact ? 0.95 : 1,
+      fontWeight: titleFontWeight ?? FontWeight.w400,
+      fontSize: effectiveTitleFontSize,
+    );
+    final titleStyle = entry.isCancelled
+        ? baseTitleStyle?.copyWith(
+            color: CalendarPresentationTheme.cancelledTextColor(
+              context,
+              onDarkBackground: onDarkCard,
+            ),
+            decoration: TextDecoration.lineThrough,
+          )
+        : baseTitleStyle;
     final showIndicatorsRow =
         !compact &&
         entry.type == CalendarEntryType.lesson &&
@@ -366,12 +387,7 @@ class TextContent extends StatelessWidget {
                 ? TextOverflow.ellipsis
                 : null,
             textHeightBehavior: _cardTextHeightTight,
-            style: theme.textTheme.bodyLarge?.copyWith(
-              color: primaryTextColor,
-              height: compact ? 0.95 : 1,
-              fontWeight: titleFontWeight ?? FontWeight.w400,
-              fontSize: effectiveTitleFontSize,
-            ),
+            style: titleStyle,
           )
         else
           Text.rich(
@@ -394,12 +410,7 @@ class TextContent extends StatelessWidget {
                 ? TextOverflow.ellipsis
                 : null,
             textHeightBehavior: _cardTextHeightTight,
-            style: theme.textTheme.bodyLarge?.copyWith(
-              color: primaryTextColor,
-              height: compact ? 0.95 : 1,
-              fontWeight: titleFontWeight ?? FontWeight.w400,
-              fontSize: effectiveTitleFontSize,
-            ),
+            style: titleStyle,
           ),
         if (showIndicatorsRow) ...[
           const SizedBox(height: AppSpacing.xs),
