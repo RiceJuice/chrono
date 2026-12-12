@@ -41,6 +41,7 @@ class TimetableLiveActivityCoordinator {
   StreamSubscription<void>? _dbSub;
   ProviderSubscription<CalendarFiltersState>? _filterSub;
   bool _running = false;
+  bool _disposed = false;
   bool _syncRunning = false;
   bool _syncAgain = false;
 
@@ -49,9 +50,10 @@ class TimetableLiveActivityCoordinator {
   static TimetableLiveActivityCoordinator? instance;
 
   Future<void> start() async {
-    if (_running) return;
+    if (_running || _disposed) return;
     final enabled = await _service.init();
-    if (!enabled) return;
+    // Waehrend init kann der Provider entsorgt worden sein: Ref nicht mehr nutzen.
+    if (!enabled || _disposed) return;
     _running = true;
 
     _dbSub = watchTimetableCalendarChanges(
@@ -89,7 +91,9 @@ class TimetableLiveActivityCoordinator {
   }
 
   Future<void> dispose() async {
+    _disposed = true;
     _running = false;
+    if (identical(instance, this)) instance = null;
     _boundaryTimer?.cancel();
     _changeTimer?.cancel();
     await _dbSub?.cancel();
@@ -109,6 +113,8 @@ class TimetableLiveActivityCoordinator {
     final now = DateTime.now();
     final today = AppDateTime.localDay(now);
     final entries = await _dataSource.entriesForDay(today);
+    // Nach dem await kann dispose() gelaufen sein; dann ist der Ref ungueltig.
+    if (_disposed) return;
     final filters = _ref.read(calendarFiltersProvider);
 
     final snapshot = TimetableLiveActivityResolver.resolve(
@@ -124,6 +130,7 @@ class TimetableLiveActivityCoordinator {
           _activeCustomId == snapshot.customId &&
           _lastFingerprint == snapshot.contentFingerprint;
       if (!unchanged && await _service.areActivitiesEnabled()) {
+        if (_disposed) return;
         await _service.createOrUpdate(snapshot);
         _activeCustomId = snapshot.customId;
         _lastFingerprint = snapshot.contentFingerprint;
@@ -173,7 +180,7 @@ class TimetableLiveActivityCoordinator {
 final timetableLiveActivityCoordinatorProvider =
     Provider<TimetableLiveActivityCoordinator>((ref) {
       ref.keepAlive();
-      return TimetableLiveActivityCoordinator(
+      final coordinator = TimetableLiveActivityCoordinator(
         dataSource: TimetableLiveActivityDataSource(
           ref.watch(calendarRepositoryProvider),
         ),
@@ -182,4 +189,8 @@ final timetableLiveActivityCoordinatorProvider =
         ),
         ref: ref,
       );
+      // Wird der Provider neu gebaut, darf der alte Koordinator nicht mit
+      // ungueltigem Ref weiterlaufen.
+      ref.onDispose(() => unawaited(coordinator.dispose()));
+      return coordinator;
     });
