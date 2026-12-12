@@ -48,4 +48,22 @@ void main() {
   test('Reisetag 2: Tagesbeginn, vor dem Mittagstermin', () {
     expect(ids(DateTime(2026, 7, 12), [noon, trip]), ['trip', 'noon']);
   });
+
+  test('eintägiges Konzert mit Abfahrt mittags steht ab der Abfahrt', () {
+    // Konzert 18:30, Ablaufplan ab 12:05 (Mittagessen, Abfahrt 13:00).
+    final concert = _e(
+      'konzert',
+      _l(10, 18, 30),
+      _l(10, 20, 30),
+      first: _l(10, 12, 5),
+      last: _l(10, 22, 45),
+    );
+    final dinner = _e('abend', _l(10, 17), _l(10, 17, 45));
+    final lesson = _e('vormittag', _l(10, 11, 20), _l(10, 12, 5));
+    expect(ids(DateTime(2026, 7, 10), [dinner, concert, lesson]), [
+      'vormittag',
+      'konzert',
+      'abend',
+    ]);
+  });
 }

@@ -43,6 +43,19 @@ bool calendarEntryMatchesFilters({
     }
   }
 
+  // Mahlzeiten mit Chor gelten nur für diese Chöre (zum Beispiel Essen der
+  // Konzertbesetzung); das Hausessen hat keinen Chor und gilt für alle.
+  if (entry.type == CalendarEntryType.meal) {
+    final mealChoirs = entry.choirs
+        .where((choir) => choir != BackendChoir.unknown)
+        .map((choir) => normalizeCalendarFilterText(choir.toBackend()))
+        .whereType<String>()
+        .toList(growable: false);
+    if (mealChoirs.isNotEmpty && !mealChoirs.any(filters.choirs.contains)) {
+      return false;
+    }
+  }
+
   if (filters.voices.isNotEmpty && _isChoirCategoryEntry(entry.type)) {
     final values = entry.voices
         .map((voice) => normalizeCalendarFilterText(voice.toBackend()))
