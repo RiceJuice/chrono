@@ -82,6 +82,7 @@ dependencies:
   sensors_plus: ^7.1.1
   home_widget: ^0.9.3
   flutter_3d_controller: ^2.3.0
+  firebase_crashlytics: 5.2.3
 
 dev_dependencies:
   flutter_test:
