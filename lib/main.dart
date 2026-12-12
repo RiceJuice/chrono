@@ -12,6 +12,7 @@ import 'package:powersync/powersync.dart' hide Column;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/auth/supabase_auth_deep_links.dart';
+import 'core/crash_reporting/crash_reporting.dart';
 import 'core/push/firebase_messaging_background.dart';
 import 'core/push/push_notification_bootstrap.dart';
 import 'core/push/push_notification_service.dart';
@@ -43,9 +44,7 @@ Future<void> _initializeFirebaseCore() async {
   if (!DefaultFirebaseOptions.isConfigured) return;
   if (!PushNotificationService.supportsPush) return;
 
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
 }
 
@@ -55,7 +54,7 @@ Future<void> _registerPushListeners() async {
 
   try {
     await PushNotificationService().registerListeners();
-  } catch (e, st) { 
+  } catch (e, st) {
     if (kDebugMode) {
       debugPrint('[FCM] Push listener registration failed: $e\n$st');
     }
@@ -68,21 +67,22 @@ void main() async {
   // Web: statt grauer Flaeche den Fehlertext anzeigen (Diagnose auf iPhone/Safari).
   if (kIsWeb) {
     ErrorWidget.builder = (details) => Material(
-          color: const Color(0xFFFFF1F1),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: SelectableText(
-              'Fehler: ${details.exceptionAsString()}\n\n'
-              '${details.stack.toString().split('\n').take(12).join('\n')}',
-              style: const TextStyle(color: Color(0xFF8B0000), fontSize: 12),
-            ),
-          ),
-        );
+      color: const Color(0xFFFFF1F1),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: SelectableText(
+          'Fehler: ${details.exceptionAsString()}\n\n'
+          '${details.stack.toString().split('\n').take(12).join('\n')}',
+          style: const TextStyle(color: Color(0xFF8B0000), fontSize: 12),
+        ),
+      ),
+    );
   }
 
   await Inspire.warmUp();
 
   await _initializeFirebaseCore();
+  await CrashReporting.install();
 
   final results = await Future.wait<Object>([
     Supabase.initialize(url: kSupabaseUrl, anonKey: kSupabaseAnonKey),
@@ -177,11 +177,12 @@ Future<void> _finishStartup({
         : await _loadLocalProfileDiet(powerSyncDb, userId);
     ProfileSnapshot? childProfile;
     if (userId != null) {
-      childProfile = await CalendarFilterStartupState.loadChildProfileForStartup(
-        db: powerSyncDb,
-        gateData: gateData,
-        userId: userId,
-      );
+      childProfile =
+          await CalendarFilterStartupState.loadChildProfileForStartup(
+            db: powerSyncDb,
+            gateData: gateData,
+            userId: userId,
+          );
     }
     CalendarFilterStartupState.preload(
       gateData: gateData,
