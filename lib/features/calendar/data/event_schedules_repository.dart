@@ -1,4 +1,6 @@
-import 'package:powersync/powersync.dart';
+// Schmale Basisklasse von PowerSyncDatabase, damit Tests ohne native DB laufen.
+// ignore: depend_on_referenced_packages
+import 'package:sqlite_async/sqlite_async.dart' show SqliteConnection;
 import 'package:sqlite3/common.dart';
 
 import '../../../core/database/powersync_schema.dart';
@@ -8,7 +10,7 @@ import 'event_schedule_mapper.dart';
 class EventSchedulesRepository {
   EventSchedulesRepository(this._db);
 
-  final PowerSyncDatabase _db;
+  final SqliteConnection _db;
 
   Stream<List<EventSchedule>> watchForEvent(String eventId) {
     return _db

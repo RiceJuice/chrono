@@ -1,6 +1,8 @@
 import 'dart:developer' as developer;
 
-import 'package:powersync/powersync.dart';
+// Schmale Basisklasse von PowerSyncDatabase, damit Tests ohne native DB laufen.
+// ignore: depend_on_referenced_packages
+import 'package:sqlite_async/sqlite_async.dart' show SqliteConnection;
 import 'package:rrule/rrule.dart';
 import 'package:sqlite3/common.dart';
 
@@ -16,7 +18,7 @@ import '../music_lesson_calendar_entries.dart';
 class CalendarRepository {
   CalendarRepository(this._db, {this.musicLessons});
 
-  final PowerSyncDatabase _db;
+  final SqliteConnection _db;
   final MusicLessonSchedule? musicLessons;
   static const Duration _searchHorizon = Duration(days: 365);
 
