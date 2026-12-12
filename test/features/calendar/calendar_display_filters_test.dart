@@ -69,73 +69,78 @@ void main() {
     late CalendarFiltersState filters;
 
     setUp(() {
-      filters = calendarFiltersStateFromProfileFields(diet: 'Keine Einschränkung');
-    });
-
-    test('zeigt vegetarisches Essen wenn keine fleischhaltige Alternative existiert', () {
-      final lunch = DateTime(2024, 6, 15, 12);
-      final vegetarian = _meal(
-        id: 'veg',
-        diet: BackendDiet.vegetarian,
-        startTime: lunch,
-      );
-      final entries = [vegetarian];
-      final slots = collectMealSlotsWithDietAlternatives(entries);
-
-      expect(
-        calendarEntryMatchesFilters(
-          entry: vegetarian,
-          filters: filters,
-          hideUnknownWhenFilterActive: false,
-          mealSlotsWithDietAlternatives: slots,
-        ),
-        isTrue,
+      filters = calendarFiltersStateFromProfileFields(
+        diet: 'Keine Einschränkung',
       );
     });
 
-    test('blendet vegetarisches Essen aus wenn beide Alternativen existieren', () {
-      final lunch = DateTime(2024, 6, 15, 12);
-      final vegetarian = _meal(
-        id: 'veg',
-        diet: BackendDiet.vegetarian,
-        startTime: lunch,
-      );
-      final meat = _meal(
-        id: 'meat',
-        diet: BackendDiet.noRestriction,
-        startTime: lunch,
-      );
-      final entries = [vegetarian, meat];
-      final slots = collectMealSlotsWithDietAlternatives(entries);
+    test(
+      'zeigt vegetarisches Essen wenn keine fleischhaltige Alternative existiert',
+      () {
+        final lunch = DateTime(2024, 6, 15, 12);
+        final vegetarian = _meal(
+          id: 'veg',
+          diet: BackendDiet.vegetarian,
+          startTime: lunch,
+        );
+        final entries = [vegetarian];
+        final slots = collectMealSlotsWithDietAlternatives(entries);
 
-      expect(
-        calendarEntryMatchesFilters(
-          entry: vegetarian,
-          filters: filters,
-          hideUnknownWhenFilterActive: false,
-          mealSlotsWithDietAlternatives: slots,
-        ),
-        isFalse,
-      );
-      expect(
-        calendarEntryMatchesFilters(
-          entry: meat,
-          filters: filters,
-          hideUnknownWhenFilterActive: false,
-          mealSlotsWithDietAlternatives: slots,
-        ),
-        isTrue,
-      );
-    });
+        expect(
+          calendarEntryMatchesFilters(
+            entry: vegetarian,
+            filters: filters,
+            hideUnknownWhenFilterActive: false,
+            mealSlotsWithDietAlternatives: slots,
+          ),
+          isTrue,
+        );
+      },
+    );
+
+    test(
+      'blendet vegetarisches Essen aus wenn beide Alternativen existieren',
+      () {
+        final lunch = DateTime(2024, 6, 15, 12);
+        final vegetarian = _meal(
+          id: 'veg',
+          diet: BackendDiet.vegetarian,
+          startTime: lunch,
+        );
+        final meat = _meal(
+          id: 'meat',
+          diet: BackendDiet.noRestriction,
+          startTime: lunch,
+        );
+        final entries = [vegetarian, meat];
+        final slots = collectMealSlotsWithDietAlternatives(entries);
+
+        expect(
+          calendarEntryMatchesFilters(
+            entry: vegetarian,
+            filters: filters,
+            hideUnknownWhenFilterActive: false,
+            mealSlotsWithDietAlternatives: slots,
+          ),
+          isFalse,
+        );
+        expect(
+          calendarEntryMatchesFilters(
+            entry: meat,
+            filters: filters,
+            hideUnknownWhenFilterActive: false,
+            mealSlotsWithDietAlternatives: slots,
+          ),
+          isTrue,
+        );
+      },
+    );
   });
 
   group('suppressCalendarEntriesOverlappedByEvents', () {
     test('blendet gleichzeitige Nicht-Event-Termine aus', () {
       final event = _event(id: 'event');
-      final lesson = _event(
-        id: 'lesson',
-        type: CalendarEntryType.lesson,
-      );
+      final lesson = _event(id: 'lesson', type: CalendarEntryType.lesson);
 
       final result = suppressCalendarEntriesOverlappedByEvents([event, lesson]);
 
@@ -169,7 +174,10 @@ void main() {
         endTime: DateTime(2024, 6, 16),
       );
 
-      final result = suppressCalendarEntriesOverlappedByEvents([event, holiday]);
+      final result = suppressCalendarEntriesOverlappedByEvents([
+        event,
+        holiday,
+      ]);
 
       expect(result, [event, holiday]);
     });
@@ -210,21 +218,23 @@ void main() {
     List<String> ids(List<CalendarEntry> entries) =>
         entries.map((e) => e.id).toList();
 
-    test('entfernt Unterricht und Mahlzeiten am 11. und 12.07., nicht am 13.07.',
-        () {
-      final all = [
-        trip(),
-        for (final d in [10, 11, 12, 13]) ...[lessonAt(d), mealAt(d)],
-      ];
-      final result = hideCalendarEntriesOnTripDays(all);
-      expect(ids(result), [
-        'trip',
-        'lesson-10',
-        'meal-10',
-        'lesson-13',
-        'meal-13',
-      ]);
-    });
+    test(
+      'entfernt Unterricht und Mahlzeiten am 11. und 12.07., nicht am 13.07.',
+      () {
+        final all = [
+          trip(),
+          for (final d in [10, 11, 12, 13]) ...[lessonAt(d), mealAt(d)],
+        ];
+        final result = hideCalendarEntriesOnTripDays(all);
+        expect(ids(result), [
+          'trip',
+          'lesson-10',
+          'meal-10',
+          'lesson-13',
+          'meal-13',
+        ]);
+      },
+    );
 
     test('eintägiger Trip blendet nichts aus', () {
       final single = trip().copyWith(
@@ -300,6 +310,90 @@ void main() {
         forEventList: true,
       );
       expect(ids(result), ['trip', 'lesson-13']);
+    });
+  });
+
+  group('Mahlzeiten für einen Chor (Konzerttage)', () {
+    CalendarEntry meal(
+      String id,
+      int hour,
+      int minute, {
+      List<BackendChoir> choirs = const [],
+      BackendDiet diet = BackendDiet.noRestriction,
+    }) {
+      final start = DateTime(2025, 12, 12, hour, minute);
+      return CalendarEntry(
+        id: id,
+        eventName: id,
+        startTime: start,
+        endTime: start.add(const Duration(minutes: 30)),
+        accentColor: Colors.green,
+        type: CalendarEntryType.meal,
+        choirs: choirs,
+        diet: diet,
+      );
+    }
+
+    final houseLunch = meal(
+      'haus-mittag',
+      12,
+      50,
+      diet: BackendDiet.vegetarian,
+    );
+    final houseDinner = meal('haus-abend', 17, 15);
+    final houseDinnerVeg = meal(
+      'haus-abend-veg',
+      17,
+      15,
+      diet: BackendDiet.vegetarian,
+    );
+    final concertLunch = meal(
+      'konzert-mittag',
+      12,
+      5,
+      choirs: [BackendChoir.giehl],
+      diet: BackendDiet.vegetarian,
+    );
+    final concertDinner = meal(
+      'konzert-abend',
+      17,
+      0,
+      choirs: [BackendChoir.giehl],
+      diet: BackendDiet.unknown,
+    );
+    final all = [
+      houseLunch,
+      houseDinner,
+      houseDinnerVeg,
+      concertLunch,
+      concertDinner,
+    ];
+
+    List<String> visibleFor(String choir) => applyCalendarDisplayFilters(
+      entries: all,
+      filters: calendarFiltersStateFromProfileFields(
+        choir: choir,
+        voice: 'Tenor',
+        className: '11a',
+      ),
+      hideUnknownWhenFilterActive: true,
+      forEventList: true,
+    ).map((e) => e.id).toList();
+
+    test('Konzertbesetzung sieht nur die Mahlzeiten ihres Chors', () {
+      expect(visibleFor('Giehl'), ['konzert-mittag', 'konzert-abend']);
+    });
+
+    test('andere Chöre sehen das Hausessen', () {
+      expect(visibleFor('DKM'), [
+        'haus-mittag',
+        'haus-abend',
+        'haus-abend-veg',
+      ]);
+    });
+
+    test('Chor-Mahlzeit und Hausessen sind keine Alternativen', () {
+      expect(mealDietSlotKey(concertLunch), isNot(mealDietSlotKey(houseLunch)));
     });
   });
 }

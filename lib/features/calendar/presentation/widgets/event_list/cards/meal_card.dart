@@ -102,9 +102,14 @@ class MealCard extends ConsumerWidget {
         showMealImages &&
         ((entry.imageUrls?.isNotEmpty ?? false) ||
             (entry.imagePaths?.isNotEmpty ?? false));
+    final dietTag = vegetarianStatus == MealVegetarianStatus.unknown
+        ? null
+        : CalendarMealDietTag(status: vegetarianStatus);
+    // Stretch: Bild und rechte Spalte sind immer so hoch wie die Karte,
+    // damit das Diät-Symbol auch bei langem Text in der Ecke bleibt.
     final content = IntrinsicHeight(
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
             child: Padding(
@@ -117,13 +122,8 @@ class MealCard extends ConsumerWidget {
                 primaryTextColor: style.primaryTextColor,
                 secondaryTextColor: style.secondaryTextColor,
                 showInlineTimeRange: showInlineTimeRange ?? !showTimeColumn,
+                titleMaxLines: 2,
                 descriptionMaxLines: 2,
-                titleSuffix: vegetarianStatus == MealVegetarianStatus.unknown
-                    ? null
-                    : CalendarMealDietTag(
-                        status: vegetarianStatus,
-                        color: style.secondaryTextColor,
-                      ),
               ),
             ),
           ),
@@ -141,13 +141,21 @@ class MealCard extends ConsumerWidget {
             )
           else
             Padding(
-              padding: const EdgeInsets.only(
-                top: AppSpacing.s,
-                right: AppSpacing.s,
-              ),
-              child: CalendarMealPeriodLabel(
-                startTime: entry.startTime,
-                textColor: style.secondaryTextColor,
+              padding: const EdgeInsets.all(AppSpacing.s).copyWith(left: 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  CalendarMealPeriodLabel(
+                    startTime: entry.startTime,
+                    textColor: style.secondaryTextColor,
+                  ),
+                  // Diät-Symbol unten rechts in der Ecke der Karte.
+                  if (dietTag != null) ...[
+                    const Spacer(),
+                    const SizedBox(height: AppSpacing.xs),
+                    dietTag,
+                  ],
+                ],
               ),
             ),
         ],
@@ -193,6 +201,7 @@ class MealCard extends ConsumerWidget {
                         ? CalendarMealCardPeriodOverlay(
                             entry: entry,
                             labelTextColor: style.secondaryTextColor,
+                            bottomTrailing: dietTag,
                             child: content,
                           )
                         // Ohne Bild bekommt das Etikett eigenen Platz neben

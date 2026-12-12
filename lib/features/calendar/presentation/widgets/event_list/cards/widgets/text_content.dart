@@ -263,6 +263,7 @@ class TextContent extends StatelessWidget {
     this.titleFontWeight,
     this.compact = false,
     this.compactTitleMaxLines,
+    this.titleMaxLines,
     this.showInlineTimeRange = false,
     this.descriptionMaxLines,
     this.openHomeworkCount = 0,
@@ -285,6 +286,10 @@ class TextContent extends StatelessWidget {
 
   /// Nur im Kompaktmodus: 1 oder 2 Titelzeilen je nach verfügbarer Höhe.
   final int? compactTitleMaxLines;
+
+  /// Optional: Begrenzung der Titelzeilen mit Auslassungspunkten (nur
+  /// nicht-kompakt).
+  final int? titleMaxLines;
 
   /// Wenn true: Zeitspanne unter Titel/Beschreibung (z. B. Wochenraster ohne Zeitleiste).
   final bool showInlineTimeRange;
@@ -354,8 +359,12 @@ class TextContent extends StatelessWidget {
         if (titleSuffix == null)
           Text(
             title,
-            maxLines: compact ? (compactTitleMaxLines ?? 2).clamp(1, 2) : null,
-            overflow: compact ? TextOverflow.ellipsis : null,
+            maxLines: compact
+                ? (compactTitleMaxLines ?? 2).clamp(1, 2)
+                : titleMaxLines,
+            overflow: compact || titleMaxLines != null
+                ? TextOverflow.ellipsis
+                : null,
             textHeightBehavior: _cardTextHeightTight,
             style: theme.textTheme.bodyLarge?.copyWith(
               color: primaryTextColor,
@@ -378,8 +387,12 @@ class TextContent extends StatelessWidget {
                 ),
               ],
             ),
-            maxLines: compact ? (compactTitleMaxLines ?? 2).clamp(1, 2) : null,
-            overflow: compact ? TextOverflow.ellipsis : null,
+            maxLines: compact
+                ? (compactTitleMaxLines ?? 2).clamp(1, 2)
+                : titleMaxLines,
+            overflow: compact || titleMaxLines != null
+                ? TextOverflow.ellipsis
+                : null,
             textHeightBehavior: _cardTextHeightTight,
             style: theme.textTheme.bodyLarge?.copyWith(
               color: primaryTextColor,

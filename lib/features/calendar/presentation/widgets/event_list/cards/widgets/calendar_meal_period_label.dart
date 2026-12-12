@@ -12,12 +12,16 @@ class CalendarMealCardPeriodOverlay extends StatelessWidget {
     required this.labelTextColor,
     required this.child,
     this.compact = false,
+    this.bottomTrailing,
   });
 
   final CalendarEntry entry;
   final Color labelTextColor;
   final Widget child;
   final bool compact;
+
+  /// Optionales Element unten rechts, z. B. das Diät-Symbol auf dem Bild.
+  final Widget? bottomTrailing;
 
   @override
   Widget build(BuildContext context) {
@@ -36,6 +40,12 @@ class CalendarMealCardPeriodOverlay extends StatelessWidget {
             ),
           ),
         ),
+        if (bottomTrailing case final trailing?)
+          Positioned(
+            bottom: compact ? AppSpacing.xs : AppSpacing.s,
+            right: compact ? AppSpacing.xs : AppSpacing.s,
+            child: trailing,
+          ),
       ],
     );
   }
@@ -72,6 +82,10 @@ class CalendarMealPeriodLabel extends StatelessWidget {
         ),
         child: Text(
           period.label,
+          // Nebeninfo: wächst nur begrenzt mit, damit der Titel Platz behält.
+          textScaler: MediaQuery.textScalerOf(
+            context,
+          ).clamp(maxScaleFactor: 1.3),
           style: theme.textTheme.labelSmall?.copyWith(
             color: textColor.withValues(alpha: 0.9),
             fontSize: compact ? 9 : 10,

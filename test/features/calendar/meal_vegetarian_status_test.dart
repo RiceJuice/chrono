@@ -5,6 +5,7 @@ import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/meal_images_preference_provider.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/meal_vegetarian_status_provider.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/meal_card.dart';
+import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/meal_diet_badge.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -49,7 +50,10 @@ void main() {
 
     test('keine Einschränkung ohne Alternative: keine Aussage', () {
       expect(
-        resolveMealVegetarianStatus(dinnerRegular, slotsWithAlternatives: slots),
+        resolveMealVegetarianStatus(
+          dinnerRegular,
+          slotsWithAlternatives: slots,
+        ),
         MealVegetarianStatus.unknown,
       );
     });
@@ -87,11 +91,11 @@ void main() {
       );
     }
 
-    testWidgets('vegetarisch mit Blatt und Text', (tester) async {
+    testWidgets('vegetarisch als Blatt-Symbol ohne Text', (tester) async {
       final semantics = tester.ensureSemantics();
       await pump(tester, _meal('v', BackendDiet.vegetarian), const {});
-      expect(find.text('vegetarisch'), findsOneWidget);
-      expect(find.byIcon(Icons.eco_outlined), findsOneWidget);
+      expect(find.text('vegetarisch'), findsNothing);
+      expect(find.byIcon(Icons.eco), findsOneWidget);
       expect(
         find.bySemanticsLabel(RegExp(r'(^|\s)vegetarisch')),
         findsOneWidget,
@@ -102,14 +106,19 @@ void main() {
     testWidgets('nicht vegetarisch nur neben einer Alternative', (
       tester,
     ) async {
+      final semantics = tester.ensureSemantics();
       final regular = _meal('r', BackendDiet.noRestriction);
       await pump(tester, regular, {mealDietSlotKey(regular)});
-      expect(find.text('nicht vegetarisch'), findsOneWidget);
-      expect(find.byIcon(Icons.eco_outlined), findsNothing);
+      expect(
+        find.bySemanticsLabel(RegExp('nicht vegetarisch')),
+        findsOneWidget,
+      );
+      expect(find.byType(MealDietIcon), findsOneWidget);
+      expect(find.byIcon(Icons.eco), findsNothing);
 
       await pump(tester, regular, const {});
-      expect(find.text('nicht vegetarisch'), findsNothing);
-      expect(find.text('vegetarisch'), findsNothing);
+      expect(find.byType(MealDietIcon), findsNothing);
+      semantics.dispose();
     });
   });
 }
