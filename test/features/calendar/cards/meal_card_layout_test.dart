@@ -1,3 +1,4 @@
+import 'package:chronoapp/core/database/backend_enums.dart';
 import 'package:chronoapp/core/theme/app_theme.dart';
 import 'package:chronoapp/core/theme/theme_tokens.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
@@ -84,9 +85,7 @@ void main() {
       );
     });
 
-    testWidgets('fehlendes Bild nutzt den ruhigen Platzhalter', (
-      tester,
-    ) async {
+    testWidgets('fehlendes Bild nutzt den ruhigen Platzhalter', (tester) async {
       await _pumpCard(
         tester,
         _meal(imageUrls: const ['https://example.invalid/a.jpg']),
@@ -162,6 +161,59 @@ void main() {
         expect(title.overlaps(chip), isFalse);
         expect(tester.takeException(), isNull);
       });
+    }
+  });
+
+  group('MealCard außer Haus (R19)', () {
+    CalendarEntry away() => CalendarEntry(
+      id: 'meal-away',
+      eventName: 'Geschnetzeltes/Karottengemüse mit Spätzle',
+      description: 'Für die Konzertbesetzung',
+      location: 'Schulaula St. Wolfgang',
+      startTime: DateTime(2025, 12, 19, 18),
+      endTime: DateTime(2025, 12, 19, 18, 45),
+      accentColor: Colors.orange,
+      type: CalendarEntryType.meal,
+      choirs: const [BackendChoir.giehl],
+    );
+
+    for (final dark in [false, true]) {
+      // Die Testschrift hat quadratische Glyphen und ist breiter als echte
+      // Schrift; deshalb 430 dp und Skala 1.3 statt Geräteprüfung bei 2.0.
+      for (final scale in [1.0, 1.3]) {
+        testWidgets(
+          'zeigt Ort statt Beschreibung (dunkel: $dark, Skala $scale)',
+          (tester) async {
+            await tester.pumpWidget(
+              ProviderScope(
+                overrides: [showMealImagesProvider.overrideWithValue(false)],
+                child: MaterialApp(
+                  theme: dark ? AppTheme.dark : AppTheme.light,
+                  home: MediaQuery(
+                    data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+                    child: Scaffold(
+                      body: Align(
+                        alignment: Alignment.topLeft,
+                        child: SizedBox(
+                          width: 430,
+                          child: MealCard(entry: away()),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+            expect(
+              find.text('Außer Haus: Schulaula St. Wolfgang'),
+              findsOneWidget,
+            );
+            expect(find.text('Für die Konzertbesetzung'), findsNothing);
+            expect(find.byIcon(Icons.place_outlined), findsOneWidget);
+            expect(tester.takeException(), isNull);
+          },
+        );
+      }
     }
   });
 }

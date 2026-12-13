@@ -5,6 +5,7 @@ import 'package:chronoapp/core/database/backend_enums.dart';
 import 'package:chronoapp/core/haptics/app_haptics.dart';
 import 'package:chronoapp/core/theme/theme_tokens.dart';
 import 'package:chronoapp/features/calendar/domain/calendar_entry_time_rows.dart';
+import 'package:chronoapp/features/calendar/domain/meal_away_from_home.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/meal_alternatives_provider.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/meal_images_preference_provider.dart';
@@ -74,6 +75,13 @@ class MealPagePlan {
 
   final double photoHeight;
   final int descriptionLines;
+}
+
+/// Zeitzeile im Modal; bei Mahlzeiten außer Haus mit Ort in einer neuen Zeile.
+String _mealTimeLine(CalendarEntry entry) {
+  final time = calendarEntryTimeRangeText(entry, suffix: ' Uhr');
+  final away = mealAwayFromHomeLabel(entry);
+  return away == null ? time : '$time\n$away';
 }
 
 TextStyle _titleStyle(BuildContext context) => GoogleFonts.libreBaskerville(
@@ -150,7 +158,7 @@ MealPagePlan planMealPage({
       _kGapTitleTime +
       _textHeight(
         context,
-        calendarEntryTimeRangeText(entry, suffix: ' Uhr'),
+        _mealTimeLine(entry),
         _timeStyle(context),
         textWidth,
       ) +
@@ -560,10 +568,7 @@ class MealDetailPage extends ConsumerWidget {
                 semanticsLabel: entry.eventName,
               ),
               const SizedBox(height: _kGapTitleTime),
-              Text(
-                calendarEntryTimeRangeText(entry, suffix: ' Uhr'),
-                style: _timeStyle(context),
-              ),
+              Text(_mealTimeLine(entry), style: _timeStyle(context)),
               if (description.isNotEmpty) ...[
                 const SizedBox(height: _kGapTimeDescription),
                 BottomModalExpandableTextSection(

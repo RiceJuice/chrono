@@ -1,5 +1,6 @@
 import 'package:chronoapp/core/theme/theme_tokens.dart';
 import 'package:chronoapp/features/calendar/domain/calendar_entry_time_rows.dart';
+import 'package:chronoapp/features/calendar/domain/meal_away_from_home.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
 import 'package:chronoapp/features/calendar/presentation/helpers/lesson_week_grid_display_name.dart';
 import 'package:chronoapp/features/calendar/presentation/theme/calendar_presentation_theme.dart';
@@ -318,8 +319,12 @@ class TextContent extends StatelessWidget {
         .withValues(alpha: 0.58);
     final trimmedDescription = entry.displayDescription;
     final hasDescription = !compact && trimmedDescription.isNotEmpty;
-    final trimmedLocation = (entry.location ?? '').trim();
-    final preferLocationOnCard = entry.type == CalendarEntryType.event;
+    // Mahlzeit außer Haus: der Ort ersetzt die Beschreibung, damit man auf
+    // einen Blick sieht, dass nicht im Haus gegessen wird.
+    final awayLabel = mealAwayFromHomeLabel(entry);
+    final trimmedLocation = awayLabel ?? (entry.location ?? '').trim();
+    final preferLocationOnCard =
+        entry.type == CalendarEntryType.event || awayLabel != null;
     final showLocationSubtitle =
         !compact &&
         trimmedLocation.isNotEmpty &&
