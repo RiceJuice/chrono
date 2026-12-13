@@ -20,7 +20,8 @@ void main() {
         id TEXT, event_name TEXT, description TEXT, location TEXT, note TEXT,
         start_time TEXT, end_time TEXT, type TEXT, choir TEXT, voices TEXT,
         schooltrack TEXT, class TEXT, diet TEXT, image_paths TEXT,
-        series_id TEXT, recurrence_id TEXT, is_trip INTEGER
+        series_id TEXT, recurrence_id TEXT, is_trip INTEGER,
+        is_cancelled INTEGER NOT NULL DEFAULT 0
       );
       CREATE TABLE event_schedules (
         id TEXT, event_id TEXT, start_time TEXT, end_time TEXT,
