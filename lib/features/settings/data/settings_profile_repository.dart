@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:chronoapp/core/database/school_subject_choices.dart';
 
 import 'package:powersync/powersync.dart';
+// Schmale Basisklasse von PowerSyncDatabase, damit Tests ohne native DB laufen.
+// ignore: depend_on_referenced_packages
+import 'package:sqlite_async/sqlite_async.dart' show SqliteConnection;
 import 'package:sqlite3/common.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -33,10 +36,16 @@ class SettingsProfileRepository {
 
   static const Duration _remoteFetchTimeout = Duration(seconds: 2);
 
-  final PowerSyncDatabase _db;
+  final SqliteConnection _db;
   final SupabaseClient _supabase;
 
   _ProfileRowBundle? _cachedRemote;
+
+  /// Sync-Status gibt es nur bei einer echten PowerSync-Datenbank.
+  Stream<SyncStatus> get _syncStatuses => switch (_db) {
+    final PowerSyncDatabase db => db.statusStream,
+    _ => const Stream<SyncStatus>.empty(),
+  };
 
   Stream<ProfileSnapshot?> watchProfileByUserId(String userId) async* {
     _cachedRemote = null;
@@ -47,7 +56,7 @@ class SettingsProfileRepository {
     final localSub = _watchLocalBundles(userId).listen((_) {
       if (!rebuilds.isClosed) rebuilds.add(null);
     });
-    final syncSub = _db.statusStream.listen((status) {
+    final syncSub = _syncStatuses.listen((status) {
       final syncedAt = status.lastSyncedAt;
       if (syncedAt == null || syncedAt == lastHandledSyncAt) return;
       lastHandledSyncAt = syncedAt;

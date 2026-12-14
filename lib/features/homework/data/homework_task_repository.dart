@@ -1,14 +1,16 @@
 import 'package:chronoapp/core/database/powersync_schema.dart';
 import 'package:chronoapp/features/homework/domain/models/homework_fragment.dart';
 import 'package:chronoapp/features/homework/domain/models/homework_task.dart';
-import 'package:powersync/powersync.dart';
+// Schmale Basisklasse von PowerSyncDatabase, damit Tests ohne native DB laufen.
+// ignore: depend_on_referenced_packages
+import 'package:sqlite_async/sqlite_async.dart' show SqliteConnection;
 import 'package:sqlite3/common.dart';
 import 'package:chronoapp/features/homework/data/homework_id_generator.dart';
 
 class HomeworkTaskRepository {
   HomeworkTaskRepository(this._db);
 
-  final PowerSyncDatabase _db;
+  final SqliteConnection _db;
 
   Stream<List<HomeworkTask>> watchTasks(String profileId) {
     return _db
