@@ -12,6 +12,9 @@ setup_flutter
 ensure_cocoapods
 
 echo "--- Running Unit Tests ---"
+# Die Kalender-Tests rechnen mit deutscher Schulzeit (inkl. Sommerzeit);
+# Xcode-Cloud-Maschinen laufen in einer anderen Zeitzone.
+export TZ=Europe/Berlin
 run_flutter test
 
 echo "--- Preparing iOS build ---"
