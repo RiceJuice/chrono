@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:chronoapp/features/exams/domain/exam_kinds.dart';
 import 'package:chronoapp/features/exams/domain/exam_period.dart';
 
 import 'package:chronoapp/core/widgets/app_modal_sheet.dart';
@@ -167,11 +168,6 @@ final _examOptionsProvider = Provider<Map<String, Object?>>((ref) {
   final subjects = ref.watch(subjectsListProvider);
   final entries = ref.watch(filteredCalendarAllEntriesProvider);
   final current = ref.watch(currentSubjectIdProvider);
-  final profile = ref.watch(effectiveHomeworkProfileProvider);
-  final grade = int.tryParse(
-    RegExp(r'\d+').firstMatch(profile?.className ?? '')?.group(0) ?? '',
-  );
-  final upper = grade != null && grade >= 12;
   return {
     'subjectsLoading': subjects.isLoading,
     'subjectsFailed': subjects.hasError,
@@ -181,13 +177,8 @@ final _examOptionsProvider = Provider<Map<String, Object?>>((ref) {
         {'id': subject.id, 'name': subject.name},
     ],
     'kinds': [
-      for (final kind in SchoolAssessmentKind.values)
-        if (kind != SchoolAssessmentKind.referat &&
-            kind !=
-                (upper
-                    ? SchoolAssessmentKind.schulaufgabe
-                    : SchoolAssessmentKind.klausur))
-          {'id': kind.index, 'label': kind.label},
+      for (final kind in examSelectableKinds)
+        {'id': kind.index, 'label': kind.label},
     ],
     'lessons': [
       for (final entry in entries.asData?.value ?? <CalendarEntry>[])
@@ -225,7 +216,7 @@ class _ExamFormState extends ConsumerState<_ExamForm> {
     super.initState();
     final exam = widget.exam;
     _subject = exam?.subjectId ?? ref.read(currentSubjectIdProvider);
-    _kind = exam?.kind ?? SchoolAssessmentKind.stegreifaufgabe;
+    _kind = exam?.kind ?? examSelectableKinds.first;
     _start = exam?.startTime ?? DateTime.now();
     _end = exam?.endTime ?? _start.add(const Duration(minutes: 45));
     _profileId = ref.read(effectiveSchoolAssessmentProfileIdProvider);
@@ -339,9 +330,7 @@ class _ExamFormState extends ConsumerState<_ExamForm> {
       if (widget.exam != null || _periodChosen || !entries.hasValue) return;
       setState(() => _applyLesson());
     });
-    final options = ref.watch(_examOptionsProvider);
     final subjects = ref.watch(subjectsListProvider);
-    final kinds = (options['kinds']! as List<Map<String, Object>>);
     final scheme = Theme.of(context).colorScheme;
     final localizations = MaterialLocalizations.of(context);
     return SafeArea(
@@ -392,9 +381,8 @@ class _ExamFormState extends ConsumerState<_ExamForm> {
               decoration: const InputDecoration(labelText: 'Prüfungsart'),
               isExpanded: true,
               items: [
-                for (final kind in SchoolAssessmentKind.values)
-                  if (kinds.any((k) => k['id'] == kind.index) || kind == _kind)
-                    DropdownMenuItem(value: kind, child: Text(kind.label)),
+                for (final kind in examKindOptions(current: widget.exam?.kind))
+                  DropdownMenuItem(value: kind, child: Text(kind.label)),
               ],
               onChanged: _saving
                   ? null

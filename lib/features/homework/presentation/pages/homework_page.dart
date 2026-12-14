@@ -14,12 +14,10 @@ import 'package:chronoapp/features/homework/presentation/widgets/homework_peer_s
 import 'package:chronoapp/features/homework/presentation/widgets/homework_create_form_sheet.dart';
 import 'package:chronoapp/features/homework/presentation/widgets/homework_task_swipe_to_delete.dart';
 import 'package:chronoapp/features/homework/presentation/widgets/homework_exam_switch.dart';
+import 'package:chronoapp/features/homework/presentation/widgets/homework_section_empty_state.dart';
 import 'package:chronoapp/features/exams/presentation/exam_list.dart';
 import 'package:chronoapp/features/exams/presentation/exam_form_sheet.dart';
 import 'package:chronoapp/features/school_assessments/presentation/providers/school_assessment_providers.dart';
-import 'package:cupertino_native_better/cupertino_native_better.dart';
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -148,7 +146,7 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
             ),
             Expanded(
               child: _section == 1
-                  ? const ExamList()
+                  ? ExamList(onCreate: () => _openCreateSheet(context))
                   : tasksAsync.when(
                       loading: () =>
                           const Center(child: CircularProgressIndicator()),
@@ -173,7 +171,10 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
                             );
                           }
 
-                          return _HomeworkEmptyState(
+                          return HomeworkSectionEmptyState(
+                            title: 'Noch keine Hausaufgaben.',
+                            message: 'Erstelle deine erste Hausaufgabe.',
+                            createTooltip: 'Neue Hausaufgabe erstellen',
                             onCreate: readOnly
                                 ? null
                                 : () => _openCreateSheet(context),
@@ -253,106 +254,6 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
             ),
             SizedBox(height: mainShellBottomContentInset(context)),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _HomeworkEmptyState extends ConsumerWidget {
-  const _HomeworkEmptyState({required this.onCreate});
-
-  final VoidCallback? onCreate;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    const accent = Color(0xFF0B4AA5);
-    final useNativeGlass =
-        !kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.iOS ||
-            defaultTargetPlatform == TargetPlatform.macOS) &&
-        PlatformVersion.shouldUseNativeGlass;
-    // Der native Glass-Button ist eine Platform View und scheint sonst durch
-    // das Such-Overlay der Shell. Solange es sichtbar ist, bleibt er gemountet
-    // (kein erneutes Laden beim Schließen), wird aber nicht gezeichnet.
-    final searchOverlayVisible = ref.watch(
-      mainShellSearchOverlayVisibleProvider,
-    );
-    final flutterButton = IconButton.filled(
-      tooltip: 'Neue Hausaufgabe erstellen',
-      enableFeedback: false,
-      style: IconButton.styleFrom(
-        backgroundColor: accent,
-        foregroundColor: Colors.white,
-        shape: const CircleBorder(side: BorderSide(color: Color(0x26FFFFFF))),
-      ),
-      onPressed: onCreate,
-      icon: const Icon(CupertinoIcons.plus, size: 27),
-    );
-
-    return Padding(
-      padding: EdgeInsets.zero,
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpacing.xl),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Noch keine Hausaufgaben.',
-                style: theme.textTheme.titleLarge,
-                textAlign: TextAlign.center,
-              ),
-              if (onCreate != null) ...[
-                const SizedBox(height: AppSpacing.s),
-                Text(
-                  'Erstelle deine erste Hausaufgabe.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: AppSpacing.xl),
-                SizedBox.square(
-                  dimension: 64,
-                  child: useNativeGlass
-                      ? Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            if (searchOverlayVisible) flutterButton,
-                            Visibility(
-                              visible: !searchOverlayVisible,
-                              maintainState: true,
-                              maintainAnimation: true,
-                              maintainSize: true,
-                              child: Tooltip(
-                                message: 'Neue Hausaufgabe erstellen',
-                                child: CNButton.icon(
-                                  icon: const CNSymbol(
-                                    'plus',
-                                    size: 27,
-                                    color: Colors.white,
-                                  ),
-                                  tint: accent,
-                                  onPressed: onCreate,
-                                  config: const CNButtonConfig(
-                                    style: CNButtonStyle.prominentGlass,
-                                    width: 64,
-                                    minHeight: 64,
-                                    borderRadius: 32,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        )
-                      : flutterButton,
-                ),
-              ],
-            ],
-          ),
         ),
       ),
     );

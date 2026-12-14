@@ -66,15 +66,16 @@ void main() {
                 ).copyWith(textScaler: const TextScaler.linear(2)),
                 child: child!,
               ),
-              home: const Scaffold(body: ExamList()),
+              home: Scaffold(body: ExamList(onCreate: () {})),
             ),
           ),
         );
         await tester.pumpAndSettle();
         expect(
-          find.text(empty ? 'Noch keine Prüfungen.' : 'Schulaufgabe · Physik'),
+          find.text(empty ? 'Noch keine Prüfungen.' : 'Schulaufgabe'),
           findsOneWidget,
         );
+        if (!empty) expect(find.text('Physik'), findsOneWidget);
         expect(find.byTooltip('Prüfung löschen'), findsNothing);
         expect(tester.takeException(), isNull);
       });
@@ -82,7 +83,7 @@ void main() {
   }
 
   testWidgets(
-    'native exam form receives current subject, timetable and upper school kinds',
+    'native exam form receives current subject, timetable and exam kinds',
     (tester) async {
       Map<Object?, Object?>? options;
       const channel = MethodChannel('chrono/exam_form');
@@ -158,14 +159,11 @@ void main() {
         ).colorScheme.secondary.toARGB32(),
       );
       final kinds = (options!['kinds'] as List).cast<Map<Object?, Object?>>();
-      expect(
-        kinds.map((kind) => kind['label']),
-        containsAll(['Stegreifaufgabe', 'Mündliche Note', 'Klausur']),
-      );
-      expect(
-        kinds.map((kind) => kind['label']),
-        isNot(contains('Schulaufgabe')),
-      );
+      expect(kinds.map((kind) => kind['label']), [
+        'Stegreifaufgabe',
+        'Schulaufgabe',
+        'Referat',
+      ]);
       final lessons = (options!['lessons'] as List)
           .cast<Map<Object?, Object?>>();
       expect(lessons.single['start'], lesson.startTime.millisecondsSinceEpoch);

@@ -1,4 +1,5 @@
-import 'package:chronoapp/core/widgets/app_glass_icon_button.dart';
+import 'package:chronoapp/core/theme/theme_tokens.dart';
+import 'package:chronoapp/features/homework/presentation/widgets/homework_section_empty_state.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/subjects_providers.dart';
 import 'package:chronoapp/features/exams/presentation/exam_form_sheet.dart';
 import 'package:chronoapp/features/school_assessments/domain/models/school_assessment.dart';
@@ -9,7 +10,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class ExamList extends ConsumerWidget {
-  const ExamList({super.key});
+  const ExamList({super.key, required this.onCreate});
+
+  /// Öffnet das Formular für eine neue Prüfung.
+  final VoidCallback onCreate;
 
   Future<bool> _delete(
     BuildContext context,
@@ -49,42 +53,17 @@ class ExamList extends ConsumerWidget {
           ),
           data: (items) {
             if (items.isEmpty) {
-              return Padding(
-                padding: const EdgeInsets.all(24),
-                child: Center(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'Noch keine Prüfungen.',
-                          style: Theme.of(context).textTheme.titleLarge,
-                          textAlign: TextAlign.center,
-                        ),
-                        if (canEdit) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            'Erstelle deine erste Prüfung.',
-                            style: Theme.of(context).textTheme.bodyMedium,
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 24),
-                          AppGlassIconButton(
-                            tooltip: 'Neue Prüfung erstellen',
-                            onPressed: () => ExamFormSheet.show(context),
-                            icon: Icons.add,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
+              return HomeworkSectionEmptyState(
+                title: 'Noch keine Prüfungen.',
+                message: 'Erstelle deine erste Prüfung.',
+                createTooltip: 'Neue Prüfung erstellen',
+                onCreate: canEdit ? onCreate : null,
               );
             }
             final sorted = [...items]
               ..sort((a, b) => a.startTime.compareTo(b.startTime));
             return ListView.builder(
-              padding: const EdgeInsets.only(bottom: 24),
+              padding: const EdgeInsets.only(bottom: AppSpacing.l),
               itemCount: sorted.length,
               itemBuilder: (context, index) {
                 final exam = sorted[index];
@@ -99,20 +78,15 @@ class ExamList extends ConsumerWidget {
                 final end = localizations.formatTimeOfDay(
                   TimeOfDay.fromDateTime(exam.endTime),
                 );
-                final tile = ListTile(
+                final tile = _ExamTile(
                   key: ValueKey(exam.id),
-                  leading: Icon(
-                    exam.kind.icon,
-                    color:
-                        overrides[exam.subjectId] ??
-                        subject?.defaultColor ??
-                        scheme.primary,
-                  ),
-                  title: Text(
-                    '${exam.kind.label} · ${subject?.name ?? 'Fach'}',
-                  ),
-                  subtitle: Text('$date\n$start – $end'),
-                  isThreeLine: true,
+                  exam: exam,
+                  subjectName: subject?.name ?? 'Fach',
+                  color:
+                      overrides[exam.subjectId] ??
+                      subject?.defaultColor ??
+                      scheme.primary,
+                  dateLabel: '$date · $start – $end',
                 );
                 return canEdit
                     ? ExamActions(
@@ -128,5 +102,87 @@ class ExamList extends ConsumerWidget {
             );
           },
         );
+  }
+}
+
+/// Listeneintrag mit derselben Typografie wie die Hausaufgaben-Einträge.
+class _ExamTile extends StatelessWidget {
+  const _ExamTile({
+    super.key,
+    required this.exam,
+    required this.subjectName,
+    required this.color,
+    required this.dateLabel,
+  });
+
+  final SchoolAssessment exam;
+  final String subjectName;
+  final Color color;
+  final String dateLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final contentColor = Theme.of(context).colorScheme.onSurface;
+    return MergeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.xl,
+          vertical: AppSpacing.s,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Icon(exam.kind.icon, size: 24, color: color),
+            ),
+            const SizedBox(width: AppSpacing.m),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: color,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.s),
+                      Expanded(
+                        child: Text(
+                          subjectName,
+                          style: textTheme.labelMedium?.copyWith(
+                            color: contentColor.withValues(alpha: 0.8),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    exam.kind.label,
+                    style: textTheme.titleMedium?.copyWith(color: contentColor),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    dateLabel,
+                    style: textTheme.labelMedium?.copyWith(
+                      color: contentColor.withValues(alpha: 0.75),
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
