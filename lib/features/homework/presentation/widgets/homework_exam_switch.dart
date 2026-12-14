@@ -13,10 +13,14 @@ class HomeworkExamSwitch extends StatefulWidget {
     super.key,
     required this.index,
     required this.onChanged,
+    this.height = 56,
   });
 
   final int index;
   final ValueChanged<int> onChanged;
+
+  /// Mindesthöhe; entspricht dem Plus-Button im Kopf des Aufgaben-Tabs.
+  final double height;
 
   @override
   State<HomeworkExamSwitch> createState() => _HomeworkExamSwitchState();
@@ -43,7 +47,7 @@ class _HomeworkExamSwitchState extends State<HomeworkExamSwitch> {
       // Allow the native text to grow without running into the adjacent cell.
       return LayoutBuilder(
         builder: (context, constraints) {
-          final fontSize = scale.scale(13);
+          final fontSize = scale.scale(14);
           final labelWidth = constraints.maxWidth / 2 - 12;
           final lines = (fontSize * 7.5 / labelWidth).ceil();
           final params = <String, Object>{
@@ -51,6 +55,7 @@ class _HomeworkExamSwitchState extends State<HomeworkExamSwitch> {
             'spokenLabels': labels,
             'selectedIndex': widget.index,
             'textLabels': true,
+            'fillHeight': true,
             'fontSize': fontSize,
             'labelWidth': labelWidth,
             'tint': theme.colorScheme.primary.toARGB32(),
@@ -61,7 +66,7 @@ class _HomeworkExamSwitchState extends State<HomeworkExamSwitch> {
           }
           _lastParams = params;
           return SizedBox(
-            height: math.max(44, fontSize * 1.3 * lines + 20),
+            height: math.max(widget.height, fontSize * 1.3 * lines + 20),
             child: UiKitView(
               viewType: 'chrono/tuning_note_bar',
               creationParams: params,
@@ -95,9 +100,14 @@ class _HomeworkExamSwitchState extends State<HomeworkExamSwitch> {
         groupValue: widget.index,
         children: {
           for (var i = 0; i < labels.length; i++)
-            i: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-              child: Text(labels[i], style: theme.textTheme.labelMedium),
+            i: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: widget.height - 4),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                child: Center(
+                  child: Text(labels[i], style: theme.textTheme.labelLarge),
+                ),
+              ),
             ),
         },
         onValueChanged: (value) {
@@ -114,11 +124,20 @@ class _HomeworkExamSwitchState extends State<HomeworkExamSwitch> {
         showSelectedIcon: false,
         style: SegmentedButton.styleFrom(
           textStyle: theme.textTheme.labelMedium,
-          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         ),
+        // SegmentedButton übernimmt minimumSize nicht; die Beschriftung
+        // trägt deshalb die Mindesthöhe und wächst bei großer Schrift mit.
         segments: [
           for (var i = 0; i < labels.length; i++)
-            ButtonSegment(value: i, label: Text(labels[i])),
+            ButtonSegment(
+              value: i,
+              label: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: widget.height),
+                child: Center(widthFactor: 1, child: Text(labels[i])),
+              ),
+            ),
         ],
         selected: {widget.index},
         onSelectionChanged: (selection) => widget.onChanged(selection.first),

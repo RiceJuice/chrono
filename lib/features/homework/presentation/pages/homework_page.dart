@@ -111,6 +111,12 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
     final sectionReadOnly = _section == 1
         ? !ref.watch(canCreateSchoolAssessmentProvider)
         : readOnly;
+    // Im leeren Zustand bietet der große Plus-Button das Erstellen an; das
+    // Plus oben rechts erscheint erst, wenn es Einträge gibt.
+    final sectionHasItems = _section == 1
+        ? ref.watch(schoolAssessmentsProvider).asData?.value.isNotEmpty ?? false
+        : (tasksAsync.asData?.value.isNotEmpty ?? false) ||
+              (peerSuggestionsAsync.asData?.value.isNotEmpty ?? false);
     final subjectsAsync = ref.watch(subjectsListProvider);
     final subjectsById = subjectsAsync.asData?.value == null
         ? <String, CalendarSubject>{}
@@ -140,7 +146,7 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
                 ),
               ),
               addLabel: _section == 0 ? 'Neue Hausaufgabe' : 'Neue Prüfung',
-              onAddPressed: sectionReadOnly
+              onAddPressed: sectionReadOnly || !sectionHasItems
                   ? null
                   : () => _openCreateSheet(context),
             ),

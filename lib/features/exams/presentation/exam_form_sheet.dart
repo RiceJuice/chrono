@@ -168,13 +168,26 @@ final _examOptionsProvider = Provider<Map<String, Object?>>((ref) {
   final subjects = ref.watch(subjectsListProvider);
   final entries = ref.watch(filteredCalendarAllEntriesProvider);
   final current = ref.watch(currentSubjectIdProvider);
+  final accentOverrides =
+      ref.watch(subjectAccentOverridesProvider).asData?.value ??
+      const <String, Color>{};
+  final lessonEntries = entries.asData?.value ?? const <CalendarEntry>[];
   return {
     'subjectsLoading': subjects.isLoading,
     'subjectsFailed': subjects.hasError,
     'currentSubjectId': current,
     'subjects': [
       for (final subject in subjects.asData?.value ?? [])
-        {'id': subject.id, 'name': subject.name},
+        {
+          'id': subject.id,
+          'name': subject.name,
+          'color': (accentOverrides[subject.id] ?? subject.defaultColor)
+              .toARGB32(),
+          'lessonDays': homeworkLessonDayStrings(
+            entries: lessonEntries,
+            subjectId: subject.id,
+          ),
+        },
     ],
     'kinds': [
       for (final kind in examSelectableKinds)

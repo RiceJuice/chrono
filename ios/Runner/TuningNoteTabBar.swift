@@ -47,6 +47,10 @@ private final class TuningNoteTabBarView: NSObject, FlutterPlatformView, UITabBa
   private var letterOffset: CGFloat = 0
   private var centeringPasses = 0
   private var measuredHeight: CGFloat = 0
+  /// Space UITabBar (iOS 26) leaves below and beside its platter, measured
+  /// in the simulator.
+  private static let platterBottomReserve: CGFloat = 21
+  private static let platterSideInset: CGFloat = 21
 
   init(frame: CGRect, id: Int64, args: Any?, messenger: FlutterBinaryMessenger) {
     container = TuningNoteTabBarContainer(frame: frame)
@@ -59,11 +63,19 @@ private final class TuningNoteTabBarView: NSObject, FlutterPlatformView, UITabBa
     tabBar.itemPositioning = .fill
     tabBar.translatesAutoresizingMaskIntoConstraints = false
     container.addSubview(tabBar)
+    // UITabBar (iOS 26) insets its glass platter inside its bounds: a strip
+    // below it and a margin left and right. With fillHeight those insets hang
+    // outside the view, so the platter fills the requested size and the
+    // labels get the full width.
+    let fill = (args as? [String: Any])?["fillHeight"] as? Bool == true
     NSLayoutConstraint.activate([
-      tabBar.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-      tabBar.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+      tabBar.leadingAnchor.constraint(
+        equalTo: container.leadingAnchor, constant: fill ? -Self.platterSideInset : 0),
+      tabBar.trailingAnchor.constraint(
+        equalTo: container.trailingAnchor, constant: fill ? Self.platterSideInset : 0),
       tabBar.topAnchor.constraint(equalTo: container.topAnchor),
-      tabBar.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+      tabBar.bottomAnchor.constraint(
+        equalTo: container.bottomAnchor, constant: fill ? Self.platterBottomReserve : 0),
     ])
     container.onLayout = { [weak self] in self?.centerLetters() }
 

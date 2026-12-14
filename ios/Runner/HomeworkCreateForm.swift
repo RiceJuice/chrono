@@ -80,7 +80,14 @@ final class ExamFormChannel {
 
 @available(iOS 15.0, macOS 11.0, *)
 private final class ExamFormModel: ObservableObject {
-  struct Subject: Identifiable { let id: String; let name: String }
+  struct Subject: Identifiable {
+    let id: String
+    let name: String
+    /// Fachfarbe als ARGB, inklusive individueller Anpassung.
+    let colorARGB: Int?
+    /// Tage mit Unterricht in diesem Fach als yyyymmdd.
+    let lessonDays: Set<Int>
+  }
   struct Kind: Identifiable { let id: Int; let label: String }
   struct Lesson { let subjectId: String; let start: Date; let end: Date }
   @Published var subjects: [Subject] = []
@@ -96,6 +103,7 @@ private final class ExamFormModel: ObservableObject {
   @Published var customPeriod = false
   let editing: Bool
   let tint: Color?
+  let tintARGB: Int?
   var close: () -> Void = {}
   private let channel: FlutterMethodChannel
   private var lessons: [Lesson] = []
@@ -104,7 +112,8 @@ private final class ExamFormModel: ObservableObject {
 
   init(options: [String: Any], channel: FlutterMethodChannel) {
     self.channel = channel
-    tint = (options["tint"] as? NSNumber).map { chronoColor(argb: $0.intValue) }
+    tintARGB = (options["tint"] as? NSNumber)?.intValue
+    tint = tintARGB.map { chronoColor(argb: $0) }
     let exam = options["exam"] as? [String: Any]
     editing = exam != nil
     let initialStart = Self.date(exam?["start"]) ?? Date()
@@ -128,7 +137,12 @@ private final class ExamFormModel: ObservableObject {
     failed = options["subjectsFailed"] as? Bool ?? false
     subjects = (options["subjects"] as? [[String: Any]] ?? []).compactMap {
       guard let id = $0["id"] as? String, let name = $0["name"] as? String else { return nil }
-      return Subject(id: id, name: name)
+      return Subject(
+        id: id,
+        name: name,
+        colorARGB: ($0["color"] as? NSNumber)?.intValue,
+        lessonDays: homeworkDayKeys($0["lessonDays"] as? [String] ?? [])
+      )
     }
     let updatedKinds: [Kind] = (options["kinds"] as? [[String: Any]] ?? []).compactMap {
       guard let id = $0["id"] as? Int, let label = $0["label"] as? String else { return nil }
@@ -149,6 +163,17 @@ private final class ExamFormModel: ObservableObject {
       subjectId = options["currentSubjectId"] as? String ?? subjectId
       suggestLesson(on: nil)
     }
+  }
+
+  var selectedSubject: Subject? { subjects.first { $0.id == subjectId } }
+
+  /// Kalenderbereich; schließt ein älteres Prüfungsdatum beim Bearbeiten ein.
+  var allowedDays: ClosedRange<Date> {
+    let calendar = Calendar.current
+    let today = calendar.startOfDay(for: Date())
+    let lower = min(calendar.startOfDay(for: start), calendar.date(byAdding: .year, value: -1, to: today) ?? today)
+    let upper = calendar.date(byAdding: .year, value: 6, to: today) ?? today
+    return lower...upper
   }
 
   func selectSubject(_ value: String) {
@@ -221,6 +246,29 @@ private final class ExamFormModel: ObservableObject {
 @available(iOS 15.0, macOS 11.0, *)
 private struct ExamNativeForm: View {
   @ObservedObject var model: ExamFormModel
+
+  /// Wie im Hausaufgaben-Formular: Kalender mit den Unterrichtstagen des
+  /// gewählten Fachs in dessen Farbe.
+  @ViewBuilder
+  private var dayPicker: some View {
+    let day = Binding(get: { model.start }, set: model.selectDay)
+    #if os(iOS)
+    if #available(iOS 16.0, *) {
+      HomeworkLessonCalendar(
+        day: day,
+        range: model.allowedDays,
+        lessonDays: model.selectedSubject?.lessonDays ?? [],
+        markColor: model.selectedSubject?.colorARGB.map { UIColor(chronoARGB: $0) },
+        tint: model.tintARGB.map { UIColor(chronoARGB: $0) }
+      )
+      .accessibilityLabel("Datum")
+    } else {
+      DatePicker("Datum", selection: day, displayedComponents: .date)
+    }
+    #else
+    DatePicker("Datum", selection: day, displayedComponents: .date)
+    #endif
+  }
   var body: some View {
     NavigationView {
       Form {
@@ -236,7 +284,7 @@ private struct ExamNativeForm: View {
           }
         }
         Section {
-          DatePicker("Datum", selection: Binding(get: { model.start }, set: model.selectDay), displayedComponents: .date)
+          dayPicker
           Picker("Zeitraum", selection: Binding(get: { model.schoolHours }, set: model.selectSchoolHours)) {
             Text("Eigener Zeitraum").tag(0)
             ForEach(1...8, id: \.self) { hours in

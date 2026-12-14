@@ -36,7 +36,7 @@ void main() {
   }
 
   testWidgets(
-    'compact switch replaces the heading on the left and plus stays right',
+    'switch is centered, as tall as the plus and does not overlap it',
     (tester) async {
       await tester.pumpWidget(
         MaterialApp(
@@ -44,7 +44,7 @@ void main() {
           home: Scaffold(
             body: Center(
               child: SizedBox(
-                width: 320,
+                width: 390,
                 child: HomeworkPageHeader(
                   sectionSwitch: HomeworkExamSwitch(
                     index: 0,
@@ -61,9 +61,11 @@ void main() {
       expect(find.text('Aufgaben'), findsNothing);
       final control = tester.getRect(find.byType(HomeworkExamSwitch));
       final plus = tester.getRect(find.byTooltip('Neue Hausaufgabe'));
-      expect(control.left, lessThan(plus.left));
+      final header = tester.getRect(find.byType(HomeworkPageHeader));
       expect(control.right, lessThanOrEqualTo(plus.left));
-      expect(control.height, lessThanOrEqualTo(56));
+      expect(control.center.dx, moreOrLessEquals(header.center.dx, epsilon: 1));
+      expect(control.height, moreOrLessEquals(56, epsilon: 0.5));
+      expect(control.center.dy, moreOrLessEquals(plus.center.dy, epsilon: 0.5));
       expect(tester.takeException(), isNull);
     },
   );

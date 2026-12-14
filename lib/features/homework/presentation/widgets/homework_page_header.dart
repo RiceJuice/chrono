@@ -26,48 +26,74 @@ class HomeworkPageHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.xl,
-        AppSpacing.s,
-        AppSpacing.s,
-        AppSpacing.s,
+    final title = Text(
+      this.title,
+      style: GoogleFonts.libreBaskerville(
+        textStyle: Theme.of(context).textTheme.headlineLarge,
+        fontSize: 26,
+        fontWeight: FontWeight.w600,
+        letterSpacing: 0.2,
+        color: scheme.onSurface,
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: sectionSwitch != null
-                ? Align(
-                    alignment: Alignment.centerLeft,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 260),
-                      child: sectionSwitch,
-                    ),
-                  )
-                : Text(
-                    title,
-                    style: GoogleFonts.libreBaskerville(
-                      textStyle: Theme.of(context).textTheme.headlineLarge,
-                      fontSize: 26,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.2,
-                      color: scheme.onSurface,
-                    ),
-                  ),
-          ),
-          if (onAddPressed != null)
-            SizedBox(
-              width: _addButtonSize,
-              height: _addButtonSize,
-              child: AppGlassIconButton(
-                onPressed: onAddPressed,
-                tooltip: addLabel,
-                iconSize: _addIconSize,
-                preferMaterial: hideNativeControls,
-                icon: Icons.add,
+    );
+    final addButton = onAddPressed == null
+        ? null
+        : SizedBox(
+            width: _addButtonSize,
+            height: _addButtonSize,
+            child: AppGlassIconButton(
+              onPressed: onAddPressed,
+              tooltip: addLabel,
+              iconSize: _addIconSize,
+              preferMaterial: hideNativeControls,
+              icon: Icons.add,
+            ),
+          );
+
+    if (sectionSwitch == null) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.xl,
+          AppSpacing.s,
+          AppSpacing.s,
+          AppSpacing.s,
+        ),
+        child: Row(
+          children: [
+            Expanded(child: title),
+            ?addButton,
+          ],
+        ),
+      );
+    }
+
+    // Umschalter mittig und auf Höhe des Plus-Buttons; seitlich bleibt
+    // beidseitig Platz für den Button, damit nichts überlappt.
+    return Padding(
+      padding: const EdgeInsets.all(AppSpacing.s),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: _addButtonSize),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: _addButtonSize + AppSpacing.s,
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 260),
+                child: sectionSwitch,
               ),
             ),
-        ],
+            if (addButton != null)
+              Positioned(
+                right: 0,
+                top: 0,
+                bottom: 0,
+                child: Center(child: addButton),
+              ),
+          ],
+        ),
       ),
     );
   }
