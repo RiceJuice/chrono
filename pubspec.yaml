@@ -49,6 +49,7 @@ dependencies:
   path: ^1.9.1
   path_provider: ^2.1.5
   sqlite3: ^3.3.1
+  sqlite_async: ^0.14.1
   cached_network_image: ^3.4.1
   flutter_cache_manager: ^3.4.1
   rrule: ^0.2.18
@@ -87,6 +88,7 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  http: ^1.6.0
   flutter_lints: ^6.0.0
   # Auch die Dev-Tools müssen mitziehen:
   riverpod_generator: ^4.0.3

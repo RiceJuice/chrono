@@ -4,7 +4,6 @@ import 'package:chronoapp/core/database/school_subject_choices.dart';
 
 import 'package:powersync/powersync.dart';
 // Schmale Basisklasse von PowerSyncDatabase, damit Tests ohne native DB laufen.
-// ignore: depend_on_referenced_packages
 import 'package:sqlite_async/sqlite_async.dart' show SqliteConnection;
 import 'package:sqlite3/common.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';

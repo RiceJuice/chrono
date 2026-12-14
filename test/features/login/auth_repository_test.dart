@@ -1,5 +1,4 @@
 import 'package:chronoapp/features/login/data/auth_repository.dart';
-// ignore: depend_on_referenced_packages
 import 'package:http/http.dart' as http;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';

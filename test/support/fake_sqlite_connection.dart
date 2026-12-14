@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:sqlite3/common.dart';
-// ignore: depend_on_referenced_packages
 import 'package:sqlite_async/sqlite_async.dart';
 
 /// Eine aufgezeichnete SQL-Anweisung samt Parametern.

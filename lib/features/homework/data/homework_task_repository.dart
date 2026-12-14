@@ -2,7 +2,6 @@ import 'package:chronoapp/core/database/powersync_schema.dart';
 import 'package:chronoapp/features/homework/domain/models/homework_fragment.dart';
 import 'package:chronoapp/features/homework/domain/models/homework_task.dart';
 // Schmale Basisklasse von PowerSyncDatabase, damit Tests ohne native DB laufen.
-// ignore: depend_on_referenced_packages
 import 'package:sqlite_async/sqlite_async.dart' show SqliteConnection;
 import 'package:sqlite3/common.dart';
 import 'package:chronoapp/features/homework/data/homework_id_generator.dart';

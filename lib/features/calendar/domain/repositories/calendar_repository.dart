@@ -1,7 +1,6 @@
 import 'dart:developer' as developer;
 
 // Schmale Basisklasse von PowerSyncDatabase, damit Tests ohne native DB laufen.
-// ignore: depend_on_referenced_packages
 import 'package:sqlite_async/sqlite_async.dart' show SqliteConnection;
 import 'package:rrule/rrule.dart';
 import 'package:sqlite3/common.dart';
