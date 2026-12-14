@@ -1,4 +1,8 @@
+import 'package:chronoapp/features/exams/domain/exam_lesson_replacement.dart';
+import 'package:chronoapp/features/school_assessments/presentation/providers/school_assessment_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' as fr;
+
+import '../../subjects_providers.dart';
 
 import '../../../../domain/filter/calendar_display_filters.dart';
 import '../../../../domain/filter/calendar_search_effective_filters.dart';
@@ -14,9 +18,19 @@ final filteredCalendarEntriesForDayProvider =
       final source = ref.watch(calendarEntriesForDayProvider(day));
       final filters = ref.watch(calendarFiltersProvider);
       final hideUnknown = shouldHideUnknownCalendarEntries(filters);
+      final exams =
+          ref.watch(schoolAssessmentsProvider).asData?.value ?? const [];
+      final subjects =
+          ref.watch(subjectsListProvider).asData?.value ?? const [];
       return source.whenData((entries) {
-        return applyCalendarDisplayFilters(
+        // Eine Prüfung ersetzt an ihrem Tag die Stunden, die sie überdeckt.
+        final withExams = replaceLessonsCoveredByExams(
           entries: entries,
+          exams: exams,
+          subjectsById: {for (final subject in subjects) subject.id: subject},
+        );
+        return applyCalendarDisplayFilters(
+          entries: withExams,
           filters: filters,
           hideUnknownWhenFilterActive: hideUnknown,
           forEventList: true,
