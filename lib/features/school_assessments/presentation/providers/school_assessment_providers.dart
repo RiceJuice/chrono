@@ -102,13 +102,6 @@ final schoolAssessmentPreviewForLessonKeyProvider =
       return ref.watch(schoolAssessmentPreviewsByLessonKeyProvider)[key];
     });
 
-typedef CreateSchoolAssessmentParams = ({
-  SchoolAssessmentKind kind,
-  String subjectId,
-  DateTime scheduledAt,
-  SchoolAssessmentScheduleSource scheduleSource,
-});
-
 final schoolAssessmentActionsProvider = Provider<SchoolAssessmentActions>((
   ref,
 ) {
@@ -119,20 +112,6 @@ class SchoolAssessmentActions {
   SchoolAssessmentActions(this._ref);
 
   final Ref _ref;
-
-  Future<void> create(CreateSchoolAssessmentParams params) async {
-    final profileId = _requireWritableProfile();
-
-    await _ref
-        .read(schoolAssessmentRepositoryProvider)
-        .insertAssessment(
-          profileId: profileId,
-          kind: params.kind,
-          subjectId: params.subjectId,
-          scheduledAt: params.scheduledAt,
-          scheduleSource: params.scheduleSource,
-        );
-  }
 
   String _requireWritableProfile() {
     final profileId = _ref.read(effectiveSchoolAssessmentProfileIdProvider);
