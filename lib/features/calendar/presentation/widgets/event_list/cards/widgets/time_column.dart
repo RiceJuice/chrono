@@ -8,6 +8,7 @@ class TimeColumn extends StatelessWidget {
     super.key,
     required this.entry,
     this.textColor,
+
     /// Start- und Endzeit an Ober- und Unterkante der verfügbaren Höhe
     /// (sinnvoll neben gestrecktem Karteninhalt, z. B. [BaseCalendarCard]).
     this.alignToContentHeight = false,
@@ -27,8 +28,11 @@ class TimeColumn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final narrow = calendarIsPhoneLayout(context);
-    final baseStyle =
-        Theme.of(context).textTheme.bodyMedium?.copyWith(color: textColor);
+    // Gleich breite Ziffern, damit die Karten daneben bündig beginnen.
+    final baseStyle = Theme.of(context).textTheme.bodyMedium?.copyWith(
+      color: textColor,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
     final textStyle = narrow
         ? baseStyle?.copyWith(
             fontSize: (baseStyle.fontSize ?? 14) * 0.93,
@@ -41,9 +45,7 @@ class TimeColumn extends StatelessWidget {
 
     Widget column = Column(
       mainAxisAlignment: alignToContentHeight
-          ? (narrow
-              ? MainAxisAlignment.center
-              : MainAxisAlignment.spaceBetween)
+          ? (narrow ? MainAxisAlignment.center : MainAxisAlignment.spaceBetween)
           : MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.end,
       mainAxisSize: alignToContentHeight ? MainAxisSize.max : MainAxisSize.min,
@@ -53,10 +55,7 @@ class TimeColumn extends StatelessWidget {
               const SizedBox(height: _phoneTimePairGap),
               Text(end, style: textStyle),
             ]
-          : [
-              Text(start, style: textStyle),
-              Text(end, style: textStyle),
-            ],
+          : [Text(start, style: textStyle), Text(end, style: textStyle)],
     );
 
     if (narrow && !suppressEdgeNudge) {

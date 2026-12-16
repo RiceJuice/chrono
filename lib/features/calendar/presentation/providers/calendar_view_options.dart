@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:chronoapp/core/time/app_date_time.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' as fr;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -122,4 +123,18 @@ CalendarViewOption calendarViewOptionFor(CalendarViewMode mode) {
     (option) => option.mode == mode,
     orElse: () => calendarViewOptions.first,
   );
+}
+
+/// Fokussierter Tag nach einem Ansichtswechsel.
+///
+/// Die Woche richtet sich am Montag aus. Der ausgewählte Tag bleibt davon
+/// unberührt und ist beim Wechsel zur Tagesansicht wieder der Fokus.
+DateTime focusedDayForCalendarViewMode(
+  CalendarViewMode mode,
+  DateTime selectedDay,
+) {
+  return switch (mode) {
+    CalendarViewMode.week => AppDateTime.localMondayOfWeek(selectedDay),
+    CalendarViewMode.day => AppDateTime.localDay(selectedDay),
+  };
 }

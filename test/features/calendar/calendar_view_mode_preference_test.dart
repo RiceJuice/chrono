@@ -38,4 +38,22 @@ void main() {
       }
     });
   });
+
+  group('focusedDayForCalendarViewMode', () {
+    final wednesday = DateTime(2026, 12, 16);
+
+    test('Woche fokussiert den Montag', () {
+      expect(
+        focusedDayForCalendarViewMode(CalendarViewMode.week, wednesday),
+        DateTime(2026, 12, 14),
+      );
+    });
+
+    test('Tag behält den ausgewählten Tag statt des Montags', () {
+      expect(
+        focusedDayForCalendarViewMode(CalendarViewMode.day, wednesday),
+        wednesday,
+      );
+    });
+  });
 }

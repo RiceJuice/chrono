@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:ui' show ImageFilter;
 
 import 'package:chronoapp/core/haptics/app_haptics.dart';
-import 'package:chronoapp/core/time/app_date_time.dart';
 import 'package:chronoapp/core/widgets/app_modal_sheet.dart';
 import 'package:chronoapp/features/calendar/live_activity/presentation/schedule_live_activity_deep_link_pending.dart';
 import 'package:chronoapp/features/calendar/live_activity/presentation/schedule_live_activity_open_request_provider.dart';
@@ -202,18 +201,16 @@ class _CalendarPageState extends ConsumerState<CalendarPage>
     }
   }
 
+  void _alignFocusedDay(CalendarViewMode mode) {
+    ref
+        .read(focusedDayProvider.notifier)
+        .update(
+          focusedDayForCalendarViewMode(mode, ref.read(selectedDayProvider)),
+        );
+  }
+
   void _onCalendarViewModeChanged(CalendarViewMode nextMode) {
-    final selectedDay = ref.read(selectedDayProvider);
-    final focusedDay = ref.read(focusedDayProvider);
-
-    if (nextMode == CalendarViewMode.week) {
-      ref
-          .read(focusedDayProvider.notifier)
-          .update(AppDateTime.localMondayOfWeek(selectedDay));
-    } else {
-      ref.read(selectedDayProvider.notifier).update(focusedDay);
-    }
-
+    _alignFocusedDay(nextMode);
     ref.read(calendarViewModeProvider.notifier).update(nextMode);
     ref.read(calendarViewModeOverlayOpenProvider.notifier).set(isOpen: false);
   }
@@ -507,10 +504,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage>
       _prevIsPhoneLandscape = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        final selectedDay = ref.read(selectedDayProvider);
-        ref
-            .read(focusedDayProvider.notifier)
-            .update(AppDateTime.localMondayOfWeek(selectedDay));
+        _alignFocusedDay(CalendarViewMode.week);
       });
     } else if (!usePhoneLandscapeChrome && _prevIsPhoneLandscape == true) {
       _prevIsPhoneLandscape = false;
@@ -518,8 +512,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage>
         if (!mounted) return;
         final stored = ref.read(calendarViewModeProvider);
         if (stored != CalendarViewMode.week) {
-          final focusedDay = ref.read(focusedDayProvider);
-          ref.read(selectedDayProvider.notifier).update(focusedDay);
+          _alignFocusedDay(stored);
         }
       });
     } else {
