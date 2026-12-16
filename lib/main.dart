@@ -127,6 +127,7 @@ void main() async {
   await _finishStartup(
     startupNotifier: startupNotifier,
     profileGateNotifier: profileGateNotifier,
+    connectivityNotifier: connectivityNotifier,
     powerSyncDb: powerSyncDb,
   );
 }
@@ -153,6 +154,7 @@ Future<String?> _loadLocalProfileDiet(
 Future<void> _finishStartup({
   required AppStartupNotifier startupNotifier,
   required ProfileGateNotifier profileGateNotifier,
+  required ConnectivityNotifier connectivityNotifier,
   required PowerSyncDatabase powerSyncDb,
 }) async {
   final view = PlatformDispatcher.instance.views.first;
@@ -194,7 +196,10 @@ Future<void> _finishStartup({
     );
   }
 
-  PushNotificationBootstrap.start(profileGate: profileGateNotifier);
+  PushNotificationBootstrap.start(
+    profileGate: profileGateNotifier,
+    connectivity: connectivityNotifier,
+  );
 
   GuardianLinkBootstrap.start(
     profileGate: profileGateNotifier,

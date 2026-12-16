@@ -5,31 +5,44 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../firebase_options.dart';
 import '../../features/login/presentation/providers/profile_gate_notifier.dart';
+import '../network/connectivity_notifier.dart';
 import 'push_notification_service.dart';
 
 /// Startet FCM-Sync für eingeloggte Nutzer nach Login; stoppt beim Logout.
+///
+/// Konnte die Abmeldung den Token nicht vom Server löschen (kein Netz, Sitzung
+/// abgelaufen), wird er ungültig gemacht, sobald wieder Netz da ist.
 class PushNotificationBootstrap {
   PushNotificationBootstrap({
     required ProfileGateNotifier profileGate,
+    required ConnectivityNotifier connectivity,
     PushNotificationService? pushService,
     SupabaseClient? supabase,
-  })  : _profileGate = profileGate,
-        _pushService = pushService ?? PushNotificationService(),
-        _supabase = supabase ?? Supabase.instance.client {
+  }) : _profileGate = profileGate,
+       _connectivity = connectivity,
+       _pushService = pushService ?? PushNotificationService(),
+       _supabase = supabase ?? Supabase.instance.client {
     _profileGate.addListener(_onProfileGateChanged);
+    _connectivity.addListener(_onConnectivityChanged);
     _authSub = _supabase.auth.onAuthStateChange.listen(_onAuthStateChanged);
     _onProfileGateChanged();
+    unawaited(_revokeIfNeeded());
   }
 
   final ProfileGateNotifier _profileGate;
+  final ConnectivityNotifier _connectivity;
   final PushNotificationService _pushService;
   final SupabaseClient _supabase;
   StreamSubscription<AuthState>? _authSub;
   bool _syncInFlight = false;
+  bool _revokeInFlight = false;
 
   static PushNotificationBootstrap? _instance;
 
-  static void start({required ProfileGateNotifier profileGate}) {
+  static void start({
+    required ProfileGateNotifier profileGate,
+    required ConnectivityNotifier connectivity,
+  }) {
     if (!DefaultFirebaseOptions.isConfigured) {
       if (kDebugMode) {
         debugPrint(
@@ -40,7 +53,10 @@ class PushNotificationBootstrap {
     }
     if (!PushNotificationService.supportsPush) return;
     _instance?.dispose();
-    _instance = PushNotificationBootstrap(profileGate: profileGate);
+    _instance = PushNotificationBootstrap(
+      profileGate: profileGate,
+      connectivity: connectivity,
+    );
   }
 
   static Future<void> disposeInstance() async {
@@ -50,7 +66,23 @@ class PushNotificationBootstrap {
 
   void _onAuthStateChanged(AuthState state) {
     if (state.event == AuthChangeEvent.signedOut) {
-      unawaited(_pushService.clearTokenOnLogout());
+      // Mit Netz hat das bewusste Abmelden die Zeile schon vorher gelöscht.
+      // Hier ist die Sitzung weg, es bleibt nur das Widerrufen des Tokens.
+      unawaited(_revokeIfNeeded());
+    }
+  }
+
+  void _onConnectivityChanged() {
+    if (!_connectivity.isOffline) unawaited(_revokeIfNeeded());
+  }
+
+  Future<void> _revokeIfNeeded() async {
+    if (_revokeInFlight) return;
+    _revokeInFlight = true;
+    try {
+      await _pushService.revokeOrphanedToken();
+    } finally {
+      _revokeInFlight = false;
     }
   }
 
@@ -73,6 +105,7 @@ class PushNotificationBootstrap {
 
   Future<void> dispose() async {
     _profileGate.removeListener(_onProfileGateChanged);
+    _connectivity.removeListener(_onConnectivityChanged);
     await _authSub?.cancel();
     _authSub = null;
   }

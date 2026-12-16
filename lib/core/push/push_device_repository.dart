@@ -10,16 +10,27 @@ class PushDeviceRepository {
   PushDeviceRepository({
     SupabaseClient? client,
     SharedPreferences? prefs,
-  })  : _client = client ?? Supabase.instance.client,
-        _prefs = prefs;
+    @visibleForTesting String? platform,
+  }) : _client = client ?? Supabase.instance.client,
+       _prefs = prefs,
+       _platformOverride = platform;
 
   static const String _deviceIdPrefsKey = 'push_device_install_id';
 
+  /// Konto, dessen Zeile für dieses Gerät auf dem Server liegt. Leer heißt:
+  /// keine Zeile. Fehlt der Wert, stammt die Installation von einer Version,
+  /// die ihn noch nicht geführt hat.
+  static const String registeredUserPrefsKey = 'push_registered_user_id';
+
   final SupabaseClient _client;
   final SharedPreferences? _prefs;
+  final String? _platformOverride;
+
+  Future<SharedPreferences> _preferences() async =>
+      _prefs ?? await SharedPreferences.getInstance();
 
   Future<String> _deviceInstallId() async {
-    final prefs = _prefs ?? await SharedPreferences.getInstance();
+    final prefs = await _preferences();
     final existing = prefs.getString(_deviceIdPrefsKey);
     if (existing != null && existing.isNotEmpty) return existing;
     final id = _newInstallId();
@@ -41,6 +52,7 @@ class PushDeviceRepository {
   }
 
   String? _platformLabel() {
+    if (_platformOverride != null) return _platformOverride;
     if (kIsWeb) return null;
     if (Platform.isIOS) return 'ios';
     if (Platform.isAndroid) return 'android';
@@ -57,21 +69,28 @@ class PushDeviceRepository {
     final deviceId = await _deviceInstallId();
     final now = DateTime.now().toUtc().toIso8601String();
 
-    await _client.from('profile_push_devices').upsert(
-      {
-        'user_id': userId,
-        'device_id': deviceId,
-        'fcm_token': token,
-        'platform': platform,
-        'updated_at': now,
-        // Diese Version meldet Tokens per Push gestarteter Live Activities
-        // nativ zurück (AppDelegate), erst dann startet der Server sie per Push.
-        if (platform == 'ios') 'live_activity_push_start': true,
-      },
-      onConflict: 'user_id,device_id',
-    );
+    await _client.from('profile_push_devices').upsert({
+      'user_id': userId,
+      'device_id': deviceId,
+      'fcm_token': token,
+      'platform': platform,
+      'updated_at': now,
+      // Diese Version meldet Tokens per Push gestarteter Live Activities
+      // nativ zurück (AppDelegate), erst dann startet der Server sie per Push.
+      if (platform == 'ios') 'live_activity_push_start': true,
+    }, onConflict: 'user_id,device_id');
+    await markRegistered(userId);
 
     // profiles.fcm_token nicht mehr befüllen (Legacy, nur profile_push_devices).
+  }
+
+  /// Nach jedem Schreiben eines FCM-Tokens aufrufen, damit die Zeile nach einer
+  /// Abmeldung ohne Netz nicht vergessen wird. Ohne Token nicht aufrufen: Nur
+  /// beim Schreiben des Tokens entfernt der Server die Zeile eines früheren
+  /// Kontos, sonst ginge dessen Vormerkung verloren.
+  Future<void> markRegistered(String userId) async {
+    final prefs = await _preferences();
+    await prefs.setString(registeredUserPrefsKey, userId);
   }
 
   Future<void> clearTokenForCurrentDevice() async {
@@ -85,8 +104,43 @@ class PushDeviceRepository {
           .delete()
           .eq('user_id', userId)
           .eq('device_id', deviceId);
+      final prefs = await _preferences();
+      final registeredUserId = prefs.getString(registeredUserPrefsKey);
+      if (registeredUserId == null || registeredUserId == userId) {
+        await prefs.setString(registeredUserPrefsKey, '');
+      }
     } catch (_) {
-      // Abmeldung soll nicht scheitern.
+      // Abmeldung soll nicht scheitern. Die Zeile bleibt vorgemerkt, bis
+      // [revokeOrphanedRegistration] den Token ungültig macht.
+    }
+  }
+
+  /// Ob auf dem Server noch eine Zeile eines Kontos liegt, das hier nicht mehr
+  /// angemeldet ist (Abmeldung ohne Netz, Sitzung abgelaufen oder widerrufen).
+  Future<bool> hasOrphanedRegistration() async {
+    final userId = _client.auth.currentUser?.id;
+    final prefs = await _preferences();
+    final registeredUserId = prefs.getString(registeredUserPrefsKey);
+    if (registeredUserId == null) {
+      return userId == null && prefs.containsKey(_deviceIdPrefsKey);
+    }
+    return registeredUserId.isNotEmpty && registeredUserId != userId;
+  }
+
+  /// Macht den Token über [deleteToken] ungültig, wenn die Zeile auf dem Server
+  /// mangels Sitzung nicht mehr löschbar ist. FCM lehnt ihn dann ab, und der
+  /// Server entfernt die Zeile beim nächsten Versand. Schlägt es fehl (kein
+  /// Netz), bleibt die Zeile für den nächsten Versuch vorgemerkt.
+  Future<void> revokeOrphanedRegistration(
+    Future<void> Function() deleteToken,
+  ) async {
+    if (!await hasOrphanedRegistration()) return;
+    try {
+      await deleteToken();
+      final prefs = await _preferences();
+      await prefs.setString(registeredUserPrefsKey, '');
+    } catch (e) {
+      if (kDebugMode) debugPrint('[FCM] token revoke failed: $e');
     }
   }
 }

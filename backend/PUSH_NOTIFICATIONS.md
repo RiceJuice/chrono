@@ -292,4 +292,6 @@ Tabelle `profile_push_devices`: ein Eintrag pro **Installation** (`device_id` in
 
 - iPhone + iPad = zwei Zeilen → beide erhalten Push.
 - Logout löscht nur das **aktuelle** Gerät.
+- Logout ohne Netz oder abgelaufene Sitzung: Die Zeile bleibt zunächst stehen. Die App macht den FCM-Token ungültig, sobald sie wieder Netz hat; die Zeile verschwindet beim nächsten Versand (`UNREGISTERED`).
+- Ein `fcm_token` gehört immer nur einem Konto: Der Trigger `profile_push_devices_single_token_owner` entfernt beim Speichern andere Zeilen mit demselben Token.
 - Ungültige FCM-Tokens: Edge Function löscht die betroffene Zeile (`UNREGISTERED`).

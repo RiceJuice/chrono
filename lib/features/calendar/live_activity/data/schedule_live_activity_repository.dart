@@ -14,9 +14,9 @@ class ScheduleLiveActivityRepository {
     SupabaseClient? client,
     SharedPreferences? prefs,
     PushDeviceRepository? pushDeviceRepository,
-  })  : _client = client ?? Supabase.instance.client,
-        _prefs = prefs,
-        _pushDeviceRepository = pushDeviceRepository ?? PushDeviceRepository();
+  }) : _client = client ?? Supabase.instance.client,
+       _prefs = prefs,
+       _pushDeviceRepository = pushDeviceRepository ?? PushDeviceRepository();
 
   static const String scheduleFilterPrefsKey = 'schedule_list_filter';
 
@@ -38,8 +38,7 @@ class ScheduleLiveActivityRepository {
     await _syncDeviceMetadata(scheduleFilter: value);
   }
 
-  Future<String> _deviceInstallId() =>
-      _pushDeviceRepository.deviceInstallId();
+  Future<String> _deviceInstallId() => _pushDeviceRepository.deviceInstallId();
 
   Future<void> syncLiveActivityPushToken(String token) async {
     await _syncDeviceMetadata(liveActivityPushToken: token);
@@ -125,6 +124,9 @@ class ScheduleLiveActivityRepository {
       await _client
           .from('profile_push_devices')
           .upsert(patch, onConflict: 'user_id,device_id');
+      if (patch.containsKey('fcm_token')) {
+        await _pushDeviceRepository.markRegistered(userId);
+      }
     } catch (_) {
       // Sync darf App nicht blockieren.
     }

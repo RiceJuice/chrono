@@ -26,6 +26,11 @@ class PushNotificationService {
   final PushDeviceRepository _tokenRepository;
   final GuardianLinkPushHandler _onGuardianLinkPush;
 
+  /// Reiht Registrieren und Widerrufen hintereinander: Sonst könnte das
+  /// Widerrufen einen Token treffen, der gerade für das neue Konto gespeichert
+  /// wird.
+  static Future<void> _queue = Future<void>.value();
+
   static bool get supportsPush =>
       !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
@@ -90,7 +95,40 @@ class PushNotificationService {
 
   Future<void> syncTokenForCurrentUser({bool requestPermission = false}) async {
     if (!supportsPush) return;
+    await _enqueue(() => _syncToken(requestPermission: requestPermission));
+  }
 
+  /// Macht den Token ungültig, falls er auf dem Server noch einem hier
+  /// abgemeldeten Konto gehört. Braucht Netz, sonst später erneut aufrufen.
+  Future<void> revokeOrphanedToken() async {
+    if (!supportsPush) return;
+    await _enqueue(_revokeOrphanedToken);
+  }
+
+  static Future<void> _enqueue(Future<void> Function() step) {
+    final run = _queue.then((_) => step());
+    _queue = run.catchError((_) {});
+    return run;
+  }
+
+  /// Bewusst ohne Timeout: Er bricht `deleteToken` nicht ab, und ein spät
+  /// durchlaufender Aufruf träfe den neuen Token des nächsten Kontos.
+  Future<void> _revokeOrphanedToken() =>
+      _tokenRepository.revokeOrphanedRegistration(_deleteToken);
+
+  Future<void> _deleteToken() async {
+    if (Platform.isIOS) {
+      // deleteToken scheitert, solange iOS kurz nach dem Start noch keinen
+      // APNs-Token geliefert hat.
+      for (var i = 0; i < 5; i++) {
+        if (await _messaging.getAPNSToken() != null) break;
+        await Future<void>.delayed(const Duration(seconds: 1));
+      }
+    }
+    await _messaging.deleteToken();
+  }
+
+  Future<void> _syncToken({required bool requestPermission}) async {
     // Background sync must never open the system permission dialog.
     final settings = requestPermission
         ? await _messaging.requestPermission(
@@ -99,6 +137,10 @@ class PushNotificationService {
             sound: true,
           )
         : await _messaging.getNotificationSettings();
+
+    // Auch ohne Mitteilungsrecht: Live Activities des vorherigen Kontos kämen
+    // sonst weiter an.
+    await _revokeOrphanedToken();
 
     final authorized =
         settings.authorizationStatus == AuthorizationStatus.authorized ||
