@@ -93,7 +93,9 @@ bool calendarEntryMatchesFilters({
       mealDietSlotKey(entry),
     );
     if (slotHasBothAlternatives) {
-      final value = normalizeCalendarFilterText(entry.diet.toBackend());
+      final value = normalizeCalendarFilterText(
+        entry.diet.filterDiet.toBackend(),
+      );
       if (!_matchesCategory(
         selectedValues: filters.diets,
         entryValue: value,

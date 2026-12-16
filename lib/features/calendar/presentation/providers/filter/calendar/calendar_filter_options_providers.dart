@@ -21,7 +21,9 @@ final calendarVoiceFilterOptionsProvider = fr.Provider<List<String>>((ref) {
       .toList(growable: false);
 });
 
-final calendarSchoolTrackFilterOptionsProvider = fr.Provider<List<String>>((ref) {
+final calendarSchoolTrackFilterOptionsProvider = fr.Provider<List<String>>((
+  ref,
+) {
   return BackendSchoolTrack.values
       .where((value) => value != BackendSchoolTrack.unknown)
       .map((value) => normalizeCalendarFilterText(value.toBackend()))
@@ -32,6 +34,7 @@ final calendarSchoolTrackFilterOptionsProvider = fr.Provider<List<String>>((ref)
 final calendarDietFilterOptionsProvider = fr.Provider<List<String>>((ref) {
   return BackendDiet.values
       .where((value) => value != BackendDiet.unknown)
+      .where((value) => value == value.filterDiet)
       .map((value) => normalizeCalendarFilterText(value.toBackend()))
       .whereType<String>()
       .toList(growable: false);

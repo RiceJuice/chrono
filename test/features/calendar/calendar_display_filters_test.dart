@@ -5,7 +5,9 @@ import 'package:chronoapp/features/calendar/domain/filter/calendar_filters_logic
 import 'package:chronoapp/features/calendar/domain/filter/calendar_filters_state.dart';
 import 'package:chronoapp/features/calendar/domain/filter/calendar_meal_diet_filter.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
+import 'package:chronoapp/features/calendar/presentation/providers/filter/calendar/calendar_filter_options_providers.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 CalendarEntry _meal({
@@ -69,73 +71,139 @@ void main() {
     late CalendarFiltersState filters;
 
     setUp(() {
-      filters = calendarFiltersStateFromProfileFields(diet: 'Keine Einschränkung');
+      filters = calendarFiltersStateFromProfileFields(
+        diet: 'Keine Einschränkung',
+      );
     });
 
-    test('zeigt vegetarisches Essen wenn keine fleischhaltige Alternative existiert', () {
-      final lunch = DateTime(2024, 6, 15, 12);
+    test(
+      'zeigt vegetarisches Essen wenn keine fleischhaltige Alternative existiert',
+      () {
+        final lunch = DateTime(2024, 6, 15, 12);
+        final vegetarian = _meal(
+          id: 'veg',
+          diet: BackendDiet.vegetarian,
+          startTime: lunch,
+        );
+        final entries = [vegetarian];
+        final slots = collectMealSlotsWithDietAlternatives(entries);
+
+        expect(
+          calendarEntryMatchesFilters(
+            entry: vegetarian,
+            filters: filters,
+            hideUnknownWhenFilterActive: false,
+            mealSlotsWithDietAlternatives: slots,
+          ),
+          isTrue,
+        );
+      },
+    );
+
+    test(
+      'blendet vegetarisches Essen aus wenn beide Alternativen existieren',
+      () {
+        final lunch = DateTime(2024, 6, 15, 12);
+        final vegetarian = _meal(
+          id: 'veg',
+          diet: BackendDiet.vegetarian,
+          startTime: lunch,
+        );
+        final meat = _meal(
+          id: 'meat',
+          diet: BackendDiet.noRestriction,
+          startTime: lunch,
+        );
+        final entries = [vegetarian, meat];
+        final slots = collectMealSlotsWithDietAlternatives(entries);
+
+        expect(
+          calendarEntryMatchesFilters(
+            entry: vegetarian,
+            filters: filters,
+            hideUnknownWhenFilterActive: false,
+            mealSlotsWithDietAlternatives: slots,
+          ),
+          isFalse,
+        );
+        expect(
+          calendarEntryMatchesFilters(
+            entry: meat,
+            filters: filters,
+            hideUnknownWhenFilterActive: false,
+            mealSlotsWithDietAlternatives: slots,
+          ),
+          isTrue,
+        );
+      },
+    );
+  });
+
+  group('Diätfilter mit Fleisch- und Fischgerichten', () {
+    final lunch = DateTime(2024, 6, 15, 12);
+
+    for (final (raw, diet) in [
+      ('Mit Fleisch', BackendDiet.withMeat),
+      ('Mit Fisch', BackendDiet.withFish),
+    ]) {
+      final dish = _meal(
+        id: raw,
+        diet: BackendDietCodec.fromBackend(raw),
+        startTime: lunch,
+      );
       final vegetarian = _meal(
         id: 'veg',
         diet: BackendDiet.vegetarian,
         startTime: lunch,
       );
-      final entries = [vegetarian];
-      final slots = collectMealSlotsWithDietAlternatives(entries);
 
-      expect(
-        calendarEntryMatchesFilters(
-          entry: vegetarian,
-          filters: filters,
-          hideUnknownWhenFilterActive: false,
-          mealSlotsWithDietAlternatives: slots,
-        ),
-        isTrue,
-      );
-    });
+      List<String> visibleIds(String profileDiet, List<CalendarEntry> entries) {
+        final slots = collectMealSlotsWithDietAlternatives(entries);
+        return [
+          for (final entry in entries)
+            if (calendarEntryMatchesFilters(
+              entry: entry,
+              filters: calendarFiltersStateFromProfileFields(diet: profileDiet),
+              hideUnknownWhenFilterActive: false,
+              mealSlotsWithDietAlternatives: slots,
+            ))
+              entry.id,
+        ];
+      }
 
-    test('blendet vegetarisches Essen aus wenn beide Alternativen existieren', () {
-      final lunch = DateTime(2024, 6, 15, 12);
-      final vegetarian = _meal(
-        id: 'veg',
-        diet: BackendDiet.vegetarian,
-        startTime: lunch,
-      );
-      final meat = _meal(
-        id: 'meat',
-        diet: BackendDiet.noRestriction,
-        startTime: lunch,
-      );
-      final entries = [vegetarian, meat];
-      final slots = collectMealSlotsWithDietAlternatives(entries);
+      test('"$raw" bleibt beim Lesen und Speichern erhalten', () {
+        expect(dish.diet, diet);
+        expect(dish.diet.toBackend(), raw);
+      });
 
-      expect(
-        calendarEntryMatchesFilters(
-          entry: vegetarian,
-          filters: filters,
-          hideUnknownWhenFilterActive: false,
-          mealSlotsWithDietAlternatives: slots,
-        ),
-        isFalse,
-      );
-      expect(
-        calendarEntryMatchesFilters(
-          entry: meat,
-          filters: filters,
-          hideUnknownWhenFilterActive: false,
-          mealSlotsWithDietAlternatives: slots,
-        ),
-        isTrue,
-      );
+      test('"$raw" ist für Vegetarier ausgeblendet', () {
+        expect(visibleIds('Vegetarisch', [dish, vegetarian]), ['veg']);
+      });
+
+      test('"$raw" ist ohne Einschränkung sichtbar', () {
+        expect(visibleIds('Keine Einschränkung', [dish, vegetarian]), [raw]);
+      });
+
+      test('"$raw" bleibt ohne vegetarische Alternative sichtbar', () {
+        expect(visibleIds('Vegetarisch', [dish]), [raw]);
+      });
+    }
+
+    test('Filterauswahl bietet nur die zwei Ernährungsweisen an', () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      expect(container.read(calendarDietFilterOptionsProvider), [
+        'vegetarisch',
+        'keine einschränkung',
+      ]);
     });
   });
 
   group('suppressCalendarEntriesOverlappedByEvents', () {
     test('blendet gleichzeitige Nicht-Event-Termine aus', () {
       final event = _event(id: 'event');
-      final lesson = _event(
-        id: 'lesson',
-        type: CalendarEntryType.lesson,
-      );
+      final lesson = _event(id: 'lesson', type: CalendarEntryType.lesson);
 
       final result = suppressCalendarEntriesOverlappedByEvents([event, lesson]);
 
@@ -169,7 +237,10 @@ void main() {
         endTime: DateTime(2024, 6, 16),
       );
 
-      final result = suppressCalendarEntriesOverlappedByEvents([event, holiday]);
+      final result = suppressCalendarEntriesOverlappedByEvents([
+        event,
+        holiday,
+      ]);
 
       expect(result, [event, holiday]);
     });

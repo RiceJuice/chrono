@@ -7,7 +7,7 @@ enum BackendVoice { sopran, alt, tenor, bass, unknown }
 enum BackendSchoolTrack { ntg, musisch, unknown }
 
 /// Entspricht dem Postgres-Enum `diet` (Anzeige = gespeicherter Wert).
-enum BackendDiet { vegetarian, noRestriction, unknown }
+enum BackendDiet { vegetarian, noRestriction, withMeat, withFish, unknown }
 
 extension CalendarEventTypeCodec on CalendarEventType {
   static CalendarEventType fromBackend(String? raw) {
@@ -113,8 +113,9 @@ extension BackendDietCodec on BackendDiet {
       'keine einschränkung' ||
       'keine einschraenkung' ||
       'omnivore' ||
-      'alles' =>
-        BackendDiet.noRestriction,
+      'alles' => BackendDiet.noRestriction,
+      'mit fleisch' => BackendDiet.withMeat,
+      'mit fisch' => BackendDiet.withFish,
       _ => BackendDiet.unknown,
     };
   }
@@ -123,7 +124,21 @@ extension BackendDietCodec on BackendDiet {
     return switch (this) {
       BackendDiet.vegetarian => 'Vegetarisch',
       BackendDiet.noRestriction => 'Keine Einschränkung',
+      BackendDiet.withMeat => 'Mit Fleisch',
+      BackendDiet.withFish => 'Mit Fisch',
       BackendDiet.unknown => null,
+    };
+  }
+
+  /// Filterwert, zu dem ein Gericht gehört. Nutzer wählen nur zwischen
+  /// "Vegetarisch" und "Keine Einschränkung"; Fleisch- und Fischgerichte
+  /// zählen deshalb als Alternative ohne Einschränkung.
+  BackendDiet get filterDiet {
+    return switch (this) {
+      BackendDiet.withMeat || BackendDiet.withFish => BackendDiet.noRestriction,
+      BackendDiet.vegetarian ||
+      BackendDiet.noRestriction ||
+      BackendDiet.unknown => this,
     };
   }
 }
@@ -168,6 +183,8 @@ extension BackendDietLabel on BackendDiet {
     return switch (this) {
       BackendDiet.vegetarian => 'Vegetarisch',
       BackendDiet.noRestriction => 'Keine Einschränkung',
+      BackendDiet.withMeat => 'Mit Fleisch',
+      BackendDiet.withFish => 'Mit Fisch',
       BackendDiet.unknown => 'Unbekannt',
     };
   }

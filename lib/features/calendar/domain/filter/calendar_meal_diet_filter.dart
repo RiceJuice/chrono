@@ -12,7 +12,8 @@ MealDietSlotKey mealDietSlotKey(CalendarEntry entry) {
   return '$dayNumber|${period.name}';
 }
 
-/// Slots mit mindestens einer vegetarischen und einer fleischhaltigen Alternative.
+/// Slots mit mindestens einer vegetarischen und einer nicht vegetarischen
+/// Alternative (Fleisch, Fisch oder ohne Einschränkung).
 Set<MealDietSlotKey> collectMealSlotsWithDietAlternatives(
   Iterable<CalendarEntry> entries,
 ) {
@@ -24,11 +25,13 @@ Set<MealDietSlotKey> collectMealSlotsWithDietAlternatives(
       continue;
     }
     final slot = mealDietSlotKey(entry);
-    switch (entry.diet) {
+    switch (entry.diet.filterDiet) {
       case BackendDiet.vegetarian:
         vegetarianSlots.add(slot);
       case BackendDiet.noRestriction:
         noRestrictionSlots.add(slot);
+      case BackendDiet.withMeat:
+      case BackendDiet.withFish:
       case BackendDiet.unknown:
         break;
     }
