@@ -13,13 +13,15 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Fügt ausstehende Links in [queue] ein oder entfernt nicht mehr pending Einträge.
 ///
-/// Links aus [ignoredIds] (z. B. lokal verwaiste, auf dem Server nicht mehr
-/// offene Anfragen) werden nie in die Warteschlange übernommen.
+/// [staleLinks] enthält lokal verwaiste, auf dem Server nicht mehr offene
+/// Anfragen (ID und Anfragezeitpunkt). Sie werden nicht übernommen. Stellt das
+/// Elternteil die Anfrage erneut, behält sie ihre ID, bekommt aber einen neuen
+/// Zeitpunkt und gilt deshalb wieder als offen.
 @visibleForTesting
 List<GuardianChildLink> mergePendingGuardianLinks(
   List<GuardianChildLink> queue,
   Iterable<GuardianChildLink> incoming, {
-  Set<String> ignoredIds = const {},
+  Map<String, DateTime?> staleLinks = const {},
 }) {
   final merged = List<GuardianChildLink>.from(queue);
   for (final link in incoming) {
@@ -28,8 +30,17 @@ List<GuardianChildLink> mergePendingGuardianLinks(
       merged.add(link);
     }
   }
-  merged.removeWhere((link) => ignoredIds.contains(link.id));
+  merged.removeWhere(
+    (link) =>
+        staleLinks.containsKey(link.id) &&
+        _isSameRequestTime(staleLinks[link.id], link.createdAt),
+  );
   return merged;
+}
+
+bool _isSameRequestTime(DateTime? a, DateTime? b) {
+  if (a == null || b == null) return a == b;
+  return a.isAtSameMomentAs(b);
 }
 
 /// Zeigt ausstehende Eltern-Verknüpfungsanfragen für Schüler und Admins.
@@ -41,12 +52,12 @@ class GuardianLinkBootstrap with WidgetsBindingObserver {
     SupabaseClient? supabase,
     GuardianLinkPushQueue? pushQueue,
     GuardianLinkPushQueue? deferredPushQueue,
-  })  : _profileGate = profileGate,
-        _navigatorKey = navigatorKey,
-        _guardianLinks = guardianLinkRepository,
-        _supabase = supabase ?? Supabase.instance.client,
-        _pushQueue = pushQueue ?? GuardianLinkPushQueue(),
-        _deferredPushQueue = deferredPushQueue ?? _sharedDeferredPushQueue {
+  }) : _profileGate = profileGate,
+       _navigatorKey = navigatorKey,
+       _guardianLinks = guardianLinkRepository,
+       _supabase = supabase ?? Supabase.instance.client,
+       _pushQueue = pushQueue ?? GuardianLinkPushQueue(),
+       _deferredPushQueue = deferredPushQueue ?? _sharedDeferredPushQueue {
     WidgetsBinding.instance.addObserver(this);
     _profileGate.addListener(_onProfileGateChanged);
     _deferredPushQueue.transferAllTo(_pushQueue);
@@ -66,14 +77,17 @@ class GuardianLinkBootstrap with WidgetsBindingObserver {
   final List<GuardianChildLink> _queue = [];
 
   /// Lokal noch als pending gespeicherte Links, die laut Server nicht mehr
-  /// offen sind. Sie werden für diese App-Sitzung ignoriert.
-  final Set<String> _staleLinkIds = {};
+  /// offen sind, mit dem Zeitpunkt der Anfrage.
+  final Map<String, DateTime?> _staleLinks = {};
+  Timer? _remoteCheckRetry;
   bool _processing = false;
+  bool _processAgain = false;
   bool _dialogOpen = false;
   int _navigatorRetryCount = 0;
   bool _refreshInFlight = false;
 
   static const int _maxNavigatorRetryDelayMs = 5000;
+  static const Duration _remoteCheckRetryDelay = Duration(seconds: 15);
   static GuardianLinkBootstrap? _instance;
   static final GuardianLinkPushQueue _sharedDeferredPushQueue =
       GuardianLinkPushQueue();
@@ -188,26 +202,35 @@ class GuardianLinkBootstrap with WidgetsBindingObserver {
     final merged = mergePendingGuardianLinks(
       _queue,
       incoming,
-      ignoredIds: _staleLinkIds,
+      staleLinks: _staleLinks,
     );
     _queue
       ..clear()
       ..addAll(merged);
   }
 
-  void _discardStaleLink(String linkId) {
-    _staleLinkIds.add(linkId);
-    _queue.removeWhere((l) => l.id == linkId);
-    _pushQueue.remove(linkId);
+  void _discardStaleLink(GuardianChildLink link) {
+    _staleLinks[link.id] = link.createdAt;
+    _queue.removeWhere((l) => l.id == link.id);
+    _pushQueue.remove(link.id);
   }
 
   Future<void> _processQueue() async {
-    if (_dialogOpen || _processing) return;
+    if (_dialogOpen) return;
+    if (_processing) {
+      _processAgain = true;
+      return;
+    }
     _processing = true;
     try {
       await _processQueueStep();
     } finally {
       _processing = false;
+      // Während der Server-Prüfung eingegangene Anfragen nicht verlieren.
+      if (_processAgain) {
+        _processAgain = false;
+        if (_hasWork()) unawaited(_processQueue());
+      }
     }
   }
 
@@ -247,7 +270,7 @@ class GuardianLinkBootstrap with WidgetsBindingObserver {
     // eine Antwort auf eine nicht mehr existierende Anfrage immer fehlschlägt.
     final remoteState = await _guardianLinks.checkLinkRemoteState(link.id);
     if (remoteState == GuardianLinkRemoteState.gone) {
-      _discardStaleLink(link.id);
+      _discardStaleLink(link);
       if (_hasWork()) {
         unawaited(
           Future<void>.delayed(
@@ -256,6 +279,11 @@ class GuardianLinkBootstrap with WidgetsBindingObserver {
           ),
         );
       }
+      return;
+    }
+    if (remoteState == GuardianLinkRemoteState.unknown) {
+      // Ohne Server lässt sich die Anfrage nicht beantworten: später erneut.
+      _scheduleRemoteCheckRetry();
       return;
     }
 
@@ -293,12 +321,8 @@ class GuardianLinkBootstrap with WidgetsBindingObserver {
       if (toastContext == null || !toastContext.mounted) return;
       showAppToast(
         toastContext,
-        result.accept!
-            ? 'Verknüpfung bestätigt.'
-            : 'Verknüpfung abgelehnt.',
-        kind: result.accept!
-            ? AppToastKind.success
-            : AppToastKind.info,
+        result.accept! ? 'Verknüpfung bestätigt.' : 'Verknüpfung abgelehnt.',
+        kind: result.accept! ? AppToastKind.success : AppToastKind.info,
       );
 
       _queue.removeWhere((l) => l.id == linkForDialog.id);
@@ -332,11 +356,13 @@ class GuardianLinkBootstrap with WidgetsBindingObserver {
       _maxNavigatorRetryDelayMs,
     );
     unawaited(
-      Future<void>.delayed(
-        Duration(milliseconds: delayMs),
-        _processQueue,
-      ),
+      Future<void>.delayed(Duration(milliseconds: delayMs), _processQueue),
     );
+  }
+
+  void _scheduleRemoteCheckRetry() {
+    _remoteCheckRetry?.cancel();
+    _remoteCheckRetry = Timer(_remoteCheckRetryDelay, _processQueue);
   }
 
   void _scheduleProcessRetry() {
@@ -347,10 +373,7 @@ class GuardianLinkBootstrap with WidgetsBindingObserver {
       _maxNavigatorRetryDelayMs,
     );
     unawaited(
-      Future<void>.delayed(
-        Duration(milliseconds: delayMs),
-        _processQueue,
-      ),
+      Future<void>.delayed(Duration(milliseconds: delayMs), _processQueue),
     );
   }
 
@@ -366,6 +389,7 @@ class GuardianLinkBootstrap with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _profileGate.removeListener(_onProfileGateChanged);
+    _remoteCheckRetry?.cancel();
     unawaited(_linksSub?.cancel());
     _linksSub = null;
   }

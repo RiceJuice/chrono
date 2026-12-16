@@ -6,12 +6,14 @@ GuardianChildLink _link({
   required String id,
   required String childId,
   String status = GuardianLinkStatus.pending,
+  DateTime? createdAt,
 }) {
   return GuardianChildLink(
     id: id,
     guardianId: 'guardian-$id',
     childId: childId,
     status: status,
+    createdAt: createdAt,
   );
 }
 
@@ -27,9 +29,7 @@ void main() {
     });
 
     test('vermeidet Duplikate und aktualisiert bestehende Einträge', () {
-      final existing = [
-        _link(id: 'link-1', childId: 'child-a'),
-      ];
+      final existing = [_link(id: 'link-1', childId: 'child-a')];
       final incoming = [
         _link(
           id: 'link-1',
@@ -71,20 +71,44 @@ void main() {
       expect(merged.map((link) => link.id), ['link-remote']);
     });
 
-    test('ignoriert verwaiste Links dauerhaft', () {
-      final existing = [_link(id: 'link-stale', childId: 'child-a')];
-      final incoming = [
-        _link(id: 'link-stale', childId: 'child-a'),
-        _link(id: 'link-2', childId: 'child-a'),
-      ];
-
+    test('ignoriert verwaiste Links', () {
+      final requestedAt = DateTime.utc(2026, 12, 1, 8);
       final merged = mergePendingGuardianLinks(
-        existing,
-        incoming,
-        ignoredIds: {'link-stale'},
+        [_link(id: 'link-stale', childId: 'child-a', createdAt: requestedAt)],
+        [
+          _link(id: 'link-stale', childId: 'child-a', createdAt: requestedAt),
+          _link(id: 'link-2', childId: 'child-a'),
+        ],
+        staleLinks: {'link-stale': requestedAt.toLocal()},
       );
 
       expect(merged.map((link) => link.id), ['link-2']);
+    });
+
+    test('ignoriert verwaiste Links ohne Anfragezeitpunkt', () {
+      final merged = mergePendingGuardianLinks(
+        const [],
+        [_link(id: 'link-stale', childId: 'child-a')],
+        staleLinks: {'link-stale': null},
+      );
+
+      expect(merged, isEmpty);
+    });
+
+    test('zeigt eine erneut gestellte Anfrage mit gleicher ID wieder an', () {
+      final merged = mergePendingGuardianLinks(
+        const [],
+        [
+          _link(
+            id: 'link-1',
+            childId: 'child-a',
+            createdAt: DateTime.utc(2026, 12, 2, 8),
+          ),
+        ],
+        staleLinks: {'link-1': DateTime.utc(2026, 12, 1, 8)},
+      );
+
+      expect(merged.map((link) => link.id), ['link-1']);
     });
   });
 }
