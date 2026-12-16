@@ -13,13 +13,11 @@ import 'package:chronoapp/features/school_assessments/domain/school_assessment_l
 import 'package:chronoapp/features/school_assessments/presentation/providers/school_assessment_providers.dart';
 import 'package:chronoapp/features/homework/presentation/widgets/homework_lesson_pending_hint.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/lesson_assessment_create_section.dart';
+import 'package:chronoapp/features/calendar/presentation/theme/calendar_presentation_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-enum BottomModalTextLayout {
-  standard,
-  event,
-}
+enum BottomModalTextLayout { standard, event }
 
 /// Welcher Abschnitt des Event-Textblocks gerendert wird (Sliver-Layout).
 enum BottomModalEventTextPart {
@@ -178,7 +176,9 @@ class _EventBottomModalTextContent extends ConsumerWidget {
                 );
               },
               loading: () => const Padding(
-                padding: EdgeInsets.only(top: EventBottomModalTypography.gapSection),
+                padding: EdgeInsets.only(
+                  top: EventBottomModalTypography.gapSection,
+                ),
                 child: SizedBox(
                   height: 40,
                   child: Center(
@@ -290,22 +290,14 @@ class _EventInlineInfoRow extends StatelessWidget {
           ),
         ),
         const SizedBox(width: EventBottomModalTypography.inlineInfoIconGap),
-        Expanded(
-          child: Text(
-            text,
-            style: textStyle,
-          ),
-        ),
+        Expanded(child: Text(text, style: textStyle)),
       ],
     );
   }
 }
 
 class _StandardBottomModalTextContent extends ConsumerWidget {
-  const _StandardBottomModalTextContent({
-    required this.entry,
-    this.titleStyle,
-  });
+  const _StandardBottomModalTextContent({required this.entry, this.titleStyle});
 
   final CalendarEntry entry;
   final TextStyle? titleStyle;
@@ -347,7 +339,12 @@ class _StandardBottomModalTextContent extends ConsumerWidget {
         : null;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(AppSpacing.l, _kContentTop, AppSpacing.l, 0),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.l,
+        _kContentTop,
+        AppSpacing.l,
+        0,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -363,10 +360,16 @@ class _StandardBottomModalTextContent extends ConsumerWidget {
             ),
             const SizedBox(height: AppSpacing.s),
           ],
-          Text(
-            lessonTitle,
-            style: titleStyle ?? theme.textTheme.titleLarge,
-          ),
+          Text(lessonTitle, style: titleStyle ?? theme.textTheme.titleLarge),
+          if (assessment != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              entry.eventName,
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: CalendarPresentationTheme.assessmentTextColor(context),
+              ),
+            ),
+          ],
           const SizedBox(height: AppSpacing.m),
           Text(
             '${AppDateTime.formatLocalHourMinute(entry.startTime)} – '

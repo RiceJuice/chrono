@@ -41,6 +41,17 @@ class CalendarPresentationTheme {
     return Color.alphaBlend(overlay, base);
   }
 
+  /// Hervorgehobener Text eines Schultermins (Fach oder Art) auf der Karte.
+  ///
+  /// Das Marken-Beige ist auf hellen Kartenflächen nicht lesbar, dort gilt die
+  /// normale Textfarbe.
+  static Color assessmentTextColor(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return scheme.brightness == Brightness.dark
+        ? scheme.primary
+        : scheme.onSurface;
+  }
+
   /// Hintergrundfarbe für die farbigen Kalender-Karten über einer neutralen Surface.
   ///
   /// Motivation: In Dark-Mode wirken fixe Alpha-Overlays mit Akzentfarben oft

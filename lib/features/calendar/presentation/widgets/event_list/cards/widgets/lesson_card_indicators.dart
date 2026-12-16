@@ -1,5 +1,6 @@
 import 'package:chronoapp/core/theme/theme_tokens.dart';
 import 'package:chronoapp/features/school_assessments/domain/models/school_assessment_kind.dart';
+import 'package:chronoapp/features/calendar/presentation/theme/calendar_presentation_theme.dart';
 import 'package:flutter/material.dart';
 
 /// Kompakte Pill mit Icon (optional Zähler) — z. B. oben rechts im Wochenraster.
@@ -53,11 +54,11 @@ class LessonCardIndicatorChip extends StatelessWidget {
               Text(
                 '$count',
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 10,
-                      height: 1,
-                    ),
+                  color: scheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 10,
+                  height: 1,
+                ),
               ),
             ],
           ],
@@ -76,12 +77,16 @@ class LessonCardIndicatorsBox extends StatelessWidget {
     super.key,
     this.homeworkCount = 0,
     this.assessmentKind,
+    this.assessmentLabel,
     this.previewAssessmentKind,
     this.compact = false,
   });
 
   final int homeworkCount;
   final SchoolAssessmentKind? assessmentKind;
+
+  /// Text neben dem Termin-Icon statt der Art (z. B. das Fach).
+  final String? assessmentLabel;
   final SchoolAssessmentKind? previewAssessmentKind;
 
   /// Kompakt: nur Icons in einer Pill (Wochenraster-Ecke).
@@ -108,6 +113,7 @@ class LessonCardIndicatorsBox extends StatelessWidget {
     return _InlineIndicatorsRow(
       homeworkCount: homeworkCount,
       assessmentKind: assessmentKind,
+      assessmentLabel: assessmentLabel,
       previewAssessmentKind: previewAssessmentKind,
     );
   }
@@ -130,11 +136,13 @@ class _CompactIndicatorsRow extends StatelessWidget {
     final icons = <Widget>[];
 
     if (homeworkCount > 0) {
-      icons.add(_compactIcon(
-        context,
-        icon: Icons.assignment_outlined,
-        count: homeworkCount > 1 ? homeworkCount : null,
-      ));
+      icons.add(
+        _compactIcon(
+          context,
+          icon: Icons.assignment_outlined,
+          count: homeworkCount > 1 ? homeworkCount : null,
+        ),
+      );
     }
 
     if (previewAssessmentKind != null && assessmentKind == null) {
@@ -154,11 +162,7 @@ class _CompactIndicatorsRow extends StatelessWidget {
       icons.add(
         Tooltip(
           message: assessmentKind!.label,
-          child: Icon(
-            assessmentKind!.icon,
-            size: 11,
-            color: scheme.primary,
-          ),
+          child: Icon(assessmentKind!.icon, size: 11, color: scheme.primary),
         ),
       );
     }
@@ -207,11 +211,11 @@ class _CompactIndicatorsRow extends StatelessWidget {
           Text(
             '$count',
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 10,
-                  height: 1,
-                ),
+              color: scheme.onSurfaceVariant,
+              fontWeight: FontWeight.w700,
+              fontSize: 10,
+              height: 1,
+            ),
           ),
         ],
       ],
@@ -223,11 +227,13 @@ class _InlineIndicatorsRow extends StatelessWidget {
   const _InlineIndicatorsRow({
     required this.homeworkCount,
     required this.assessmentKind,
+    required this.assessmentLabel,
     required this.previewAssessmentKind,
   });
 
   final int homeworkCount;
   final SchoolAssessmentKind? assessmentKind;
+  final String? assessmentLabel;
   final SchoolAssessmentKind? previewAssessmentKind;
 
   static const _textHeight = TextHeightBehavior(
@@ -272,9 +278,9 @@ class _InlineIndicatorsRow extends StatelessWidget {
         _iconLabelSegment(
           context,
           icon: assessmentKind!.icon,
-          label: assessmentKind!.label,
-          iconColor: scheme.primary,
-          textColor: scheme.primary,
+          label: assessmentLabel ?? assessmentKind!.label,
+          iconColor: CalendarPresentationTheme.assessmentTextColor(context),
+          textColor: CalendarPresentationTheme.assessmentTextColor(context),
         ),
       );
     }

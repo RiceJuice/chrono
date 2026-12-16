@@ -5,6 +5,7 @@ import 'package:chronoapp/features/calendar/presentation/helpers/lesson_week_gri
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/lesson_card_indicators.dart';
 import 'package:chronoapp/core/database/backend_enums.dart';
 import 'package:chronoapp/features/school_assessments/domain/models/school_assessment_kind.dart';
+import 'package:chronoapp/features/calendar/presentation/theme/calendar_presentation_theme.dart';
 import 'package:flutter/material.dart';
 
 const _cardTextHeightTight = TextHeightBehavior(
@@ -13,14 +14,20 @@ const _cardTextHeightTight = TextHeightBehavior(
 );
 
 /// Layout-Entscheidungen für kompakte Wochenraster-Karten (kein Overflow).
-({int titleMaxLines, bool showTimeRange}) resolveCalendarCompactTextLayout({
+({int titleMaxLines, bool showTimeRange, bool showSubtitle})
+resolveCalendarCompactTextLayout({
   required BoxConstraints constraints,
   required bool wantTimeRange,
   required bool hasChoirLine,
+  bool hasSubtitle = false,
   double titleFontSize = 16,
 }) {
   if (!constraints.hasBoundedHeight || !constraints.maxHeight.isFinite) {
-    return (titleMaxLines: 2, showTimeRange: wantTimeRange);
+    return (
+      titleMaxLines: 2,
+      showTimeRange: wantTimeRange,
+      showSubtitle: hasSubtitle,
+    );
   }
 
   final maxH = constraints.maxHeight;
@@ -28,21 +35,31 @@ const _cardTextHeightTight = TextHeightBehavior(
   final lineH = titleFontSize + 2.0;
   const timeBlock = 3.0 + 16.0;
 
+  const subtitleBlock = 2.0 + 14.0;
+
+  // Die Unterzeile hat Vorrang vor der zweiten Titelzeile und der Uhrzeit.
+  if (hasSubtitle && choirH + lineH + subtitleBlock <= maxH) {
+    final titleMaxLines = choirH + lineH * 2 + subtitleBlock <= maxH ? 2 : 1;
+    final used = choirH + lineH * titleMaxLines + subtitleBlock;
+    return (
+      titleMaxLines: titleMaxLines,
+      showTimeRange: wantTimeRange && used + timeBlock <= maxH,
+      showSubtitle: true,
+    );
+  }
+
   final oneLineAndTime = choirH + lineH + timeBlock;
   final twoLines = choirH + lineH * 2;
   final twoLinesAndTime = twoLines + timeBlock;
 
   if (twoLines <= maxH) {
     final showTime = wantTimeRange && twoLinesAndTime <= maxH;
-    return (titleMaxLines: 2, showTimeRange: showTime);
+    return (titleMaxLines: 2, showTimeRange: showTime, showSubtitle: false);
   }
   if (oneLineAndTime <= maxH && wantTimeRange) {
-    return (titleMaxLines: 1, showTimeRange: true);
+    return (titleMaxLines: 1, showTimeRange: true, showSubtitle: false);
   }
-  if (choirH + lineH <= maxH) {
-    return (titleMaxLines: 1, showTimeRange: false);
-  }
-  return (titleMaxLines: 1, showTimeRange: false);
+  return (titleMaxLines: 1, showTimeRange: false, showSubtitle: false);
 }
 
 /// Ob die Uhrzeit-Zeile bei begrenzter Kartenhöhe Platz hat (vermeidet Overflow).
@@ -85,7 +102,7 @@ class CalendarCompactCardText extends StatelessWidget {
     this.showChoirAboveTitle = false,
     this.titleFontSize,
     this.titleFontWeight,
-    this.titleOverride,
+    this.subtitle,
   });
 
   final CalendarEntry entry;
@@ -95,7 +112,9 @@ class CalendarCompactCardText extends StatelessWidget {
   final bool showChoirAboveTitle;
   final double? titleFontSize;
   final FontWeight? titleFontWeight;
-  final String? titleOverride;
+
+  /// Kleine Zeile unter dem Titel (z. B. Art des Schultermins).
+  final String? subtitle;
 
   @override
   Widget build(BuildContext context) {
@@ -107,6 +126,7 @@ class CalendarCompactCardText extends StatelessWidget {
           wantTimeRange: wantInlineTimeRange,
           hasChoirLine:
               showChoirAboveTitle && entry.choir != BackendChoir.unknown,
+          hasSubtitle: subtitle != null,
           titleFontSize: fontSize,
         );
         return ConstrainedBox(
@@ -122,7 +142,7 @@ class CalendarCompactCardText extends StatelessWidget {
               compact: true,
               compactTitleMaxLines: layout.titleMaxLines,
               showInlineTimeRange: layout.showTimeRange,
-              titleOverride: titleOverride,
+              compactSubtitle: layout.showSubtitle ? subtitle : null,
             ),
           ),
         );
@@ -237,7 +257,8 @@ class CalendarEntryLocationRow extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             textHeightBehavior: _cardTextHeightTight,
-            style: textStyle ??
+            style:
+                textStyle ??
                 theme.textTheme.bodySmall?.copyWith(
                   color: subtitleColor,
                   fontWeight: FontWeight.w300,
@@ -268,6 +289,7 @@ class TextContent extends StatelessWidget {
     this.assessmentKind,
     this.previewAssessmentKind,
     this.titleOverride,
+    this.compactSubtitle,
   });
 
   final CalendarEntry entry;
@@ -299,6 +321,9 @@ class TextContent extends StatelessWidget {
   /// Ersetzt den Karten-Titel (z. B. Schulaufgabe statt Fachname).
   final String? titleOverride;
 
+  /// Nur im Kompaktmodus: kleine Zeile direkt unter dem Titel.
+  final String? compactSubtitle;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -309,16 +334,19 @@ class TextContent extends StatelessWidget {
     final hasDescription = !compact && trimmedDescription.isNotEmpty;
     final trimmedLocation = (entry.location ?? '').trim();
     final preferLocationOnCard = entry.type == CalendarEntryType.event;
-    final showLocationSubtitle = !compact &&
+    final showLocationSubtitle =
+        !compact &&
         trimmedLocation.isNotEmpty &&
         (preferLocationOnCard || !hasDescription);
-    final showDescriptionSubtitle = !compact &&
+    final showDescriptionSubtitle =
+        !compact &&
         hasDescription &&
         !(preferLocationOnCard && trimmedLocation.isNotEmpty);
-    final subtitleColor =
-        secondaryTextColor ?? theme.colorScheme.onSurface;
-    final title = titleOverride ?? calendarEntryCardTitle(entry, compact: compact);
-    final showIndicatorsRow = !compact &&
+    final subtitleColor = secondaryTextColor ?? theme.colorScheme.onSurface;
+    final title =
+        titleOverride ?? calendarEntryCardTitle(entry, compact: compact);
+    final showIndicatorsRow =
+        !compact &&
         entry.type == CalendarEntryType.lesson &&
         (openHomeworkCount > 0 ||
             assessmentKind != null ||
@@ -353,13 +381,39 @@ class TextContent extends StatelessWidget {
             height: compact ? 0.95 : 1,
             fontWeight: titleFontWeight ?? FontWeight.w400,
             fontSize: effectiveTitleFontSize,
+            // Fette Fachnamen passen so auch in schmale Wochenspalten.
+            letterSpacing: compactSubtitle != null ? 0 : null,
           ),
         ),
+        if (compactSubtitle != null) ...[
+          const SizedBox(height: 2),
+          // Lange Arten wie „Stegreifaufgabe“ in schmalen Spalten verkleinern
+          // statt abschneiden.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              compactSubtitle!,
+              maxLines: 1,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: CalendarPresentationTheme.assessmentTextColor(context),
+                fontWeight: FontWeight.w600,
+                fontSize: 11,
+                height: 1.15,
+                letterSpacing: 0,
+              ),
+            ),
+          ),
+        ],
         if (showIndicatorsRow) ...[
           const SizedBox(height: AppSpacing.xs),
           LessonCardIndicatorsBox(
             homeworkCount: openHomeworkCount,
             assessmentKind: assessmentKind,
+            // Nennt der Titel schon die Art, steht hier das Fach.
+            assessmentLabel: titleOverride == null
+                ? null
+                : calendarEntryCardTitle(entry, compact: false),
             previewAssessmentKind: previewAssessmentKind,
           ),
         ],

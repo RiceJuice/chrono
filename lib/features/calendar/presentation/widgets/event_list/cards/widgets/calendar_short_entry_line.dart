@@ -26,7 +26,7 @@ class CalendarShortEntryLine extends StatelessWidget {
     required this.primaryTextColor,
     required this.secondaryTextColor,
     this.indicatorColor,
-    this.titleOverride,
+    this.subtitle,
   });
 
   static const EdgeInsets padding = EdgeInsets.symmetric(
@@ -41,12 +41,17 @@ class CalendarShortEntryLine extends StatelessWidget {
   final Color primaryTextColor;
   final Color secondaryTextColor;
   final Color? indicatorColor;
-  final String? titleOverride;
+
+  /// Zusatz hinter dem Titel (z. B. Art des Schultermins).
+  final String? subtitle;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final title = titleOverride ?? calendarEntryCardTitle(entry, compact: true);
+    final title = [
+      calendarEntryCardTitle(entry, compact: true),
+      ?subtitle,
+    ].join(' · ');
     final time = AppDateTime.formatLocalHourMinute(entry.startTime);
     final titleStyle = theme.textTheme.bodyMedium?.copyWith(
       color: primaryTextColor,

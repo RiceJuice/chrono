@@ -57,15 +57,16 @@ class LessionCard extends ConsumerWidget {
         ? null
         : ref.watch(schoolAssessmentForLessonKeyProvider(assessmentLookupKey));
     final previewAssessment = assessment == null && assessmentLookupKey != null
-        ? ref.watch(schoolAssessmentPreviewForLessonKeyProvider(assessmentLookupKey))
+        ? ref.watch(
+            schoolAssessmentPreviewForLessonKeyProvider(assessmentLookupKey),
+          )
         : null;
 
     final homeworkCount = openTasks.length;
-    final showCornerIndicators = !modalHeaderPreview &&
+    final showCornerIndicators =
+        !modalHeaderPreview &&
         weekGridCompact &&
-        (homeworkCount > 0 ||
-            assessment != null ||
-            previewAssessment != null);
+        (homeworkCount > 0 || previewAssessment != null);
 
     final titleOverride = assessment?.kind.label;
 
@@ -106,7 +107,6 @@ class LessionCard extends ConsumerWidget {
             right: 4,
             child: LessonCardIndicatorsBox(
               homeworkCount: homeworkCount,
-              assessmentKind: assessment?.kind,
               previewAssessmentKind: previewAssessment?.kind,
               compact: true,
             ),

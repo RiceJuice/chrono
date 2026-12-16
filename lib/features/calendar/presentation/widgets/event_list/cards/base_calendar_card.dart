@@ -48,7 +48,8 @@ class BaseCalendarCard extends StatelessWidget {
   /// Offene Hausaufgaben für diese Stunde (Tageslisten-Karten).
   final int openHomeworkCount;
 
-  /// Ersetzt den Karten-Titel (z. B. Schulaufgabe statt Fachname).
+  /// Ersetzt den Karten-Titel (z. B. Schulaufgabe statt Fachname). Im
+  /// Wochenraster bleibt der Fachname Titel, die Art steht darunter.
   final String? titleOverride;
 
   /// Schultermin direkt in dieser Stunde.
@@ -211,7 +212,7 @@ class BaseCalendarCard extends StatelessWidget {
                     primaryTextColor: style.primaryTextColor,
                     secondaryTextColor: style.secondaryTextColor,
                     indicatorColor: leadingIndicatorColor,
-                    titleOverride: titleOverride,
+                    subtitle: assessmentKind?.label,
                   )
                 : Padding(
                     padding: contentPadding,
@@ -238,7 +239,7 @@ class BaseCalendarCard extends StatelessWidget {
                               showChoirAboveTitle: showChoirAboveTitle,
                               titleFontSize: titleFontSize,
                               titleFontWeight: titleFontWeight,
-                              titleOverride: titleOverride,
+                              subtitle: assessmentKind?.label,
                             ),
                           ),
                         ),
