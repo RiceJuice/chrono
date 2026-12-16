@@ -12,7 +12,6 @@ import 'package:chronoapp/features/school_assessments/domain/models/school_asses
 import 'package:chronoapp/features/school_assessments/domain/school_assessment_lesson_lookup.dart';
 import 'package:chronoapp/features/school_assessments/presentation/providers/school_assessment_providers.dart';
 import 'package:chronoapp/features/homework/presentation/widgets/homework_lesson_pending_hint.dart';
-import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/lesson_assessment_create_section.dart';
 import 'package:chronoapp/features/calendar/presentation/theme/calendar_presentation_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -402,7 +401,6 @@ class _StandardBottomModalTextContent extends ConsumerWidget {
               entry: entry,
               accentColor: resolveCalendarEntryAccent(ref, entry),
             ),
-            LessonAssessmentCreateSection(entry: entry),
           ],
           if (descriptionText.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.l),
