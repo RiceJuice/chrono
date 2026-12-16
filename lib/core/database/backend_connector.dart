@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:chronoapp/core/push/push_notification_service.dart';
+import 'package:chronoapp/core/widgets/app_dialog.dart';
 import 'package:chronoapp/core/widgets/app_toast.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -8,7 +9,9 @@ import 'package:powersync/powersync.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'calendar_events_debug_log.dart';
+import 'local_account_data.dart';
 import 'postgres_enum_array_codec.dart';
+import 'powersync_auth_binding.dart';
 import 'powersync_config.dart';
 import 'powersync_schema.dart';
 
@@ -70,9 +73,7 @@ class BackendConnector extends PowerSyncBackendConnector {
     if (transaction == null) return;
 
     if (kDebugMode) {
-      debugPrint(
-        '[CalendarSync] uploadData: ${transaction.crud.length} op(s)',
-      );
+      debugPrint('[CalendarSync] uploadData: ${transaction.crud.length} op(s)');
     }
 
     try {
@@ -122,10 +123,7 @@ class BackendConnector extends PowerSyncBackendConnector {
     }
   }
 
-  Future<String?> _applyCrudOp(
-    CrudEntry op,
-    PowerSyncDatabase database,
-  ) async {
+  Future<String?> _applyCrudOp(CrudEntry op, PowerSyncDatabase database) async {
     final table = supabase.from(op.table);
 
     switch (op.op) {
@@ -133,21 +131,12 @@ class BackendConnector extends PowerSyncBackendConnector {
         final data = Map<String, dynamic>.from(op.opData ?? {});
         _normalizeCalendarPayloadForUpload(op.table, data);
         data['id'] = op.id;
-        logCalendarEventUploadOp(
-          op.op,
-          op.table,
-          op.id,
-          data['event_name'],
-        );
+        logCalendarEventUploadOp(op.op, op.table, op.id, data['event_name']);
         if (op.table == kHomeworkContributionsTable) {
           return _upsertHomeworkContribution(table, op, data);
         }
         final inserted = await table.upsert(data).select('id');
-        _ensureRowsAffected(
-          op: op,
-          rows: inserted,
-          action: 'upsert',
-        );
+        _ensureRowsAffected(op: op, rows: inserted, action: 'upsert');
         return null;
       case UpdateType.patch:
         final patch = Map<String, dynamic>.from(op.opData ?? {});
@@ -162,20 +151,12 @@ class BackendConnector extends PowerSyncBackendConnector {
           return null;
         }
         final updated = await table.update(patch).eq('id', op.id).select('id');
-        _ensureRowsAffected(
-          op: op,
-          rows: updated,
-          action: 'update',
-        );
+        _ensureRowsAffected(op: op, rows: updated, action: 'update');
         return null;
       case UpdateType.delete:
         logCalendarEventUploadOp(op.op, op.table, op.id, null);
         final deleted = await table.delete().eq('id', op.id).select('id');
-        _ensureRowsAffected(
-          op: op,
-          rows: deleted,
-          action: 'delete',
-        );
+        _ensureRowsAffected(op: op, rows: deleted, action: 'delete');
         return null;
     }
   }
@@ -298,8 +279,9 @@ class BackendConnector extends PowerSyncBackendConnector {
         data['voices'] = PostgresEnumArrayCodec.toSupabaseArray(data['voices']);
       }
       if (data.containsKey('image_paths')) {
-        data['image_paths'] =
-            PostgresEnumArrayCodec.toSupabaseArray(data['image_paths']);
+        data['image_paths'] = PostgresEnumArrayCodec.toSupabaseArray(
+          data['image_paths'],
+        );
       }
       return;
     }
@@ -336,11 +318,13 @@ class BackendConnector extends PowerSyncBackendConnector {
       }
       if (table == kHomeworkContributionsTable &&
           data.containsKey('fragment_hashes')) {
-        data['fragment_hashes'] =
-            PostgresEnumArrayCodec.toSupabaseArray(data['fragment_hashes']);
+        data['fragment_hashes'] = PostgresEnumArrayCodec.toSupabaseArray(
+          data['fragment_hashes'],
+        );
       }
       if (table == kHomeworkTasksTable && data.containsKey('is_completed')) {
-        data['is_completed'] = data['is_completed'] == true ||
+        data['is_completed'] =
+            data['is_completed'] == true ||
             data['is_completed'] == 1 ||
             data['is_completed'] == '1';
       }
@@ -348,10 +332,13 @@ class BackendConnector extends PowerSyncBackendConnector {
     }
     if (table == kHomeworkSyntaxSuggestionsTable) {
       if (data.containsKey('aliases')) {
-        data['aliases'] = PostgresEnumArrayCodec.toSupabaseArray(data['aliases']);
+        data['aliases'] = PostgresEnumArrayCodec.toSupabaseArray(
+          data['aliases'],
+        );
       }
       if (data.containsKey('is_global')) {
-        data['is_global'] = data['is_global'] == true ||
+        data['is_global'] =
+            data['is_global'] == true ||
             data['is_global'] == 1 ||
             data['is_global'] == '1';
       }
@@ -384,11 +371,34 @@ class BackendConnector extends PowerSyncBackendConnector {
     );
   }
 
-  static Future<void> logout(BuildContext context) async {
+  static const Duration _logoutUploadGrace = Duration(seconds: 3);
+  static bool _logoutRunning = false;
+
+  /// Meldet ab; [PowerSyncAuthBinding] leert danach die lokalen Daten. Nicht
+  /// übertragene Änderungen gehen dabei verloren, deshalb wird vorher gefragt.
+  static Future<void> logout(BuildContext context, PowerSyncDatabase db) async {
+    if (_logoutRunning) return;
+    _logoutRunning = true;
     try {
+      if (await _hasUnsentChanges(db)) {
+        if (!context.mounted) return;
+        final confirmed = await showAppConfirmDialog(
+          context: context,
+          title: 'Änderungen nicht übertragen',
+          message:
+              'Einige Änderungen wurden noch nicht übertragen und gehen beim '
+              'Abmelden verloren. Verbinde dich mit dem Internet, um sie zu '
+              'behalten.',
+          confirmLabel: 'Trotzdem abmelden',
+          confirmRole: AppDialogActionRole.destructive,
+        );
+        if (!confirmed) return;
+      }
       await PushNotificationService().clearTokenOnLogout();
+      PowerSyncAuthBinding.discardPendingOnNextSignOut();
       await Supabase.instance.client.auth.signOut();
     } catch (error) {
+      PowerSyncAuthBinding.keepPendingOnNextSignOut();
       if (context.mounted) {
         showAppToast(
           context,
@@ -396,6 +406,23 @@ class BackendConnector extends PowerSyncBackendConnector {
           kind: AppToastKind.error,
         );
       }
+    } finally {
+      _logoutRunning = false;
+    }
+  }
+
+  /// Gibt einem laufenden Upload kurz Zeit, bevor nachgefragt wird.
+  static Future<bool> _hasUnsentChanges(PowerSyncDatabase db) async {
+    try {
+      final deadline = DateTime.now().add(_logoutUploadGrace);
+      while (await LocalAccountData.hasPendingUploads(db)) {
+        if (!db.connected || DateTime.now().isAfter(deadline)) return true;
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
+      return false;
+    } catch (_) {
+      // Abmelden muss auch mit defekter lokaler Datenbank möglich sein.
+      return false;
     }
   }
 }

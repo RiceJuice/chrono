@@ -113,8 +113,10 @@ class ScheduleLiveActivityService {
     }
   }
 
+  /// Braucht kein [init]: Reste eines abgemeldeten Kontos müssen auch beim
+  /// Start ohne Session verschwinden.
   Future<void> endAll() async {
-    if (!supportsLiveActivities || !_initialized) return;
+    if (!supportsLiveActivities) return;
     try {
       await _plugin.endAllActivities();
     } catch (_) {}

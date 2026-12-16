@@ -42,7 +42,7 @@ class TimetableLiveActivityCoordinator {
   ProviderSubscription<CalendarFiltersState>? _filterSub;
   bool _running = false;
   bool _disposed = false;
-  bool _syncRunning = false;
+  Future<void>? _activeSync;
   bool _syncAgain = false;
 
   bool get isRunning => _running;
@@ -69,18 +69,21 @@ class TimetableLiveActivityCoordinator {
   /// Sofortiger Abgleich, z. B. nach App-Resume.
   Future<void> refreshNow() async {
     if (!_running) return;
-    if (_syncRunning) {
+    if (_activeSync != null) {
       _syncAgain = true;
       return;
     }
-    _syncRunning = true;
+    await (_activeSync = _syncUntilSettled());
+  }
+
+  Future<void> _syncUntilSettled() async {
     try {
       do {
         _syncAgain = false;
         await _sync();
       } while (_syncAgain && _running);
     } finally {
-      _syncRunning = false;
+      _activeSync = null;
     }
   }
 
@@ -90,18 +93,39 @@ class TimetableLiveActivityCoordinator {
     await refreshNow();
   }
 
+  /// Nach dem Abmelden: Stundenplan des bisherigen Kontos vom Sperrbildschirm
+  /// nehmen. [start] kann danach für das nächste Konto erneut laufen.
+  Future<void> stopAndEndAll() async {
+    if (!_running) return;
+    await _stop();
+    try {
+      await _activeSync;
+    } catch (_) {
+      // Ein fehlgeschlagener Abgleich ändert nichts am Beenden.
+    }
+    if (_running) return;
+    await _service.endAll();
+    _activeCustomId = null;
+    _lastFingerprint = null;
+  }
+
   Future<void> dispose() async {
     _disposed = true;
-    _running = false;
     if (identical(instance, this)) instance = null;
+    await _stop();
+  }
+
+  Future<void> _stop() async {
+    _running = false;
     _boundaryTimer?.cancel();
     _changeTimer?.cancel();
-    await _dbSub?.cancel();
     _filterSub?.close();
+    final dbSub = _dbSub;
     _boundaryTimer = null;
     _changeTimer = null;
     _dbSub = null;
     _filterSub = null;
+    await dbSub?.cancel();
   }
 
   void _syncSoon() {
@@ -113,8 +137,8 @@ class TimetableLiveActivityCoordinator {
     final now = DateTime.now();
     final today = AppDateTime.localDay(now);
     final entries = await _dataSource.entriesForDay(today);
-    // Nach dem await kann dispose() gelaufen sein; dann ist der Ref ungueltig.
-    if (_disposed) return;
+    // Nach dem await kann dispose() oder stopAndEndAll() gelaufen sein.
+    if (!_running) return;
     final filters = _ref.read(calendarFiltersProvider);
 
     final snapshot = TimetableLiveActivityResolver.resolve(
@@ -130,7 +154,7 @@ class TimetableLiveActivityCoordinator {
           _activeCustomId == snapshot.customId &&
           _lastFingerprint == snapshot.contentFingerprint;
       if (!unchanged && await _service.areActivitiesEnabled()) {
-        if (_disposed) return;
+        if (!_running) return;
         await _service.createOrUpdate(snapshot);
         _activeCustomId = snapshot.customId;
         _lastFingerprint = snapshot.contentFingerprint;

@@ -1,3 +1,4 @@
+import 'package:chronoapp/core/database/powersync_auth_binding.dart';
 import 'package:chronoapp/core/database/school_subject_choices_cache.dart';
 import 'package:chronoapp/core/auth/auth_redirect_config.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -371,6 +372,7 @@ class AuthRepository {
         throw AuthRepositoryException(_mapDeleteAccountError(message));
       }
 
+      PowerSyncAuthBinding.discardPendingOnNextSignOut();
       try {
         await _client.auth.signOut();
       } catch (_) {

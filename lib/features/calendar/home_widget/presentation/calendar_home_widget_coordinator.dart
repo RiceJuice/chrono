@@ -16,9 +16,9 @@ class CalendarHomeWidgetCoordinator {
     required CalendarHomeWidgetService service,
     required PowerSyncDatabase db,
     required Ref ref,
-  })  : _service = service,
-        _db = db,
-        _ref = ref;
+  }) : _service = service,
+       _db = db,
+       _ref = ref;
 
   final CalendarHomeWidgetService _service;
   final PowerSyncDatabase _db;
@@ -28,7 +28,7 @@ class CalendarHomeWidgetCoordinator {
   ProviderSubscription<CalendarFiltersState>? _filtersSub;
   Timer? _midnightTimer;
   bool _running = false;
-  bool _refreshRunning = false;
+  Future<void>? _activeRefresh;
   bool _refreshAgain = false;
 
   bool get isRunning => _running;
@@ -40,10 +40,7 @@ class CalendarHomeWidgetCoordinator {
     _dbSub = _db
         .watch(
           'SELECT id FROM $kCalendarEventsTable LIMIT 1',
-          triggerOnTables: const {
-            kCalendarEventsTable,
-            kCalendarSeriesTable,
-          },
+          triggerOnTables: const {kCalendarEventsTable, kCalendarSeriesTable},
         )
         .listen((_) {
           unawaited(refreshNow());
@@ -60,42 +57,52 @@ class CalendarHomeWidgetCoordinator {
 
   Future<void> dispose() async {
     _running = false;
-    await _dbSub?.cancel();
-    _dbSub = null;
     _filtersSub?.close();
     _filtersSub = null;
     _midnightTimer?.cancel();
     _midnightTimer = null;
+    final dbSub = _dbSub;
+    _dbSub = null;
+    await dbSub?.cancel();
+  }
+
+  /// Nach dem Abmelden: keine Termine des bisherigen Kontos mehr anzeigen.
+  Future<void> stopAndClear() async {
+    await dispose();
+    // Ein laufendes Rendern würde die alten Termine sonst erneut ablegen.
+    await _activeRefresh;
+    if (_running) return;
+    await CalendarHomeWidgetService.clearWidget();
   }
 
   Future<void> refreshNow() async {
     if (!_running) return;
-    if (_refreshRunning) {
+    if (_activeRefresh != null) {
       _refreshAgain = true;
       return;
     }
-    _refreshRunning = true;
+    await (_activeRefresh = _refresh());
+  }
+
+  Future<void> _refresh() async {
     try {
       do {
         _refreshAgain = false;
         await _render();
-      } while (_refreshAgain);
+      } while (_refreshAgain && _running);
     } catch (e, st) {
       if (kDebugMode) {
         debugPrint('[HomeWidget] refresh failed: $e\n$st');
       }
     } finally {
-      _refreshRunning = false;
+      _activeRefresh = null;
     }
   }
 
   Future<void> _render() async {
     final targets = await _service.resolveRenderTargets();
 
-    await _service.renderAndUpdate(
-      container: _ref.container,
-      targets: targets,
-    );
+    await _service.renderAndUpdate(container: _ref.container, targets: targets);
   }
 
   void _scheduleMidnightRefresh() {

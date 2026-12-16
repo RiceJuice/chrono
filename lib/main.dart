@@ -11,6 +11,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:powersync/powersync.dart' hide Column;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'core/auth/auth_user_id_provider.dart';
 import 'core/auth/supabase_auth_deep_links.dart';
 import 'core/crash_reporting/crash_reporting.dart';
 import 'core/push/firebase_messaging_background.dart';
@@ -28,6 +29,8 @@ import 'core/startup/calendar_startup_state.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_mode_provider.dart';
 import 'features/calendar/presentation/providers/calendar_view_options.dart';
+import 'features/calendar/presentation/providers/filter/calendar/calendar_filters_provider.dart';
+import 'features/calendar/presentation/providers/filter/search/search_filters_provider.dart';
 import 'features/calendar/home_widget/presentation/calendar_home_widget_bootstrap.dart';
 import 'features/calendar/live_activity/presentation/schedule_live_activity_bootstrap.dart';
 import 'features/login/data/guardian_link_repository.dart';
@@ -231,6 +234,14 @@ class _MyAppState extends ConsumerState<MyApp> {
   @override
   void initState() {
     super.initState();
+    ref.listenManual(authUserIdProvider, (previous, next) {
+      final previousUserId = previous?.value;
+      if (previousUserId == null || previousUserId == next.value) return;
+      // Manuell gesetzte Filter gehören zum bisherigen Konto.
+      CalendarFilterStartupState.reset();
+      ref.invalidate(calendarFiltersProvider);
+      ref.invalidate(searchFiltersProvider);
+    });
     ScheduleLiveActivityBootstrap.start(
       profileGate: widget.profileGateNotifier,
       ref: ref,

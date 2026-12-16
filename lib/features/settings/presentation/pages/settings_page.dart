@@ -1,4 +1,5 @@
 import 'package:chronoapp/core/database/backend_connector.dart';
+import 'package:chronoapp/core/database/database_provider.dart';
 import 'package:chronoapp/core/widgets/main_tab_reselect.dart';
 import 'package:chronoapp/core/theme/theme_mode_provider.dart';
 import 'package:chronoapp/core/widgets/app_modal_sheet.dart';
@@ -334,7 +335,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     ),
                     const SizedBox(height: 30),
                     SettingsLogoutButton(
-                      onPressed: () => BackendConnector.logout(context),
+                      onPressed: () => BackendConnector.logout(
+                        context,
+                        ref.read(dbProvider),
+                      ),
                     ),
                     const SettingsFooter(),
                   ],

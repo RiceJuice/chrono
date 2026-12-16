@@ -10,7 +10,7 @@ import 'package:live_activities/live_activities.dart';
 /// Wrapper für Stundenplan-Live-Activities (teilt Plugin-Init mit Ablaufplan).
 class TimetableLiveActivityService {
   TimetableLiveActivityService({ScheduleLiveActivityService? sharedService})
-      : _sharedService = sharedService ?? ScheduleLiveActivityService();
+    : _sharedService = sharedService ?? ScheduleLiveActivityService();
 
   final ScheduleLiveActivityService _sharedService;
 
@@ -26,6 +26,8 @@ class TimetableLiveActivityService {
   }
 
   Future<void> end(String customId) => _sharedService.end(customId);
+
+  Future<void> endAll() => _sharedService.endAll();
 
   set onLiveActivityPushToken(void Function(String token)? handler) {
     _sharedService.onLiveActivityPushToken = handler;

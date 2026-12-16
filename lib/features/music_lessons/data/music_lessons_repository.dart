@@ -10,7 +10,7 @@ class MusicLessonsRepository {
 
   final SupabaseClient _client;
   static const table = 'student_music_lessons';
-  static const _cachePrefix = 'student_music_lessons_';
+  static const cacheKeyPrefix = 'student_music_lessons_';
 
   Future<MusicLessonSchedule> save({
     MusicLesson? voice,
@@ -58,7 +58,7 @@ class MusicLessonsRepository {
 
   static Future<void> cache(String userId, Map<String, dynamic>? row) async {
     final prefs = await SharedPreferences.getInstance();
-    final key = '$_cachePrefix$userId';
+    final key = '$cacheKeyPrefix$userId';
     if (row == null) {
       await prefs.remove(key);
     } else {
@@ -68,7 +68,7 @@ class MusicLessonsRepository {
 
   static Future<MusicLessonSchedule?> loadCached(String userId) async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString('$_cachePrefix$userId');
+    final raw = prefs.getString('$cacheKeyPrefix$userId');
     if (raw == null) return null;
     return MusicLessonSchedule.fromRow(jsonDecode(raw) as Map<String, dynamic>);
   }

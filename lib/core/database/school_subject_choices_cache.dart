@@ -5,12 +5,12 @@ import 'school_subject_choices.dart';
 /// Retains the server's subject choices offline, including when an older
 /// PowerSync deployment does not yet send these profile columns.
 class SchoolSubjectChoicesCache {
-  static const _prefix = 'profile_school_subject_choices_';
+  static const keyPrefix = 'profile_school_subject_choices_';
 
   static Future<void> save(String userId, Map<String, dynamic> profile) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
-      '$_prefix$userId',
+      '$keyPrefix$userId',
       jsonEncode({
         for (final key in [
           'class_name',
@@ -30,7 +30,7 @@ class SchoolSubjectChoicesCache {
   ) async {
     final prefs = await SharedPreferences.getInstance();
     final cached = decodeSchoolSubjectChoices(
-      prefs.getString('$_prefix$userId'),
+      prefs.getString('$keyPrefix$userId'),
     );
     String normalized(Object? value) =>
         (value?.toString() ?? '').trim().toLowerCase();

@@ -21,6 +21,8 @@ abstract final class CalendarImageFileCache {
     _memory[cacheKey] = file;
   }
 
+  static Future<void> clear() async => _memory.clear();
+
   static Future<File?> resolve(String cacheKey) async {
     final fromMemory = peek(cacheKey);
     if (fromMemory != null) return fromMemory;

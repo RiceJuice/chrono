@@ -22,11 +22,19 @@ bool isCalendarHomeWidgetDeepLink(Uri uri) {
 
 /// Android: zuletzt gemeldete Widget-Größe (dp) aus [AppWidgetManager].
 const String kCalendarHomeWidgetAndroidWidthDpKey = 'calendar_widget_width_dp';
-const String kCalendarHomeWidgetAndroidHeightDpKey = 'calendar_widget_height_dp';
+const String kCalendarHomeWidgetAndroidHeightDpKey =
+    'calendar_widget_height_dp';
 const String kCalendarHomeWidgetAndroidDensityKey = 'calendar_widget_density';
 
 /// Horizont für Termin-Laden ab heute.
 const int kCalendarHomeWidgetDayHorizon = 14;
+
+/// Alle Größen, für die Widget-Bilder abgelegt werden.
+const List<String> kCalendarHomeWidgetSizeTokens = [
+  'medium',
+  'large',
+  'android',
+];
 
 String calendarHomeWidgetImageKey({
   required String sizeToken,

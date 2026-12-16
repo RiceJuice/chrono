@@ -23,7 +23,7 @@ class CalendarHomeWidgetService {
 
   static bool _initialized = false;
 
-  Future<void> ensureInitialized() async {
+  static Future<void> ensureInitialized() async {
     if (_initialized) return;
     await HomeWidget.setAppGroupId(kLiveActivityAppGroupId);
     _initialized = true;
@@ -161,6 +161,26 @@ class CalendarHomeWidgetService {
     }
   }
 
+  /// Entfernt die gerenderten Termine; das Widget zeigt dann seinen nativen
+  /// Platzhalter.
+  static Future<void> clearWidget() async {
+    await ensureInitialized();
+    for (final sizeToken in kCalendarHomeWidgetSizeTokens) {
+      for (final isDark in const [false, true]) {
+        // Löscht auch die zugehörige Bilddatei.
+        await HomeWidget.saveWidgetData<String>(
+          calendarHomeWidgetImageKey(sizeToken: sizeToken, isDark: isDark),
+          null,
+        );
+      }
+    }
+    await HomeWidget.updateWidget(
+      name: kCalendarHomeWidgetIosName,
+      iOSName: kCalendarHomeWidgetIosName,
+      androidName: kCalendarHomeWidgetAndroidName,
+    );
+  }
+
   Future<List<CalendarHomeWidgetRenderTarget>> resolveRenderTargets() async {
     await ensureInitialized();
 
@@ -171,10 +191,7 @@ class CalendarHomeWidgetService {
       final heightDp = await HomeWidget.getWidgetData<int>(
         kCalendarHomeWidgetAndroidHeightDpKey,
       );
-      if (widthDp != null &&
-          heightDp != null &&
-          widthDp > 0 &&
-          heightDp > 0) {
+      if (widthDp != null && heightDp != null && widthDp > 0 && heightDp > 0) {
         return [
           CalendarHomeWidgetRenderTarget.android(
             widthDp: widthDp.toDouble(),

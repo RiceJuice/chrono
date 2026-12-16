@@ -45,4 +45,6 @@ class CacheManagerProfileAvatarPhotoStore implements ProfileAvatarPhotoStore {
 
   @override
   Future<void> remove(String path) => _manager.removeFile(path);
+
+  Future<void> clear() => _manager.emptyCache();
 }

@@ -30,6 +30,7 @@ class ScheduleLiveActivityBootstrap with WidgetsBindingObserver {
   final GoRouter _router;
   ScheduleLiveActivityDeepLinkHandler? _deepLinkHandler;
   TimetableLiveActivityCoordinator? _timetableCoordinator;
+  bool _endedForSignOut = false;
   static ScheduleLiveActivityBootstrap? _instance;
 
   static void start({
@@ -73,8 +74,25 @@ class ScheduleLiveActivityBootstrap with WidgetsBindingObserver {
 
   void _onProfileGateChanged() {
     if (!_profileGate.isReady) return;
-    if (!_profileGate.data.hasSession) return;
+    if (!_profileGate.data.hasSession) {
+      _endActivitiesForSignOut();
+      return;
+    }
+    _endedForSignOut = false;
     unawaited(_ensureCoordinator());
+  }
+
+  /// Läuft auch beim Start ohne Session, falls die App beim Abmelden beendet
+  /// wurde, bevor die Live Activity entfernt war.
+  void _endActivitiesForSignOut() {
+    if (_endedForSignOut) return;
+    _endedForSignOut = true;
+    final coordinator = _timetableCoordinator;
+    unawaited(
+      coordinator != null && coordinator.isRunning
+          ? coordinator.stopAndEndAll()
+          : _ref.read(scheduleLiveActivityServiceProvider).endAll(),
+    );
   }
 
   Future<void> _ensureCoordinator() async {

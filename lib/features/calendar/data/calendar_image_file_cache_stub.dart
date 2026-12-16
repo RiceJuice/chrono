@@ -4,5 +4,7 @@ abstract final class CalendarImageFileCache {
 
   static void remember(String cacheKey, Object file) {}
 
+  static Future<void> clear() async {}
+
   static Future<Object?> resolve(String cacheKey) async => null;
 }

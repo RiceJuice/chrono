@@ -45,6 +45,15 @@ class CalendarSignedUrlCache {
     _schedulePersist();
   }
 
+  /// Entfernt alle URLs aus Speicher und Datei (z. B. beim Abmelden).
+  Future<void> clear() async {
+    await ensureLoaded();
+    _memory.clear();
+    await _persistFuture;
+    final file = await _cacheFile();
+    if (await file.exists()) await file.delete();
+  }
+
   String _normalizeKey(String storagePath) => storagePath.trim();
 
   Future<File> _cacheFile() async {
