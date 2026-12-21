@@ -33,7 +33,8 @@ String normalizeGuardianLinkStatus(String? raw) {
 String pickPreferredGuardianLinkStatus(String? a, String? b) {
   final normalizedA = normalizeGuardianLinkStatus(a);
   final normalizedB = normalizeGuardianLinkStatus(b);
-  return guardianLinkStatusRank(normalizedA) >= guardianLinkStatusRank(normalizedB)
+  return guardianLinkStatusRank(normalizedA) >=
+          guardianLinkStatusRank(normalizedB)
       ? normalizedA
       : normalizedB;
 }
@@ -42,9 +43,7 @@ List<GuardianChildLink> mergeGuardianLinkCollections(
   Iterable<GuardianChildLink> local,
   Iterable<GuardianChildLink> remote,
 ) {
-  final localById = {
-    for (final link in local) link.id: link,
-  };
+  final localById = {for (final link in local) link.id: link};
   final mergedIds = <String>{};
   final merged = <GuardianChildLink>[];
 
@@ -104,4 +103,44 @@ GuardianChildSharePermissions _mergeSharePermissions(
 
 bool guardianLinksHaveConfirmed(Iterable<GuardianChildLink> links) {
   return links.any((link) => link.isConfirmed);
+}
+
+/// Liefert je Kind genau eine Verknuepfung, in der Reihenfolge der Eingabe.
+///
+/// Auf dem Server ist (guardian_id, child_id) eindeutig. Lokal kann aber eine
+/// alte Anfrage mit anderer ID neben der bestaetigten Verknuepfung liegen
+/// bleiben; dann stuende dasselbe Kind zweimal in der Liste. Eine bestaetigte
+/// Verknuepfung gewinnt immer, sonst die neuere.
+List<GuardianChildLink> oneGuardianLinkPerChild(
+  Iterable<GuardianChildLink> links,
+) {
+  final chosen = <String, GuardianChildLink>{};
+  for (final link in links) {
+    final current = chosen[link.childId];
+    if (current == null || _guardianLinkOutranks(link, current)) {
+      chosen[link.childId] = link;
+    }
+  }
+  return links
+      .where((link) => identical(chosen[link.childId], link))
+      .toList(growable: false);
+}
+
+bool _guardianLinkOutranks(GuardianChildLink a, GuardianChildLink b) {
+  if (a.isConfirmed != b.isConfirmed) return a.isConfirmed;
+  final aCreated = a.createdAt;
+  final bCreated = b.createdAt;
+  if (aCreated == null) return false;
+  if (bCreated == null) return true;
+  return aCreated.isAfter(bCreated);
+}
+
+/// Hinweis neben einem Suchtreffer, der schon mit dem Elternteil verknuepft
+/// oder angefragt ist. `null` heisst: Das Kind kann angefragt werden. Nach
+/// einer Ablehnung ist eine neue Anfrage erlaubt.
+String? guardianSearchLinkedLabel(GuardianChildLink? link) {
+  if (link == null) return null;
+  if (link.isConfirmed) return 'Verbunden';
+  if (link.isPending) return 'Angefragt';
+  return null;
 }

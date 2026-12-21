@@ -64,9 +64,9 @@ class _SelectChildPageState extends ConsumerState<SelectChildPage> {
     String? userId,
   ) {
     if (userId == null) return const [];
-    return links
-        .where((l) => l.guardianId == userId && !l.isRevoked)
-        .toList(growable: false);
+    return oneGuardianLinkPerChild(
+      links.where((l) => l.guardianId == userId && !l.isRevoked),
+    );
   }
 
   void _notifyNewConfirmations(List<GuardianChildLink> ownLinks) {
@@ -263,7 +263,10 @@ class _SelectChildPageState extends ConsumerState<SelectChildPage> {
     final hasConfirmed = guardianLinksHaveConfirmed(ownLinks);
     final hasPending = ownLinks.any((l) => l.isPending);
     final isWaiting = ownLinks.isNotEmpty && hasPending && !hasConfirmed;
-    final canProceed = hasConfirmed;
+    // In den Einstellungen gibt es keinen naechsten Schritt: dort sendet der
+    // Button immer die Anfragen fuer weitere Kinder.
+    final canProceed = hasConfirmed && !isSettingsFlow;
+    final linkByChildId = {for (final link in ownLinks) link.childId: link};
     final showSendButton = selectedCount > 0 && !canProceed;
 
     return LoginStepScaffold(
@@ -347,31 +350,47 @@ class _SelectChildPageState extends ConsumerState<SelectChildPage> {
               const SizedBox(height: 8),
               ..._results.map((student) {
                 final isSelected = _selected.containsKey(student.id);
+                final linkedLabel = guardianSearchLinkedLabel(
+                  linkByChildId[student.id],
+                );
+                final canToggle =
+                    !_submitting && !_proceeding && linkedLabel == null;
                 return Material(
                   color: Colors.transparent,
                   child: InkWell(
                     borderRadius: BorderRadius.circular(10),
-                    onTap: _submitting || _proceeding
-                        ? null
-                        : () => _toggleStudent(student),
+                    onTap: canToggle ? () => _toggleStudent(student) : null,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 10),
                       child: Row(
                         children: [
                           AnimatedCircleCheckbox(
                             selected: isSelected,
-                            enabled: !_submitting && !_proceeding,
-                            onChanged: _submitting || _proceeding
-                                ? null
-                                : (_) => _toggleStudent(student),
+                            enabled: canToggle,
+                            onChanged: canToggle
+                                ? (_) => _toggleStudent(student)
+                                : null,
                           ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Text(
                               student.displaySubtitle,
-                              style: theme.textTheme.bodyLarge,
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                color: linkedLabel == null
+                                    ? null
+                                    : theme.colorScheme.onSurfaceVariant,
+                              ),
                             ),
                           ),
+                          if (linkedLabel != null) ...[
+                            const SizedBox(width: 8),
+                            Text(
+                              linkedLabel,
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
