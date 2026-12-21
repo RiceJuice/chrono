@@ -1,5 +1,10 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' show ClientException;
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 import '../../../../core/time/app_date_time.dart';
 import '../../../../core/widgets/app_toast.dart';
@@ -10,6 +15,23 @@ import '../helpers/settings_icons.dart';
 import 'settings_island.dart';
 import 'settings_section_label.dart';
 import 'settings_tile.dart';
+
+/// Fehlertext beim Speichern eines Musiktermins. Der Termin wird direkt in
+/// Supabase gespeichert; ohne Verbindung oder ohne Berechtigung soll die
+/// Meldung sagen, woran es liegt.
+String musicLessonSaveErrorMessage(Object error) {
+  if (error is SocketException ||
+      error is ClientException ||
+      error is TimeoutException) {
+    return 'Keine Verbindung. Der Musiktermin wird online gespeichert, '
+        'bitte versuch es mit Internet erneut.';
+  }
+  if (error is PostgrestException && error.code == '42501') {
+    return 'Dein Konto darf keinen Musiktermin speichern.';
+  }
+  return 'Der Musiktermin konnte nicht gespeichert werden. '
+      'Bitte versuch es erneut.';
+}
 
 class SettingsMusicLessonsSection extends ConsumerStatefulWidget {
   const SettingsMusicLessonsSection({super.key});
@@ -32,11 +54,11 @@ class _SettingsMusicLessonsSectionState
       if (!mounted || edit == null) return;
       setState(() => _saving = kind);
       await ref.read(profileGateProvider).saveMusicLesson(kind, edit.lesson);
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
       showAppToast(
         context,
-        'Der Musiktermin konnte nicht gespeichert werden. Bitte versuch es erneut.',
+        musicLessonSaveErrorMessage(error),
         kind: AppToastKind.error,
       );
     } finally {

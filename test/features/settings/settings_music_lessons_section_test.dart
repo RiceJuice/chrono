@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:chronoapp/features/login/domain/models/profile_gate_data.dart';
 import 'package:chronoapp/features/login/presentation/providers/profile_gate_notifier.dart';
 import 'package:chronoapp/features/login/presentation/providers/profile_gate_provider.dart';
@@ -7,6 +9,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' show ClientException;
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 class _ProfileGate extends ChangeNotifier implements ProfileGateNotifier {
   MusicLessonSchedule schedule = MusicLessonSchedule(
@@ -96,4 +100,33 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
+
+  group('musicLessonSaveErrorMessage', () {
+    test('meldet fehlende Verbindung', () {
+      expect(
+        musicLessonSaveErrorMessage(const SocketException('offline')),
+        startsWith('Keine Verbindung.'),
+      );
+      expect(
+        musicLessonSaveErrorMessage(ClientException('Failed host lookup')),
+        startsWith('Keine Verbindung.'),
+      );
+    });
+
+    test('meldet fehlende Berechtigung', () {
+      expect(
+        musicLessonSaveErrorMessage(
+          const PostgrestException(message: 'rls', code: '42501'),
+        ),
+        'Dein Konto darf keinen Musiktermin speichern.',
+      );
+    });
+
+    test('faellt sonst auf die allgemeine Meldung zurueck', () {
+      expect(
+        musicLessonSaveErrorMessage(StateError('x')),
+        startsWith('Der Musiktermin konnte nicht gespeichert werden.'),
+      );
+    });
+  });
 }

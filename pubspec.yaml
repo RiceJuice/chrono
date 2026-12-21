@@ -84,11 +84,11 @@ dependencies:
   home_widget: ^0.9.3
   flutter_3d_controller: ^2.3.0
   firebase_crashlytics: 5.2.3
+  http: ^1.6.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  http: ^1.6.0
   flutter_lints: ^6.0.0
   # Auch die Dev-Tools müssen mitziehen:
   riverpod_generator: ^4.0.3
