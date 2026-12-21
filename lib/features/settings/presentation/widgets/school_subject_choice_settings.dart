@@ -140,6 +140,7 @@ class _SchoolSubjectChoiceSettingsState
   ) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final readOnly = onSelected == null;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Column(
@@ -147,35 +148,40 @@ class _SchoolSubjectChoiceSettingsState
         children: [
           Text(title, style: theme.textTheme.titleMedium),
           const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final option in options)
-                ChoiceChip(
-                  label: Text(option),
-                  selected: value == option,
-                  showCheckmark: false,
-                  selectedColor: scheme.primary,
-                  backgroundColor: scheme.surfaceContainerHighest,
-                  disabledColor: value == option
-                      ? scheme.primary
-                      : scheme.surfaceContainerHighest,
-                  side: BorderSide.none,
-                  labelStyle: TextStyle(
-                    color: value == option
-                        ? scheme.onPrimary
-                        : scheme.onSurface,
+          // Nur-Lese-Ansicht (Eltern): Chips behalten ihre normale Darstellung,
+          // damit die Auswahl gut lesbar bleibt, nehmen aber keine Taps an.
+          IgnorePointer(
+            ignoring: readOnly,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final option in options)
+                  ChoiceChip(
+                    label: Text(option),
+                    selected: value == option,
+                    showCheckmark: false,
+                    selectedColor: scheme.primary,
+                    backgroundColor: scheme.surfaceContainerHighest,
+                    disabledColor: value == option
+                        ? scheme.primary
+                        : scheme.surfaceContainerHighest,
+                    side: BorderSide.none,
+                    labelStyle: TextStyle(
+                      color: value == option
+                          ? scheme.onPrimary
+                          : scheme.onSurface,
+                    ),
+                    onSelected: _saving
+                        ? null
+                        : (_) {
+                            if (readOnly || value == option) return;
+                            AppHaptics.selection();
+                            onSelected(option);
+                          },
                   ),
-                  onSelected: _saving || onSelected == null
-                      ? null
-                      : (_) {
-                          if (value == option) return;
-                          AppHaptics.selection();
-                          onSelected(option);
-                        },
-                ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
