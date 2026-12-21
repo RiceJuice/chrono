@@ -22,10 +22,8 @@ import 'package:chronoapp/features/settings/presentation/widgets/settings_logout
 import 'package:chronoapp/features/settings/presentation/widgets/settings_music_lessons_section.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/settings_notifications_section.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/settings_profile_header_card.dart';
-import 'package:chronoapp/features/settings/presentation/helpers/guardian_child_calendar_defaults_update.dart';
 import 'package:chronoapp/features/settings/presentation/helpers/guardian_calendar_viewer.dart';
 import 'package:chronoapp/features/settings/presentation/providers/effective_calendar_profile_provider.dart';
-import 'package:chronoapp/features/settings/data/settings_profile_repository.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/settings_calendar_defaults_section.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/settings_profile_sections.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/settings_section_label.dart';
@@ -429,21 +427,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   }) async {
     final gateData = ref.read(profileGateDataProvider);
     final ownProfile = ref.read(syncedProfileProvider).asData?.value;
-    final isGuardianViewer = isGuardianCalendarViewer(
-      gate: gateData,
-      ownProfile: ownProfile,
-    );
-
-    if (isGuardianViewer) {
-      await _updateActiveChildCalendarDefaults(
-        className: className,
-        schoolTrack: schoolTrack,
-        voice: voice,
-        diet: diet,
-        choir: choir,
-        artsSubject: artsSubject,
-        languageSubject: languageSubject,
-      );
+    // Eltern sehen die Kalenderwerte des Kindes nur ein, ändern sie aber nicht.
+    if (isGuardianCalendarViewer(gate: gateData, ownProfile: ownProfile)) {
       return;
     }
 
@@ -456,42 +441,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       artsSubject: artsSubject,
       languageSubject: languageSubject,
     );
-  }
-
-  Future<void> _updateActiveChildCalendarDefaults({
-    String? className,
-    String? schoolTrack,
-    String? voice,
-    String? diet,
-    String? choir,
-    String? artsSubject,
-    String? languageSubject,
-  }) async {
-    if (_saving) return;
-    setState(() => _saving = true);
-
-    try {
-      await updateGuardianActiveChildCalendarDefaults(
-        ref,
-        className: className,
-        schoolTrack: schoolTrack,
-        voice: voice,
-        diet: diet,
-        choir: choir,
-        artsSubject: artsSubject,
-        languageSubject: languageSubject,
-      );
-    } on SettingsProfileRepositoryException catch (e) {
-      if (!mounted) return;
-      _showErrorSnackBar(e.message);
-    } catch (_) {
-      if (!mounted) return;
-      _showErrorSnackBar(
-        'Änderung konnte nicht gespeichert werden. Bitte erneut versuchen.',
-      );
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
   }
 
   Future<void> _updateProfile({

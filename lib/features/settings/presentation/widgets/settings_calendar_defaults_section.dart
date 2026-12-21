@@ -62,7 +62,7 @@ class SettingsCalendarDefaultsSection extends ConsumerWidget {
         gate: gate,
         filters: filters,
         usesChildProfile: usesChildProfile,
-        effectiveReadOnly: readOnly,
+        effectiveReadOnly: readOnly || usesChildProfile,
         profileLoading: false,
       ),
       loading: () => _buildContent(
@@ -71,7 +71,7 @@ class SettingsCalendarDefaultsSection extends ConsumerWidget {
         gate: gate,
         filters: filters,
         usesChildProfile: usesChildProfile,
-        effectiveReadOnly: readOnly,
+        effectiveReadOnly: readOnly || usesChildProfile,
         profileLoading: usesChildProfile,
       ),
       error: (error, _) => Column(
@@ -189,7 +189,7 @@ class _CalendarDefaultsContent extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Text(
-              'Standardwerte des aktiven Kindes — Änderungen wirken auf Kalender und Filter.',
+              'Standardwerte des aktiven Kindes, nur zur Ansicht. Ändern kann sie das Kind in seinem eigenen Konto.',
               style: Theme.of(
                 context,
               ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),

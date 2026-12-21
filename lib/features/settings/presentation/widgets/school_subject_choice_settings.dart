@@ -8,7 +8,6 @@ import '../../../login/presentation/providers/auth_repository_provider.dart';
 import '../../../login/presentation/providers/profile_gate_provider.dart';
 import '../helpers/calendar_defaults_display.dart';
 import '../helpers/guardian_calendar_viewer.dart';
-import '../helpers/guardian_child_calendar_defaults_update.dart';
 import '../helpers/guardian_child_permissions.dart';
 import '../providers/effective_calendar_profile_provider.dart';
 import '../providers/settings_profile_providers.dart';
@@ -34,35 +33,23 @@ class _SchoolSubjectChoiceSettingsState
       _error = null;
     });
     try {
-      final guardian = isGuardianCalendarViewer(
-        gate: ref.read(profileGateDataProvider),
-        ownProfile: ref.read(syncedProfileProvider).asData?.value,
-      );
-      if (guardian) {
-        await updateGuardianActiveChildCalendarDefaults(
-          ref,
-          languageSubject: languageSubject,
-          artsSubject: artsSubject,
-        );
-      } else {
-        await ref
-            .read(authRepositoryProvider)
-            .updateProfile(
-              languageSubject: languageSubject,
-              artsSubject: artsSubject,
-            );
-        await ref.read(profileGateProvider).refresh();
-        ref.invalidate(syncedProfileProvider);
-        ref
-            .read(calendarFiltersProvider.notifier)
-            .applyProfileFilterChanges(
-              languageSubject: languageSubject,
-              artsSubject: artsSubject,
-            );
-        ref
-            .read(searchFiltersProvider.notifier)
-            .initializeFromCalendar(ref.read(calendarFiltersProvider));
-      }
+      await ref
+          .read(authRepositoryProvider)
+          .updateProfile(
+            languageSubject: languageSubject,
+            artsSubject: artsSubject,
+          );
+      await ref.read(profileGateProvider).refresh();
+      ref.invalidate(syncedProfileProvider);
+      ref
+          .read(calendarFiltersProvider.notifier)
+          .applyProfileFilterChanges(
+            languageSubject: languageSubject,
+            artsSubject: artsSubject,
+          );
+      ref
+          .read(searchFiltersProvider.notifier)
+          .initializeFromCalendar(ref.read(calendarFiltersProvider));
     } catch (_) {
       if (mounted) {
         setState(
@@ -113,18 +100,20 @@ class _SchoolSubjectChoiceSettingsState
               'Französisch / Latein',
               values.languageSubject,
               languageSubjectOptions,
-              (value) => _save(languageSubject: value),
+              guardian ? null : (value) => _save(languageSubject: value),
             ),
           if (arts)
             _choice(
               'Musik / Kunst',
               values.artsSubject,
               artsSubjectOptions,
-              (value) => _save(artsSubject: value),
+              guardian ? null : (value) => _save(artsSubject: value),
             ),
           const SizedBox(height: 4),
           Text(
-            'Die Fachwahl wird auch in deinem Profil und Stundenplan übernommen.',
+            guardian
+                ? 'Fachwahl des Kindes, nur zur Ansicht. Ändern kann sie das Kind in seinem eigenen Konto.'
+                : 'Die Fachwahl wird auch in deinem Profil und Stundenplan übernommen.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
@@ -147,7 +136,7 @@ class _SchoolSubjectChoiceSettingsState
     String title,
     String? value,
     List<String> options,
-    ValueChanged<String> onSelected,
+    ValueChanged<String>? onSelected,
   ) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -178,7 +167,7 @@ class _SchoolSubjectChoiceSettingsState
                         ? scheme.onPrimary
                         : scheme.onSurface,
                   ),
-                  onSelected: _saving
+                  onSelected: _saving || onSelected == null
                       ? null
                       : (_) {
                           if (value == option) return;
