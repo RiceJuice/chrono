@@ -423,7 +423,56 @@ class GuardianLinkRepository {
     await _notifyLinkAction(linkId, 'reminder');
   }
 
-  Future<void> setActiveChild(String childId) async {
+  /// Entbindet ein Kind vom Konto des Elternteils.
+  ///
+  /// Setzt die Verknuepfung auf `revoked` (bestaetigt, offen oder abgelehnt).
+  /// Danach sieht der Elternteil keine Daten des Kindes mehr; eine neue
+  /// Anfrage bleibt ueber [requestLink] moeglich.
+  Future<void> revokeLink(String linkId) async {
+    final userId = _userId;
+    if (userId == null) {
+      throw GuardianLinkRepositoryException('Nicht angemeldet.');
+    }
+
+    final now = DateTime.now().toUtc();
+    try {
+      final updated = await _supabase
+          .from('guardian_child_links')
+          .update({
+            'status': GuardianLinkStatus.revoked,
+            'responded_at': now.toIso8601String(),
+          })
+          .eq('id', linkId)
+          .eq('guardian_id', userId)
+          .neq('status', GuardianLinkStatus.revoked)
+          .select('id')
+          .maybeSingle();
+
+      if (updated == null) {
+        final remote = await _fetchLinkRemote(linkId);
+        if (remote == null || !remote.isRevoked) {
+          throw GuardianLinkRepositoryException(
+            'Kind konnte nicht entfernt werden.',
+          );
+        }
+      }
+
+      await _patchLinkStatusLocally(
+        linkId: linkId,
+        status: GuardianLinkStatus.revoked,
+        respondedAt: now,
+      );
+    } on GuardianLinkRepositoryException {
+      rethrow;
+    } catch (_) {
+      throw GuardianLinkRepositoryException(
+        'Kind konnte nicht entfernt werden. Bitte erneut versuchen.',
+      );
+    }
+  }
+
+  /// Setzt das aktive Kind; `null` hebt die Auswahl auf.
+  Future<void> setActiveChild(String? childId) async {
     final userId = _userId;
     if (userId == null) {
       throw GuardianLinkRepositoryException('Nicht angemeldet.');

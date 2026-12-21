@@ -6,18 +6,18 @@ import 'package:chronoapp/features/login/data/guardian_link_repository.dart';
 import 'package:chronoapp/features/login/domain/models/guardian_child_link.dart';
 import 'package:chronoapp/features/login/presentation/providers/profile_gate_provider.dart';
 import 'package:chronoapp/features/settings/presentation/helpers/guardian_active_child_switch.dart';
+import 'package:chronoapp/features/settings/presentation/helpers/guardian_child_removal.dart';
 import 'package:chronoapp/features/settings/presentation/providers/effective_calendar_profile_provider.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/settings_profile_header_card.dart';
+import 'package:chronoapp/features/settings/presentation/widgets/settings_island.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/settings_profile_sections.dart';
+import 'package:chronoapp/features/settings/presentation/widgets/settings_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class SettingsLinkedChildPage extends ConsumerStatefulWidget {
-  const SettingsLinkedChildPage({
-    super.key,
-    required this.link,
-  });
+  const SettingsLinkedChildPage({super.key, required this.link});
 
   final GuardianChildLink link;
 
@@ -26,8 +26,33 @@ class SettingsLinkedChildPage extends ConsumerStatefulWidget {
       _SettingsLinkedChildPageState();
 }
 
-class _SettingsLinkedChildPageState extends ConsumerState<SettingsLinkedChildPage> {
+class _SettingsLinkedChildPageState
+    extends ConsumerState<SettingsLinkedChildPage> {
   bool _switching = false;
+  bool _removing = false;
+
+  Future<void> _removeChild() async {
+    setState(() => _removing = true);
+    try {
+      final removed = await confirmAndRemoveGuardianChild(
+        context,
+        ref,
+        widget.link,
+      );
+      if (!removed || !mounted) return;
+      showAppToast(
+        context,
+        '${widget.link.childDisplayName} wurde entfernt',
+        kind: AppToastKind.success,
+      );
+      Navigator.of(context).pop();
+    } on GuardianLinkRepositoryException catch (e) {
+      if (!mounted) return;
+      showAppToast(context, e.message, kind: AppToastKind.error);
+    } finally {
+      if (mounted) setState(() => _removing = false);
+    }
+  }
 
   Future<void> _switchActiveChild() async {
     setState(() => _switching = true);
@@ -49,7 +74,9 @@ class _SettingsLinkedChildPageState extends ConsumerState<SettingsLinkedChildPag
 
   @override
   Widget build(BuildContext context) {
-    final profileAsync = ref.watch(linkedChildProfileProvider(widget.link.childId));
+    final profileAsync = ref.watch(
+      linkedChildProfileProvider(widget.link.childId),
+    );
     final activeChildId = ref.watch(profileGateDataProvider).activeChildId;
     final isActive = widget.link.childId == activeChildId;
     final theme = Theme.of(context);
@@ -95,9 +122,17 @@ class _SettingsLinkedChildPageState extends ConsumerState<SettingsLinkedChildPag
                 onTap: isActive || _switching ? null : _switchActiveChild,
               ),
             ],
-            SettingsProfileSections(
-              profile: profile,
-              readOnly: true,
+            SettingsProfileSections(profile: profile, readOnly: true),
+            const SizedBox(height: 28),
+            SettingsIsland(
+              children: [
+                SettingsTile(
+                  title: 'Kind entfernen',
+                  isDestructive: true,
+                  enabled: !_removing,
+                  onTap: _removing ? null : _removeChild,
+                ),
+              ],
             ),
           ],
         ),
@@ -142,9 +177,9 @@ class _CalendarSwitchCard extends StatelessWidget {
               children: [
                 Text(
                   isActive ? 'Kalender aktiv' : 'Kalender anzeigen',
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 3),
                 Text(
@@ -152,8 +187,8 @@ class _CalendarSwitchCard extends StatelessWidget {
                       ? 'Du siehst aktuell den Kalender dieses Kindes.'
                       : 'Kalender und Termine auf dieses Kind umschalten.',
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
               ],
             ),

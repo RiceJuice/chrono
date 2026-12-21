@@ -19,3 +19,8 @@ List<GuardianChildLink> mergeGuardianOwnLinks({
   );
   return merged;
 }
+
+/// Entfernt widerrufene Verknuepfungen aus der Familienliste.
+List<GuardianChildLink> visibleGuardianOwnLinks(List<GuardianChildLink> links) {
+  return links.where((link) => !link.isRevoked).toList(growable: false);
+}

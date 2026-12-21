@@ -28,6 +28,29 @@ GuardianChildLink resolveActiveGuardianChildLink({
   return pickGuardianActiveChild(confirmed);
 }
 
+/// Was nach dem Entfernen eines Kindes mit dem aktiven Kind passiert.
+///
+/// `needsChange` ist nur dann wahr, wenn das entfernte Kind gerade aktiv war.
+/// `next` ist dann das naechste bestaetigte Kind oder `null`, wenn keines
+/// mehr verknuepft ist.
+({bool needsChange, GuardianChildLink? next}) activeChildAfterRemoval({
+  required List<GuardianChildLink> confirmed,
+  required String removedChildId,
+  required String? activeChildId,
+}) {
+  final remaining = confirmed
+      .where((link) => link.childId != removedChildId)
+      .toList(growable: false);
+  final active = activeChildId?.trim();
+  final removedWasActive =
+      active == null || active.isEmpty || active == removedChildId;
+  if (!removedWasActive) return (needsChange: false, next: null);
+  return (
+    needsChange: true,
+    next: remaining.isEmpty ? null : pickGuardianActiveChild(remaining),
+  );
+}
+
 String? resolveActiveGuardianChildId({
   required ProfileGateData gate,
   required List<GuardianChildLink> confirmed,
@@ -43,7 +66,10 @@ String? _resolveFromGateOrConfirmed({
   required ProfileGateData gate,
   required List<GuardianChildLink> confirmed,
 }) {
-  final fromLinks = resolveActiveGuardianChildId(gate: gate, confirmed: confirmed);
+  final fromLinks = resolveActiveGuardianChildId(
+    gate: gate,
+    confirmed: confirmed,
+  );
   if (fromLinks != null && fromLinks.isNotEmpty) return fromLinks;
 
   final fromGate = gate.activeChildId?.trim();
@@ -86,7 +112,9 @@ Future<String> requireActiveGuardianChildId(WidgetRef ref) async {
     );
   }
 
-  final fromStream = resolveFromLinks(await ref.read(guardianLinksProvider.future));
+  final fromStream = resolveFromLinks(
+    await ref.read(guardianLinksProvider.future),
+  );
   if (fromStream != null) return fromStream;
 
   if (gate.hasConfirmedGuardianLink) {

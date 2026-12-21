@@ -64,7 +64,9 @@ class _SelectChildPageState extends ConsumerState<SelectChildPage> {
     String? userId,
   ) {
     if (userId == null) return const [];
-    return links.where((l) => l.guardianId == userId).toList(growable: false);
+    return links
+        .where((l) => l.guardianId == userId && !l.isRevoked)
+        .toList(growable: false);
   }
 
   void _notifyNewConfirmations(List<GuardianChildLink> ownLinks) {

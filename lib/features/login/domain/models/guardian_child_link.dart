@@ -22,9 +22,10 @@ class StudentSearchResult {
   final String? className;
 
   String get displayName {
-    final parts = [firstName, lastName]
-        .map((p) => p.trim())
-        .where((p) => p.isNotEmpty);
+    final parts = [
+      firstName,
+      lastName,
+    ].map((p) => p.trim()).where((p) => p.isNotEmpty);
     return parts.join(' ');
   }
 
@@ -97,6 +98,7 @@ class GuardianChildLink {
   bool get isPending => status == GuardianLinkStatus.pending;
   bool get isConfirmed => status == GuardianLinkStatus.confirmed;
   bool get isRejected => status == GuardianLinkStatus.rejected;
+  bool get isRevoked => status == GuardianLinkStatus.revoked;
 
   GuardianChildLink copyWithStatus(String status) {
     return GuardianChildLink(
@@ -145,18 +147,18 @@ class GuardianChildLink {
   }
 
   String get childDisplayName {
-    final parts = [childFirstName, childLastName]
-        .map((p) => p?.trim())
-        .whereType<String>()
-        .where((p) => p.isNotEmpty);
+    final parts = [
+      childFirstName,
+      childLastName,
+    ].map((p) => p?.trim()).whereType<String>().where((p) => p.isNotEmpty);
     return parts.isEmpty ? 'Kind' : parts.join(' ');
   }
 
   String get guardianDisplayName {
-    final parts = [guardianFirstName, guardianLastName]
-        .map((p) => p?.trim())
-        .whereType<String>()
-        .where((p) => p.isNotEmpty);
+    final parts = [
+      guardianFirstName,
+      guardianLastName,
+    ].map((p) => p?.trim()).whereType<String>().where((p) => p.isNotEmpty);
     return parts.isEmpty ? 'Elternteil' : parts.join(' ');
   }
 
