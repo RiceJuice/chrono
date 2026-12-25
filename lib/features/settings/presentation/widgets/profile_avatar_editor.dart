@@ -125,6 +125,14 @@ class _ProfileAvatarEditorState extends ConsumerState<ProfileAvatarEditor> {
             ? null
             : ref.watch(profileAvatarPhotoProvider).asData?.value);
     final photo = _newPhoto ?? loadedPhoto;
+    final stackedHeader =
+        MediaQuery.sizeOf(context).width < 348 ||
+        MediaQuery.textScalerOf(context).scale(16) > 20;
+    final title = Text(
+      'Profilbild',
+      textAlign: TextAlign.center,
+      style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+    );
     return PopScope(
       canPop: !_saving,
       child: AppModalSheetChrome(
@@ -145,177 +153,176 @@ class _ProfileAvatarEditorState extends ConsumerState<ProfileAvatarEditor> {
               24,
               24 + MediaQuery.viewInsetsOf(context).bottom,
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+            // On iOS the buttons are platform views. With further platform views
+            // on the page below, Flutter content painted after them ends up
+            // behind the sheet background. Paint all native buttons last.
+            child: Stack(
               children: [
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final cancel = ProfileSheetIconButton(
-                      confirm: false,
-                      onPressed: busy
-                          ? null
-                          : () => Navigator.of(context).pop(),
-                    );
-                    final title = Text(
-                      'Profilbild',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    );
-                    final done = _saving
-                        ? const SizedBox.square(
-                            dimension: 52,
-                            child: Padding(
-                              padding: EdgeInsets.all(12),
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                          )
-                        : ProfileSheetIconButton(
-                            confirm: true,
-                            onPressed: busy ? null : _save,
-                          );
-                    if (constraints.maxWidth < 300 ||
-                        MediaQuery.textScalerOf(context).scale(16) > 20) {
-                      return Column(
-                        children: [
-                          title,
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Expanded(child: cancel),
-                              Expanded(child: done),
-                            ],
-                          ),
-                        ],
-                      );
-                    }
-                    return Row(
-                      children: [
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: cancel,
-                          ),
-                        ),
-                        title,
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.centerRight,
-                            child: done,
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-                const SizedBox(height: 24),
-                ProfileAvatarView(
-                  profile: widget.profile,
-                  radius: 64,
-                  color: _color,
-                  photo: _usePhoto ? photo : null,
-                ),
-                const SizedBox(height: 22),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    _modeChoice(
-                      label: 'Initialen',
-                      selected: !_usePhoto,
-                      busy: busy,
-                      onTap: () => _selectMode(false, photo),
-                      child: ProfileAvatarView(
-                        profile: widget.profile,
-                        radius: 26,
-                        color: _color,
-                      ),
-                    ),
-                    const SizedBox(width: 20),
-                    _modeChoice(
-                      label: 'Foto',
-                      selected: _usePhoto,
-                      busy: busy,
-                      onTap: () => _selectMode(true, photo),
-                      child: photo != null
-                          ? ProfileAvatarView(
-                              profile: widget.profile,
-                              radius: 26,
-                              photo: photo,
-                            )
-                          : CircleAvatar(
-                              radius: 26,
-                              backgroundColor: scheme.surfaceContainerHighest,
-                              child: Icon(
-                                Icons.add_photo_alternate_outlined,
-                                color: scheme.onSurfaceVariant,
-                                size: 27,
+                    // Room for the buttons in the last Stack layer.
+                    SizedBox(
+                      height: 52,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          if (!stackedHeader) title,
+                          if (_saving)
+                            const Align(
+                              alignment: Alignment.centerRight,
+                              child: SizedBox.square(
+                                dimension: 52,
+                                child: Padding(
+                                  padding: EdgeInsets.all(12),
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
                               ),
                             ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-                if (_usePhoto) ...[
-                  if (_picking)
-                    const SizedBox.square(
-                      dimension: 24,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  else
-                    ProfileActionButton(
-                      onPressed: busy ? null : _pickPhoto,
-                      prominent: true,
-                      label: photo == null
-                          ? 'Foto auswählen'
-                          : 'Anderes Foto auswählen',
-                    ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Dein Foto wird als runder Ausschnitt angezeigt.',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ] else ...[
-                  Text('Hintergrundfarbe', style: theme.textTheme.titleSmall),
-                  const SizedBox(height: 16),
-                  AppColorPalette(
-                    initialColor:
-                        customColor ?? profileDefaultBackground(context),
-                    selectedCustomColor:
-                        profileAvatarColors.any((entry) => entry.$2 == _color)
-                        ? null
-                        : customColor,
-                    dimension: 46,
-                    spacing: 12,
-                    shape: const CircleBorder(),
-                    onColorChanged: busy
-                        ? null
-                        : (color) => _selectColor(color.toARGB32()),
-                    canReset: _color != null,
-                    onResetColor: () async => _selectColor(null),
-                    presets: [
-                      for (final (label, color) in profileAvatarColors)
-                        _colorButton(label, color, busy),
-                    ],
-                  ),
-                ],
-                if (_error != null) ...[
-                  const SizedBox(height: 18),
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      _error!,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.error,
+                        ],
                       ),
                     ),
+                    if (stackedHeader) ...[const SizedBox(height: 8), title],
+                    const SizedBox(height: 24),
+                    ProfileAvatarView(
+                      profile: widget.profile,
+                      radius: 64,
+                      color: _color,
+                      photo: _usePhoto ? photo : null,
+                    ),
+                    const SizedBox(height: 22),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        _modeChoice(
+                          label: 'Initialen',
+                          selected: !_usePhoto,
+                          busy: busy,
+                          onTap: () => _selectMode(false, photo),
+                          child: ProfileAvatarView(
+                            profile: widget.profile,
+                            radius: 26,
+                            color: _color,
+                          ),
+                        ),
+                        const SizedBox(width: 20),
+                        _modeChoice(
+                          label: 'Foto',
+                          selected: _usePhoto,
+                          busy: busy,
+                          onTap: () => _selectMode(true, photo),
+                          child: photo != null
+                              ? ProfileAvatarView(
+                                  profile: widget.profile,
+                                  radius: 26,
+                                  photo: photo,
+                                )
+                              : CircleAvatar(
+                                  radius: 26,
+                                  backgroundColor:
+                                      scheme.surfaceContainerHighest,
+                                  child: Icon(
+                                    Icons.add_photo_alternate_outlined,
+                                    color: scheme.onSurfaceVariant,
+                                    size: 27,
+                                  ),
+                                ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+                    if (_usePhoto) ...[
+                      Text(
+                        'Dein Foto wird als runder Ausschnitt angezeigt.',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ] else ...[
+                      Text(
+                        'Hintergrundfarbe',
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 16),
+                      AppColorPalette(
+                        initialColor:
+                            customColor ?? profileDefaultBackground(context),
+                        selectedCustomColor:
+                            profileAvatarColors.any(
+                              (entry) => entry.$2 == _color,
+                            )
+                            ? null
+                            : customColor,
+                        dimension: 46,
+                        spacing: 12,
+                        shape: const CircleBorder(),
+                        onColorChanged: busy
+                            ? null
+                            : (color) => _selectColor(color.toARGB32()),
+                        canReset: _color != null,
+                        onResetColor: () async => _selectColor(null),
+                        presets: [
+                          for (final (label, color) in profileAvatarColors)
+                            _colorButton(label, color, busy),
+                        ],
+                      ),
+                    ],
+                    if (_error != null) ...[
+                      const SizedBox(height: 18),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          _error!,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.error,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (_usePhoto) ...[
+                      const SizedBox(height: 16),
+                      if (_picking)
+                        const SizedBox.square(
+                          dimension: 24,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      else
+                        ProfileActionButton(
+                          onPressed: busy ? null : _pickPhoto,
+                          prominent: true,
+                          label: photo == null
+                              ? 'Foto auswählen'
+                              : 'Anderes Foto auswählen',
+                        ),
+                    ],
+                    const SizedBox(height: 20),
+                  ],
+                ),
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      ProfileSheetIconButton(
+                        confirm: false,
+                        onPressed: busy
+                            ? null
+                            : () => Navigator.of(context).pop(),
+                      ),
+                      if (!_saving)
+                        ProfileSheetIconButton(
+                          confirm: true,
+                          onPressed: busy ? null : _save,
+                        ),
+                    ],
                   ),
-                ],
-                const SizedBox(height: 20),
+                ),
               ],
             ),
           ),

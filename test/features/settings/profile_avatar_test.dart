@@ -5,6 +5,7 @@ import 'package:chronoapp/features/settings/data/models/profile_avatar.dart';
 import 'package:chronoapp/features/settings/data/models/profile_snapshot.dart';
 import 'package:chronoapp/features/settings/data/profile_avatar_repository.dart';
 import 'package:chronoapp/features/settings/presentation/providers/profile_avatar_provider.dart';
+import 'package:chronoapp/features/settings/presentation/widgets/profile_appearance.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/profile_avatar.dart';
 import 'package:chronoapp/features/settings/presentation/widgets/profile_avatar_editor.dart';
 import 'package:flutter/material.dart';
@@ -295,6 +296,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(repository.savedUsePhoto, isFalse);
     expect(repository.savedColor, 0xff43846b);
+  });
+
+  testWidgets('native buttons are painted after all Flutter content', (
+    tester,
+  ) async {
+    await openEditor(
+      tester,
+      RecordingAvatarRepository(),
+      initial: const ProfileAvatar(path: 'user/photo.jpg'),
+      photo: Uint8List.fromList(img.encodePng(img.Image(width: 8, height: 8))),
+    );
+    // Flutter content after a platform view can vanish behind the sheet.
+    final order = find
+        .descendant(
+          of: find.byType(ProfileAvatarEditor),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is ProfileActionButton ||
+                widget is ProfileSheetIconButton ||
+                widget is ProfileAvatarView ||
+                widget is Text &&
+                    (widget.data == 'Profilbild' ||
+                        widget.data ==
+                            'Dein Foto wird als runder Ausschnitt angezeigt.'),
+          ),
+        )
+        .evaluate()
+        .map(
+          (element) =>
+              element.widget is ProfileActionButton ||
+              element.widget is ProfileSheetIconButton,
+        )
+        .toList();
+    expect(order, [false, false, false, false, false, true, true, true]);
   });
 
   testWidgets('visual choices retain the photo when switching back', (
