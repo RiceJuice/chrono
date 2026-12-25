@@ -129,7 +129,7 @@ class BackendConnector extends PowerSyncBackendConnector {
     switch (op.op) {
       case UpdateType.put:
         final data = Map<String, dynamic>.from(op.opData ?? {});
-        _normalizeCalendarPayloadForUpload(op.table, data);
+        normalizeCalendarPayloadForUpload(op.table, data);
         data['id'] = op.id;
         logCalendarEventUploadOp(op.op, op.table, op.id, data['event_name']);
         if (op.table == kHomeworkContributionsTable) {
@@ -140,7 +140,7 @@ class BackendConnector extends PowerSyncBackendConnector {
         return null;
       case UpdateType.patch:
         final patch = Map<String, dynamic>.from(op.opData ?? {});
-        _normalizeCalendarPayloadForUpload(op.table, patch);
+        normalizeCalendarPayloadForUpload(op.table, patch);
         logCalendarEventUploadOp(op.op, op.table, op.id, patch);
         if (patch.isEmpty) {
           if (kDebugMode) {
@@ -267,7 +267,15 @@ class BackendConnector extends PowerSyncBackendConnector {
     });
   }
 
-  static void _normalizeCalendarPayloadForUpload(
+  static bool _asUploadBool(Object? value) {
+    if (value is bool) return value;
+    if (value is num) return value != 0;
+    final text = value?.toString().trim().toLowerCase();
+    return text == '1' || text == 'true' || text == 't';
+  }
+
+  @visibleForTesting
+  static void normalizeCalendarPayloadForUpload(
     String table,
     Map<String, dynamic> data,
   ) {
@@ -282,6 +290,10 @@ class BackendConnector extends PowerSyncBackendConnector {
         data['image_paths'] = PostgresEnumArrayCodec.toSupabaseArray(
           data['image_paths'],
         );
+      }
+      if (data.containsKey('is_trip')) {
+        // Lokal 0/1 (SQLite), Supabase erwartet ein echtes JSON-Boolean.
+        data['is_trip'] = _asUploadBool(data['is_trip']);
       }
       return;
     }

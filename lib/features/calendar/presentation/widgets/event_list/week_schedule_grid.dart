@@ -27,8 +27,7 @@ class WeekScheduleGrid extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final resolvedHourHeight =
-        hourHeight ?? weekScheduleHourHeightFor(context);
+    final resolvedHourHeight = hourHeight ?? weekScheduleHourHeightFor(context);
     final weekDays = List<DateTime>.generate(
       7,
       (index) => AppDateTime.addLocalCalendarDays(monday, index),
@@ -58,11 +57,15 @@ class WeekScheduleGrid extends ConsumerWidget {
               .toList(growable: false),
         )
         .toList(growable: false);
-    final bounds = computeWeekScheduleBoundsOrDefault(regularEntriesByDay);
+    final bounds = computeWeekScheduleBoundsOrDefault(
+      regularEntriesByDay,
+      days: weekDays,
+    );
 
     final totalHeight = bounds.heightForHourHeight(resolvedHourHeight);
 
-    final resolvedAllDayHeight = allDaySectionHeight ??
+    final resolvedAllDayHeight =
+        allDaySectionHeight ??
         weekAllDaySectionHeight(
           layoutWeekAllDayBreaks(entriesByDay: entriesByDay).laneCount,
         );

@@ -25,58 +25,40 @@ import 'package:flutter/services.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-
-
 const int _kMsPerAnimatedDay = 58;
 
 const int _kMinScrollAnimMs = 520;
 
 const int _kMaxScrollAnimMs = 920;
 
-
-
 /// Langes, weiches Auslaufen — langsam starten, sehr langsam zur Ruhe kommen.
 
 const Curve _kExternalScrollCurve = Cubic(0.16, 1, 0.3, 1);
-
-
 
 /// Mobiler Wochen-Stundenplan: horizontal scrollbar, Portrait: Tag-Snap,
 
 /// Querformat: Wochen-Snap.
 
 class WeekScheduleMobileBody extends ConsumerStatefulWidget {
-
   const WeekScheduleMobileBody({
-
     required this.horizontalController,
 
     required this.hourHeight,
 
     super.key,
-
   });
-
-
 
   final ScrollController horizontalController;
 
   final double hourHeight;
 
-
-
   @override
-
   ConsumerState<WeekScheduleMobileBody> createState() =>
-
       _WeekScheduleMobileBodyState();
-
 }
 
-
-
-class _WeekScheduleMobileBodyState extends ConsumerState<WeekScheduleMobileBody> {
-
+class _WeekScheduleMobileBodyState
+    extends ConsumerState<WeekScheduleMobileBody> {
   bool _programmaticHorizontal = false;
 
   bool _handlingHorizontalScrollEnd = false;
@@ -97,16 +79,11 @@ class _WeekScheduleMobileBodyState extends ConsumerState<WeekScheduleMobileBody>
 
   bool _initialScrollDone = false;
 
-
-
   @override
-
   void initState() {
-
     super.initState();
 
     _scheduleInitialScrollRetry();
-
   }
 
   /// Beim ersten App-Start sind die Kalender-Daten asynchron — der Build liefert
@@ -118,19 +95,14 @@ class _WeekScheduleMobileBodyState extends ConsumerState<WeekScheduleMobileBody>
   /// das eigentliche Initial-Scroll-to-today durchgeführt.
 
   void _scheduleInitialScrollRetry() {
-
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-
       if (!mounted || _initialScrollDone) return;
 
       if (!widget.horizontalController.hasClients ||
-
           widget.horizontalController.position.viewportDimension <= 0) {
-
         _scheduleInitialScrollRetry();
 
         return;
-
       }
 
       await _scrollToSelectedDay(animated: false);
@@ -138,102 +110,64 @@ class _WeekScheduleMobileBodyState extends ConsumerState<WeekScheduleMobileBody>
       if (!mounted) return;
 
       setState(() {
-
         _initialScrollDone = true;
-
       });
-
     });
-
   }
-
-
 
   int _globalDayIndexFromOffset(double offset, double dayWidth) {
-
     if (dayWidth <= 0) return 0;
 
-    return (offset / dayWidth)
-
-        .round()
-
-        .clamp(0, kWeekScheduleTotalDaySlots - 1);
-
+    return (offset / dayWidth).round().clamp(0, kWeekScheduleTotalDaySlots - 1);
   }
-
-
 
   Duration _scrollDurationForDaySpan(int daySpan) {
-
-    final ms = (daySpan * _kMsPerAnimatedDay + _kMinScrollAnimMs)
-
-        .clamp(_kMinScrollAnimMs, _kMaxScrollAnimMs);
+    final ms = (daySpan * _kMsPerAnimatedDay + _kMinScrollAnimMs).clamp(
+      _kMinScrollAnimMs,
+      _kMaxScrollAnimMs,
+    );
 
     return Duration(milliseconds: ms.round());
-
   }
 
-
-
   Future<void> _animateHorizontalTo(
-
     double target, {
 
     required int daySpan,
 
     required int generation,
-
   }) async {
-
     if (!widget.horizontalController.hasClients) return;
 
     if (generation != _externalScrollGeneration) return;
 
-
-
     await widget.horizontalController.animateTo(
-
       target,
 
       duration: _scrollDurationForDaySpan(daySpan),
 
       curve: _kExternalScrollCurve,
-
     );
-
   }
 
-
-
   void _syncFocusedDayToSelected() {
-
     final selected = ref.read(selectedDayProvider);
 
     final focused = ref.read(focusedDayProvider);
 
     if (selected.year == focused.year &&
-
         selected.month == focused.month &&
-
         selected.day == focused.day) {
-
       return;
-
     }
 
     ref.read(focusedDayProvider.notifier).update(selected);
-
   }
 
-
-
   Future<void> _scrollToSelectedDay({required bool animated}) async {
-
     if (!mounted) return;
 
     if (!widget.horizontalController.hasClients) return;
-
-
 
     final selected = ref.read(selectedDayProvider);
 
@@ -246,16 +180,12 @@ class _WeekScheduleMobileBodyState extends ConsumerState<WeekScheduleMobileBody>
     final stride = weekSchedulePanStrideFor(context);
 
     final dayWidth = weekSchedulePhoneDayColumnWidthFromInnerWidth(
-
       innerWidth,
 
       orientation: orientation,
-
     );
 
     if (dayWidth <= 0) return;
-
-
 
     final targetGlobalIndex = weekScheduleScrollTargetGlobalIndex(
       selectedGlobalIndex,
@@ -264,15 +194,14 @@ class _WeekScheduleMobileBodyState extends ConsumerState<WeekScheduleMobileBody>
 
     final maxExtent = widget.horizontalController.position.maxScrollExtent;
 
-    final target = weekScheduleOffsetForGlobalIndex(targetGlobalIndex, dayWidth)
-        .clamp(0.0, maxExtent);
+    final target = weekScheduleOffsetForGlobalIndex(
+      targetGlobalIndex,
+      dayWidth,
+    ).clamp(0.0, maxExtent);
 
     final offset = widget.horizontalController.offset;
 
-
-
     if ((offset - target).abs() < 1.5) {
-
       _lastTrackedDayIndex = selectedGlobalIndex;
 
       _lastPreviewMondayIndex = weekScheduleScrollTargetGlobalIndex(
@@ -281,10 +210,7 @@ class _WeekScheduleMobileBodyState extends ConsumerState<WeekScheduleMobileBody>
       );
 
       return;
-
     }
-
-
 
     final generation = ++_externalScrollGeneration;
 
@@ -292,68 +218,49 @@ class _WeekScheduleMobileBodyState extends ConsumerState<WeekScheduleMobileBody>
 
     _programmaticHorizontal = true;
 
-
-
     try {
-
       if (!animated) {
-
         widget.horizontalController.jumpTo(target);
-
       } else {
+        final currentIndex =
+            _lastTrackedDayIndex ?? _globalDayIndexFromOffset(offset, dayWidth);
 
-        final currentIndex = _lastTrackedDayIndex ??
-
-            _globalDayIndexFromOffset(offset, dayWidth);
-
-        final dayDelta =
-
-            (selectedGlobalIndex - currentIndex).abs().clamp(1, 120);
+        final dayDelta = (selectedGlobalIndex - currentIndex).abs().clamp(
+          1,
+          120,
+        );
 
         await _animateHorizontalTo(
-
           target,
 
           daySpan: dayDelta,
 
           generation: generation,
-
         );
-
       }
-
     } finally {
-
       if (mounted && generation == _externalScrollGeneration) {
-
         _programmaticHorizontal = false;
 
         _lastTrackedDayIndex = selectedGlobalIndex;
 
         _lastPreviewMondayIndex = weekScheduleScrollTargetGlobalIndex(
-        selectedGlobalIndex,
-        WeekSchedulePanStride.week,
-      );
+          selectedGlobalIndex,
+          WeekSchedulePanStride.week,
+        );
 
         if (animated) {
-
           _syncFocusedDayToSelected();
-
         }
-
       }
-
     }
-
   }
 
-
-
-  void _setScrollPreviewIndex(int globalDayIndex, WeekSchedulePanStride stride) {
-
+  void _setScrollPreviewIndex(
+    int globalDayIndex,
+    WeekSchedulePanStride stride,
+  ) {
     if (_programmaticHorizontal) return;
-
-
 
     final clamped = globalDayIndex.clamp(0, kWeekScheduleTotalDaySlots - 1);
 
@@ -362,25 +269,15 @@ class _WeekScheduleMobileBodyState extends ConsumerState<WeekScheduleMobileBody>
       WeekSchedulePanStride.week,
     );
 
-
-
     if (stride == WeekSchedulePanStride.week) {
-
       if (mondayIndex == _lastPreviewMondayIndex) return;
 
       _lastPreviewMondayIndex = mondayIndex;
-
     } else {
-
       if (clamped == _lastTrackedDayIndex) return;
-
     }
 
-
-
     _lastTrackedDayIndex = clamped;
-
-
 
     final selected = ref.read(selectedDayProvider);
 
@@ -395,10 +292,7 @@ class _WeekScheduleMobileBodyState extends ConsumerState<WeekScheduleMobileBody>
     HapticFeedback.mediumImpact();
 
     ref.read(weekScheduleScrollDayProvider.notifier).setPreview(previewDay);
-
   }
-
-
 
   double _alignedHorizontalOffset(
     double offset,
@@ -412,7 +306,6 @@ class _WeekScheduleMobileBodyState extends ConsumerState<WeekScheduleMobileBody>
   }
 
   void _commitFromSnappedOffset(
-
     double offset,
 
     double dayWidth,
@@ -420,15 +313,18 @@ class _WeekScheduleMobileBodyState extends ConsumerState<WeekScheduleMobileBody>
     double snapStride,
 
     WeekSchedulePanStride stride,
-
   ) {
+    final alignedOffset = _alignedHorizontalOffset(
+      offset,
+      dayWidth,
+      snapStride,
+      stride,
+    );
 
-    final alignedOffset =
-        _alignedHorizontalOffset(offset, dayWidth, snapStride, stride);
-
-    final snappedGlobalIndex =
-
-        _globalDayIndexFromOffset(alignedOffset, dayWidth);
+    final snappedGlobalIndex = _globalDayIndexFromOffset(
+      alignedOffset,
+      dayWidth,
+    );
 
     final selected = ref.read(selectedDayProvider);
 
@@ -437,26 +333,17 @@ class _WeekScheduleMobileBodyState extends ConsumerState<WeekScheduleMobileBody>
     final int commitGlobalIndex;
 
     if (stride == WeekSchedulePanStride.week) {
-
       commitGlobalIndex =
-
           weekScheduleScrollTargetGlobalIndex(
-                snappedGlobalIndex,
-                WeekSchedulePanStride.week,
-              ) +
-              weekdayOffset;
-
+            snappedGlobalIndex,
+            WeekSchedulePanStride.week,
+          ) +
+          weekdayOffset;
     } else {
-
       commitGlobalIndex = snappedGlobalIndex;
-
     }
 
-
-
-    final clamped =
-
-        commitGlobalIndex.clamp(0, kWeekScheduleTotalDaySlots - 1);
+    final clamped = commitGlobalIndex.clamp(0, kWeekScheduleTotalDaySlots - 1);
 
     final day = weekScheduleDayFromGlobalIndex(clamped);
 
@@ -474,49 +361,34 @@ class _WeekScheduleMobileBodyState extends ConsumerState<WeekScheduleMobileBody>
     ref.read(selectedDayProvider.notifier).update(day, haptic: false);
 
     ref.read(focusedDayProvider.notifier).update(day);
-
   }
 
-
-
   int? _globalDayIndexFromScrollMetrics(
-
     ScrollMetrics metrics,
 
     WeekSchedulePanStride stride,
-
   ) {
-
     final orientation = MediaQuery.orientationOf(context);
 
     final dayWidth = weekSchedulePhoneDayColumnWidthFromInnerWidth(
-
       metrics.viewportDimension,
 
       orientation: orientation,
-
     );
 
     if (dayWidth <= 0) return null;
 
     return _globalDayIndexFromOffset(metrics.pixels, dayWidth);
-
   }
 
-
-
   Future<void> _handleHorizontalScrollEnd() async {
-
     if (_programmaticHorizontal || _handlingHorizontalScrollEnd) return;
 
     if (!widget.horizontalController.hasClients) return;
 
-
-
     _handlingHorizontalScrollEnd = true;
 
     try {
-
       final innerWidth = widget.horizontalController.position.viewportDimension;
 
       final orientation = MediaQuery.orientationOf(context);
@@ -524,26 +396,20 @@ class _WeekScheduleMobileBodyState extends ConsumerState<WeekScheduleMobileBody>
       final stride = weekSchedulePanStrideFor(context);
 
       final dayWidth = weekSchedulePhoneDayColumnWidthFromInnerWidth(
-
         innerWidth,
 
         orientation: orientation,
-
       );
 
       final snapStride = weekScheduleSnapStrideFromInnerWidth(
-
         innerWidth,
 
         orientation: orientation,
 
         stride: stride,
-
       );
 
       if (dayWidth <= 0 || snapStride <= 0) return;
-
-
 
       final offset = widget.horizontalController.offset;
       final alignedOffset = _alignedHorizontalOffset(
@@ -569,158 +435,100 @@ class _WeekScheduleMobileBodyState extends ConsumerState<WeekScheduleMobileBody>
       }
 
       _commitFromSnappedOffset(alignedOffset, dayWidth, snapStride, stride);
-
     } finally {
-
       if (mounted) {
-
         _handlingHorizontalScrollEnd = false;
-
       }
-
     }
-
   }
 
-
-
   bool _onScrollNotification(ScrollNotification notification) {
-
     if (notification.metrics.axis != Axis.horizontal) return false;
-
-
 
     final stride = weekSchedulePanStrideFor(context);
 
-
-
     if (notification is ScrollStartNotification) {
-
       // Nur Nutzer-Gesten abbrechen — programmatische Scrolls dürfen
       // _externalScrollGeneration nicht invalidieren.
       if (notification.dragDetails != null) {
-
         _externalScrollGeneration++;
-
       }
 
       final idx = _globalDayIndexFromScrollMetrics(
-
         notification.metrics,
 
         stride,
-
       );
 
       if (idx != null) {
-
         _lastTrackedDayIndex = idx;
 
         _lastPreviewMondayIndex = weekScheduleScrollTargetGlobalIndex(
           idx,
           WeekSchedulePanStride.week,
         );
-
       }
-
     } else if (notification is ScrollUpdateNotification) {
-
       final idx = _globalDayIndexFromScrollMetrics(
-
         notification.metrics,
 
         stride,
-
       );
 
       if (idx != null) {
-
         _setScrollPreviewIndex(idx, stride);
-
       }
-
     } else if (notification is ScrollEndNotification) {
-
       _handleHorizontalScrollEnd();
-
     }
 
     return false;
-
   }
 
-
-
   @override
-
   Widget build(BuildContext context) {
-
     ref.listen<DateTime>(selectedDayProvider, (previous, next) {
-
       if (!mounted || previous == null) return;
 
       if (_suppressNextSelectedDayScroll) {
-
         _suppressNextSelectedDayScroll = false;
 
         return;
-
       }
 
       if (_programmaticHorizontal || _handlingHorizontalScrollEnd) return;
 
-
-
       _scrollToSelectedDay(animated: true);
-
     });
-
-
 
     final focusMonday = AppDateTime.localMondayOfWeek(
       ref.watch(selectedDayProvider),
     );
 
     final focusWeekDays = List<DateTime>.generate(
-
       7,
 
       (i) => AppDateTime.addLocalCalendarDays(focusMonday, i),
-
     );
 
     final focusAsync = focusWeekDays
-
         .map((d) => ref.watch(filteredCalendarEntriesForDayProvider(d)))
-
         .toList(growable: false);
 
-
-
     for (final a in focusAsync) {
-
       if (a.hasError) {
-
         return Center(child: Text('Fehler: ${a.error}'));
-
       }
-
     }
 
     final allWeekDataReady = focusAsync.every((a) => a.hasValue);
 
     if (!allWeekDataReady && _cachedAnchorBounds == null) {
-
       return const Center(child: CircularProgressIndicator());
-
     }
 
-
-
     final focusEntries = focusAsync
-
         .map((a) => a.value ?? const <CalendarEntry>[])
-
         .toList(growable: false);
 
     final regularFocusEntries = focusEntries
@@ -733,24 +541,21 @@ class _WeekScheduleMobileBodyState extends ConsumerState<WeekScheduleMobileBody>
 
     final computedBounds = computeWeekScheduleBoundsOrDefault(
       regularFocusEntries,
+      days: focusWeekDays,
     );
 
     if (allWeekDataReady) {
-
       _cachedAnchorBounds = computedBounds;
-
     }
 
     final anchorBounds = _cachedAnchorBounds ?? computedBounds;
 
-    final anchorGridHeight = anchorBounds.heightForHourHeight(widget.hourHeight);
-
-
+    final anchorGridHeight = anchorBounds.heightForHourHeight(
+      widget.hourHeight,
+    );
 
     return LayoutBuilder(
-
       builder: (context, constraints) {
-
         final innerWidth = constraints.maxWidth;
 
         final orientation = MediaQuery.orientationOf(context);
@@ -758,21 +563,17 @@ class _WeekScheduleMobileBodyState extends ConsumerState<WeekScheduleMobileBody>
         final stride = weekSchedulePanStrideFor(context);
 
         final dayWidth = weekSchedulePhoneDayColumnWidthFromInnerWidth(
-
           innerWidth,
 
           orientation: orientation,
-
         );
 
         final snapStride = weekScheduleSnapStrideFromInnerWidth(
-
           innerWidth,
 
           orientation: orientation,
 
           stride: stride,
-
         );
 
         final prevDayW = _lastHorizontalDayWidth;
@@ -784,23 +585,16 @@ class _WeekScheduleMobileBodyState extends ConsumerState<WeekScheduleMobileBody>
         _lastHorizontalSnapStride = snapStride;
 
         if ((prevDayW != null && (prevDayW - dayWidth).abs() > 0.5) ||
-
             (prevStride != null && (prevStride - snapStride).abs() > 0.5)) {
-
           WidgetsBinding.instance.addPostFrameCallback((_) {
-
             if (mounted) _scrollToSelectedDay(animated: false);
-
           });
-
         }
 
         final horizontalPhysics = WeekScheduleSnapScrollPhysics(
-
           snapStride: snapStride,
 
           dayColumnWidth: dayWidth,
-
         ).applyTo(ScrollConfiguration.of(context).getScrollPhysics(context));
 
         final allDayRowHeight = resolveMobileAllDayStripSectionHeight(
@@ -810,8 +604,7 @@ class _WeekScheduleMobileBodyState extends ConsumerState<WeekScheduleMobileBody>
           dayWidth: dayWidth,
           viewportWidth: innerWidth,
         );
-        final allDayBarAreaHeight =
-            allDayRowHeight - kWeekAllDayDayLabelHeight;
+        final allDayBarAreaHeight = allDayRowHeight - kWeekAllDayDayLabelHeight;
 
         // Die [ListView] muss auch vor dem Initial-Scroll im Tree sein, damit
         // der [ScrollController] eine Position bekommt; sonst kann
@@ -821,7 +614,6 @@ class _WeekScheduleMobileBodyState extends ConsumerState<WeekScheduleMobileBody>
         // ([kWeekPageAnchorMonday] = 1. Januar 2018) sichtbar werden.
 
         final listView = ListView.builder(
-
           controller: widget.horizontalController,
 
           scrollDirection: Axis.horizontal,
@@ -835,9 +627,7 @@ class _WeekScheduleMobileBodyState extends ConsumerState<WeekScheduleMobileBody>
           itemCount: kWeekScheduleTotalDaySlots,
 
           itemBuilder: (context, globalDayIndex) {
-
             return WeekScheduleSeamlessDayTile(
-
               globalDayIndex: globalDayIndex,
 
               hourHeight: widget.hourHeight,
@@ -848,14 +638,9 @@ class _WeekScheduleMobileBodyState extends ConsumerState<WeekScheduleMobileBody>
               showAllDayRow: false,
               allDayRowHeight: 0,
               sharedBounds: anchorBounds,
-
             );
-
           },
-
         );
-
-
 
         final gridStack = SizedBox(
           height: anchorGridHeight,
@@ -863,10 +648,7 @@ class _WeekScheduleMobileBodyState extends ConsumerState<WeekScheduleMobileBody>
           child: Stack(
             fit: StackFit.expand,
             children: [
-              Opacity(
-                opacity: _initialScrollDone ? 1.0 : 0.0,
-                child: listView,
-              ),
+              Opacity(opacity: _initialScrollDone ? 1.0 : 0.0, child: listView),
               if (!_initialScrollDone)
                 const Center(child: CircularProgressIndicator()),
             ],
@@ -909,13 +691,9 @@ class _WeekScheduleMobileBodyState extends ConsumerState<WeekScheduleMobileBody>
             ),
           ],
         );
-
       },
-
     );
-
   }
-
 }
 
 /// Ganztagszeile oberhalb des Rasters: folgt dem einen horizontalen
@@ -942,8 +720,10 @@ class _WeekScheduleMobileAllDayHeaderStrip extends StatelessWidget {
   void _dragBy(double deltaDx) {
     if (!horizontalController.hasClients || dayWidth <= 0) return;
     final position = horizontalController.position;
-    final next = (horizontalController.offset - deltaDx)
-        .clamp(0.0, position.maxScrollExtent);
+    final next = (horizontalController.offset - deltaDx).clamp(
+      0.0,
+      position.maxScrollExtent,
+    );
     if ((horizontalController.offset - next).abs() < 0.01) return;
     horizontalController.jumpTo(next);
     onUserScrollUpdate(next);
@@ -967,9 +747,10 @@ class _WeekScheduleMobileAllDayHeaderStrip extends StatelessWidget {
               return const SizedBox.shrink();
             }
             final offset = horizontalController.offset;
-            final firstIndex = (offset / dayWidth)
-                .floor()
-                .clamp(0, kWeekScheduleTotalDaySlots - 1);
+            final firstIndex = (offset / dayWidth).floor().clamp(
+              0,
+              kWeekScheduleTotalDaySlots - 1,
+            );
             final visibleCount = math.min(
               kWeekScheduleTotalDaySlots - firstIndex,
               (viewportWidth / dayWidth).ceil() + 2,
@@ -1021,7 +802,9 @@ class _WeekScheduleStickyAllDayHeaderTile extends ConsumerWidget {
         stripFirstGlobalIndex + i,
       );
       if (AppDateTime.localMondayOfWeek(visibleDay) != monday) continue;
-      final column = AppDateTime.weekdayOffsetFromMonday(visibleDay).clamp(0, 6);
+      final column = AppDateTime.weekdayOffsetFromMonday(
+        visibleDay,
+      ).clamp(0, 6);
       minColumn = minColumn == null ? column : math.min(minColumn, column);
     }
     return minColumn;
@@ -1059,12 +842,8 @@ class _WeekScheduleStickyAllDayHeaderTile extends ConsumerWidget {
   }
 }
 
-
-
 class WeekScheduleSeamlessDayTile extends ConsumerWidget {
-
   const WeekScheduleSeamlessDayTile({
-
     required this.globalDayIndex,
 
     required this.hourHeight,
@@ -1077,10 +856,7 @@ class WeekScheduleSeamlessDayTile extends ConsumerWidget {
     required this.sharedBounds,
 
     super.key,
-
   });
-
-
 
   final int globalDayIndex;
 
@@ -1093,16 +869,14 @@ class WeekScheduleSeamlessDayTile extends ConsumerWidget {
   final double allDayRowHeight;
   final WeekScheduleBounds sharedBounds;
 
-
-
   @override
-
   Widget build(BuildContext context, WidgetRef ref) {
-
     final day = weekScheduleDayFromGlobalIndex(globalDayIndex);
 
     final columnIndex = AppDateTime.weekdayOffsetFromMonday(day);
-    final dayEntriesAsync = ref.watch(filteredCalendarEntriesForDayProvider(day));
+    final dayEntriesAsync = ref.watch(
+      filteredCalendarEntriesForDayProvider(day),
+    );
     if (dayEntriesAsync.hasError) {
       return SizedBox(
         width: dayWidth,
@@ -1135,10 +909,7 @@ class WeekScheduleSeamlessDayTile extends ConsumerWidget {
         ? allDayRowHeight.clamp(0.0, listCrossExtent)
         : 0.0;
 
-
-
     return SizedBox(
-
       width: dayWidth,
 
       height: listCrossExtent,
@@ -1208,12 +979,7 @@ class WeekScheduleSeamlessDayTile extends ConsumerWidget {
             );
           },
         ),
-
       ),
-
     );
-
   }
-
 }
-

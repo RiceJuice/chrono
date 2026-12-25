@@ -1,6 +1,7 @@
 import 'package:chronoapp/core/database/backend_enums.dart';
 import 'package:chronoapp/features/calendar/domain/filter/calendar_filter_text.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/calendar_settings_filter_widgets.dart';
+import 'package:chronoapp/core/theme/theme_tokens.dart';
 import 'package:flutter/material.dart';
 
 import '../../../domain/calendar_event_form_state.dart';
@@ -72,6 +73,19 @@ class EventAudienceSection extends StatelessWidget {
             onChanged(state.copyWith(choir: choir ?? BackendChoir.unknown));
           },
         ),
+        if (state.additionalChoirsHint case final hint?)
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.l,
+              vertical: AppSpacing.m,
+            ),
+            child: Text(
+              hint,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
         EventFormChecklistRow<BackendVoice>(
           label: 'Stimmen',
           emptyLabel: 'Keine',

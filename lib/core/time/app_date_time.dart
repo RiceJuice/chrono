@@ -15,9 +15,11 @@ class AppDateTime {
   /// Kalendertags-Index (UTC-Datumsteil), unabhängig von Sommer-/Winterzeit.
   static int localCalendarDayNumber(DateTime value) {
     final day = localDay(value);
-    return DateTime.utc(day.year, day.month, day.day)
-        .difference(DateTime.utc(1970, 1, 1))
-        .inDays;
+    return DateTime.utc(
+      day.year,
+      day.month,
+      day.day,
+    ).difference(DateTime.utc(1970, 1, 1)).inDays;
   }
 
   /// Addiert Kalendertage per Datumskomponente (kein [Duration]-Add auf Local).
@@ -93,7 +95,12 @@ class AppDateTime {
     DateTime value,
   ) {
     final startLocal = localDay(value);
-    final endLocal = startLocal.add(const Duration(days: 1));
+    // Kalendertag-Arithmetik: an Umstelltagen hat der Tag 23 oder 25 Stunden.
+    final endLocal = DateTime(
+      startLocal.year,
+      startLocal.month,
+      startLocal.day + 1,
+    );
     return (startLocal.toUtc(), endLocal.toUtc());
   }
 
@@ -287,10 +294,12 @@ class AppDateTime {
     final unique = weekdays.toSet();
     if (unique.isEmpty) return '';
 
-    final sorted =
-        weekdayOrderMondayFirst.where(unique.contains).toList(growable: false);
-    final labels =
-        sorted.map((day) => recurringWeekdayLabels[day]!).toList(growable: false);
+    final sorted = weekdayOrderMondayFirst
+        .where(unique.contains)
+        .toList(growable: false);
+    final labels = sorted
+        .map((day) => recurringWeekdayLabels[day]!)
+        .toList(growable: false);
 
     if (labels.length == 1) return labels.first;
     if (labels.length == 2) return '${labels[0]} und ${labels[1]}';

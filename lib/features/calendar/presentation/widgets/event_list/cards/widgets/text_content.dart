@@ -1,5 +1,6 @@
 import 'package:chronoapp/core/theme/theme_tokens.dart';
-import 'package:chronoapp/core/time/app_date_time.dart';
+import 'package:chronoapp/features/calendar/domain/calendar_entry_time_rows.dart';
+import 'package:chronoapp/features/calendar/domain/meal_away_from_home.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
 import 'package:chronoapp/features/calendar/presentation/helpers/lesson_week_grid_display_name.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/lesson_card_indicators.dart';
@@ -181,11 +182,11 @@ class CalendarEntryTimeRangeRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final effectiveIconSize = iconSize ?? (compact ? 13.0 : 15.0);
-    final range =
-        '${AppDateTime.formatLocalHourMinute(entry.startTime)}'
-        '$rangeSeparator'
-        '${AppDateTime.formatLocalHourMinute(entry.endTime)}'
-        '${rangeSuffix ?? ''}';
+    final range = calendarEntryTimeRangeText(
+      entry,
+      separator: rangeSeparator,
+      suffix: rangeSuffix ?? '',
+    );
     final defaultTextStyle = theme.textTheme.bodySmall?.copyWith(
       color: mutedColor,
       fontWeight: FontWeight.w400,
@@ -283,6 +284,7 @@ class TextContent extends StatelessWidget {
     this.titleFontWeight,
     this.compact = false,
     this.compactTitleMaxLines,
+    this.titleMaxLines,
     this.showInlineTimeRange = false,
     this.descriptionMaxLines,
     this.openHomeworkCount = 0,
@@ -290,6 +292,7 @@ class TextContent extends StatelessWidget {
     this.previewAssessmentKind,
     this.titleOverride,
     this.compactSubtitle,
+    this.titleSuffix,
   });
 
   final CalendarEntry entry;
@@ -300,8 +303,15 @@ class TextContent extends StatelessWidget {
   final FontWeight? titleFontWeight;
   final bool compact;
 
+  /// Optionales Element direkt hinter dem Titel (bricht mit dem Text um).
+  final Widget? titleSuffix;
+
   /// Nur im Kompaktmodus: 1 oder 2 Titelzeilen je nach verfügbarer Höhe.
   final int? compactTitleMaxLines;
+
+  /// Optional: Begrenzung der Titelzeilen mit Auslassungspunkten (nur
+  /// nicht-kompakt).
+  final int? titleMaxLines;
 
   /// Wenn true: Zeitspanne unter Titel/Beschreibung (z. B. Wochenraster ohne Zeitleiste).
   final bool showInlineTimeRange;
@@ -332,8 +342,12 @@ class TextContent extends StatelessWidget {
         .withValues(alpha: 0.58);
     final trimmedDescription = entry.displayDescription;
     final hasDescription = !compact && trimmedDescription.isNotEmpty;
-    final trimmedLocation = (entry.location ?? '').trim();
-    final preferLocationOnCard = entry.type == CalendarEntryType.event;
+    // Mahlzeit außer Haus: der Ort ersetzt die Beschreibung, damit man auf
+    // einen Blick sieht, dass nicht im Haus gegessen wird.
+    final awayLabel = mealAwayFromHomeLabel(entry);
+    final trimmedLocation = awayLabel ?? (entry.location ?? '').trim();
+    final preferLocationOnCard =
+        entry.type == CalendarEntryType.event || awayLabel != null;
     final showLocationSubtitle =
         !compact &&
         trimmedLocation.isNotEmpty &&
@@ -345,6 +359,28 @@ class TextContent extends StatelessWidget {
     final subtitleColor = secondaryTextColor ?? theme.colorScheme.onSurface;
     final title =
         titleOverride ?? calendarEntryCardTitle(entry, compact: compact);
+    final onDarkCard =
+        ThemeData.estimateBrightnessForColor(
+          primaryTextColor ?? theme.colorScheme.onSurface,
+        ) ==
+        Brightness.light;
+    final baseTitleStyle = theme.textTheme.bodyLarge?.copyWith(
+      color: primaryTextColor,
+      height: compact ? 0.95 : 1,
+      fontWeight: titleFontWeight ?? FontWeight.w400,
+      fontSize: effectiveTitleFontSize,
+      // Fette Fachnamen passen so auch in schmale Wochenspalten.
+      letterSpacing: compactSubtitle != null ? 0 : null,
+    );
+    final titleStyle = entry.isCancelled
+        ? baseTitleStyle?.copyWith(
+            color: CalendarPresentationTheme.cancelledTextColor(
+              context,
+              onDarkBackground: onDarkCard,
+            ),
+            decoration: TextDecoration.lineThrough,
+          )
+        : baseTitleStyle;
     final showIndicatorsRow =
         !compact &&
         entry.type == CalendarEntryType.lesson &&
@@ -371,20 +407,41 @@ class TextContent extends StatelessWidget {
             ),
           ),
         ],
-        Text(
-          title,
-          maxLines: compact ? (compactTitleMaxLines ?? 2).clamp(1, 2) : null,
-          overflow: compact ? TextOverflow.ellipsis : null,
-          textHeightBehavior: _cardTextHeightTight,
-          style: theme.textTheme.bodyLarge?.copyWith(
-            color: primaryTextColor,
-            height: compact ? 0.95 : 1,
-            fontWeight: titleFontWeight ?? FontWeight.w400,
-            fontSize: effectiveTitleFontSize,
-            // Fette Fachnamen passen so auch in schmale Wochenspalten.
-            letterSpacing: compactSubtitle != null ? 0 : null,
+        if (titleSuffix == null)
+          Text(
+            title,
+            maxLines: compact
+                ? (compactTitleMaxLines ?? 2).clamp(1, 2)
+                : titleMaxLines,
+            overflow: compact || titleMaxLines != null
+                ? TextOverflow.ellipsis
+                : null,
+            textHeightBehavior: _cardTextHeightTight,
+            style: titleStyle,
+          )
+        else
+          Text.rich(
+            TextSpan(
+              text: title,
+              children: [
+                WidgetSpan(
+                  alignment: PlaceholderAlignment.middle,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 6),
+                    child: titleSuffix,
+                  ),
+                ),
+              ],
+            ),
+            maxLines: compact
+                ? (compactTitleMaxLines ?? 2).clamp(1, 2)
+                : titleMaxLines,
+            overflow: compact || titleMaxLines != null
+                ? TextOverflow.ellipsis
+                : null,
+            textHeightBehavior: _cardTextHeightTight,
+            style: titleStyle,
           ),
-        ),
         if (compactSubtitle != null) ...[
           const SizedBox(height: 2),
           // Lange Arten wie „Stegreifaufgabe“ in schmalen Spalten verkleinern

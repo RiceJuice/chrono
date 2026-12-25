@@ -1,4 +1,4 @@
-import 'package:chronoapp/core/time/app_date_time.dart';
+import 'package:chronoapp/features/calendar/domain/calendar_entry_time_rows.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/calendar_week_layout_tokens.dart';
 import 'package:flutter/material.dart';
@@ -13,9 +13,14 @@ class TimeColumn extends StatelessWidget {
     /// (sinnvoll neben gestrecktem Karteninhalt, z. B. [BaseCalendarCard]).
     this.alignToContentHeight = false,
     this.suppressEdgeNudge = false,
+    this.day,
   });
 
   final CalendarEntry entry;
+
+  /// Tag der Liste (lokal). Bei Reisen entscheidet er, welche Zeiten die
+  /// Spalte zeigt; `null` zeigt alle Zeiten des Termins.
+  final DateTime? day;
   final Color? textColor;
   final bool alignToContentHeight;
 
@@ -40,22 +45,58 @@ class TimeColumn extends StatelessWidget {
           )
         : baseStyle;
 
-    final start = AppDateTime.formatLocalHourMinute(entry.startTime);
-    final end = AppDateTime.formatLocalHourMinute(entry.endTime);
+    final rows = calendarEntryTimeRows(entry, day: day);
+    final markerStyle = textStyle?.copyWith(
+      fontSize: (textStyle.fontSize ?? 14) * 0.85,
+    );
+    final texts = <Widget>[
+      for (final row in rows)
+        Text(
+          row.text,
+          style: row.kind == CalendarTimeRowKind.marker
+              ? markerStyle
+              : textStyle,
+        ),
+    ];
+    final spread = rows.length > 1;
 
     Widget column = Column(
-      mainAxisAlignment: alignToContentHeight
+      mainAxisAlignment: alignToContentHeight && spread
           ? (narrow ? MainAxisAlignment.center : MainAxisAlignment.spaceBetween)
           : MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.end,
       mainAxisSize: alignToContentHeight ? MainAxisSize.max : MainAxisSize.min,
-      children: narrow && alignToContentHeight
-          ? [
-              Text(start, style: textStyle),
-              const SizedBox(height: _phoneTimePairGap),
-              Text(end, style: textStyle),
-            ]
-          : [Text(start, style: textStyle), Text(end, style: textStyle)],
+      children: [
+        for (var i = 0; i < texts.length; i++) ...[
+          if (i > 0 && narrow && alignToContentHeight)
+            const SizedBox(height: _phoneTimePairGap),
+          texts[i],
+        ],
+      ],
+    );
+
+    // Breite einer Endzeit mit Strich („– 00:00“) als Mindestbreite, damit
+    // Karten mit „Start“/„Ende“ bündig mit eintägigen Karten stehen.
+    final widthProbe = TextPainter(
+      text: TextSpan(text: '– 00:00', style: textStyle),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    column = ConstrainedBox(
+      constraints: BoxConstraints(minWidth: widthProbe.width.ceilToDouble()),
+      child: column,
+    );
+    widthProbe.dispose();
+
+    column = Semantics(
+      container: true,
+      label: rows
+          .map((r) => r.semanticsLabel)
+          .where((label) => label.isNotEmpty)
+          .join(' '),
+      excludeSemantics: true,
+      child: column,
     );
 
     if (narrow && !suppressEdgeNudge) {

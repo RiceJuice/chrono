@@ -1,4 +1,5 @@
 import 'package:chronoapp/core/time/app_date_time.dart';
+import 'package:chronoapp/features/calendar/domain/calendar_entry_time_rows.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/calendar_accent_overrides_provider.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/event_schedules_providers.dart';
@@ -13,6 +14,7 @@ import 'package:chronoapp/features/school_assessments/domain/school_assessment_l
 import 'package:chronoapp/features/school_assessments/presentation/providers/school_assessment_providers.dart';
 import 'package:chronoapp/features/homework/presentation/widgets/homework_lesson_pending_hint.dart';
 import 'package:chronoapp/features/calendar/presentation/theme/calendar_presentation_theme.dart';
+import 'package:chronoapp/features/calendar/domain/schedule_day_pages.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -38,10 +40,18 @@ class BottomModalText extends ConsumerWidget {
     this.layout = BottomModalTextLayout.standard,
     this.includeScheduleSection = true,
     this.eventPart = BottomModalEventTextPart.full,
+    this.titleSuffix,
+    this.dayHeader,
   });
 
   final CalendarEntry entry;
   final TextStyle? titleStyle;
+
+  /// Datum und Zeit eines gewählten Reisetags statt der Gesamtspanne.
+  final ScheduleDayHeader? dayHeader;
+
+  /// Optionales Element hinter dem Titel (nur Standard-Layout).
+  final Widget? titleSuffix;
   final BottomModalTextLayout layout;
   final bool includeScheduleSection;
   final BottomModalEventTextPart eventPart;
@@ -56,12 +66,14 @@ class BottomModalText extends ConsumerWidget {
         titleStyle: titleStyle,
         includeScheduleSection: includeScheduleSection,
         part: eventPart,
+        dayHeader: dayHeader,
       );
     }
 
     return _StandardBottomModalTextContent(
       entry: entry,
       titleStyle: titleStyle,
+      titleSuffix: titleSuffix,
     );
   }
 }
@@ -72,12 +84,14 @@ class _EventBottomModalTextContent extends ConsumerWidget {
     this.titleStyle,
     this.includeScheduleSection = true,
     this.part = BottomModalEventTextPart.full,
+    this.dayHeader,
   });
 
   final CalendarEntry entry;
   final TextStyle? titleStyle;
   final bool includeScheduleSection;
   final BottomModalEventTextPart part;
+  final ScheduleDayHeader? dayHeader;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -120,6 +134,7 @@ class _EventBottomModalTextContent extends ConsumerWidget {
           startTime: entry.startTime,
           endTime: entry.endTime,
           location: locationText,
+          dayHeader: dayHeader,
         ),
         if (noteText.isNotEmpty) ...[
           const SizedBox(height: EventBottomModalTypography.gapSection),
@@ -206,11 +221,13 @@ class _EventInlineInfoSection extends StatelessWidget {
     required this.startTime,
     required this.endTime,
     required this.location,
+    this.dayHeader,
   });
 
   final DateTime startTime;
   final DateTime endTime;
   final String location;
+  final ScheduleDayHeader? dayHeader;
 
   String _formatDate() {
     if (AppDateTime.isSameLocalDay(startTime, endTime)) {
@@ -222,8 +239,15 @@ class _EventInlineInfoSection extends StatelessWidget {
   }
 
   String _formatTimeRange() {
-    return '${AppDateTime.formatLocalHourMinute(startTime)} – '
-        '${AppDateTime.formatLocalHourMinute(endTime)} Uhr';
+    final local = startTime.toLocal();
+    final hasClock =
+        !(local.hour == 0 && local.minute == 0 && local.second == 0);
+    return calendarTimeRangeText(
+      start: startTime,
+      end: endTime,
+      hasClockTime: hasClock,
+      suffix: ' Uhr',
+    );
   }
 
   @override
@@ -237,17 +261,34 @@ class _EventInlineInfoSection extends StatelessWidget {
       children: [
         _EventInlineInfoRow(
           icon: Icons.calendar_today_rounded,
-          text: _formatDate(),
+          text: dayHeader?.dateText ?? _formatDate(),
           textStyle: textStyle,
           iconColor: iconColor,
         ),
         const SizedBox(height: EventBottomModalTypography.gapInlineInfoRows),
         _EventInlineInfoRow(
           icon: Icons.schedule_rounded,
-          text: _formatTimeRange(),
+          text: dayHeader?.timeText ?? _formatTimeRange(),
           textStyle: textStyle,
           iconColor: iconColor,
         ),
+        if (dayHeader != null) ...[
+          const SizedBox(height: EventBottomModalTypography.gapInlineInfoRows),
+          Padding(
+            padding: const EdgeInsets.only(
+              left:
+                  EventBottomModalTypography.inlineInfoIconSize +
+                  EventBottomModalTypography.inlineInfoIconGap,
+            ),
+            child: Text(
+              dayHeader!.rangeText,
+              style: textStyle.copyWith(
+                fontSize: (textStyle.fontSize ?? 15) - 2,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
         if (location.isNotEmpty) ...[
           const SizedBox(height: EventBottomModalTypography.gapInlineInfoRows),
           _EventInlineInfoRow(
@@ -296,10 +337,15 @@ class _EventInlineInfoRow extends StatelessWidget {
 }
 
 class _StandardBottomModalTextContent extends ConsumerWidget {
-  const _StandardBottomModalTextContent({required this.entry, this.titleStyle});
+  const _StandardBottomModalTextContent({
+    required this.entry,
+    this.titleStyle,
+    this.titleSuffix,
+  });
 
   final CalendarEntry entry;
   final TextStyle? titleStyle;
+  final Widget? titleSuffix;
 
   static const double _kContentTop = AppSpacing.m;
 
@@ -359,7 +405,24 @@ class _StandardBottomModalTextContent extends ConsumerWidget {
             ),
             const SizedBox(height: AppSpacing.s),
           ],
-          Text(lessonTitle, style: titleStyle ?? theme.textTheme.titleLarge),
+          if (titleSuffix == null)
+            Text(lessonTitle, style: titleStyle ?? theme.textTheme.titleLarge)
+          else
+            Text.rich(
+              TextSpan(
+                text: lessonTitle,
+                children: [
+                  WidgetSpan(
+                    alignment: PlaceholderAlignment.middle,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: titleSuffix,
+                    ),
+                  ),
+                ],
+              ),
+              style: titleStyle ?? theme.textTheme.titleLarge,
+            ),
           if (assessment != null) ...[
             const SizedBox(height: AppSpacing.xs),
             Text(
@@ -371,8 +434,7 @@ class _StandardBottomModalTextContent extends ConsumerWidget {
           ],
           const SizedBox(height: AppSpacing.m),
           Text(
-            '${AppDateTime.formatLocalHourMinute(entry.startTime)} – '
-            '${AppDateTime.formatLocalHourMinute(entry.endTime)} Uhr',
+            calendarEntryTimeRangeText(entry, suffix: ' Uhr'),
             style: theme.textTheme.bodyLarge?.copyWith(
               fontWeight: FontWeight.w600,
             ),

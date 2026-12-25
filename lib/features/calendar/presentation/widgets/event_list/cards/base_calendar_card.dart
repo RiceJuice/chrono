@@ -25,6 +25,9 @@ class BaseCalendarCard extends StatelessWidget {
   final double? titleFontSize;
   final FontWeight? titleFontWeight;
   final bool showTimeColumn;
+
+  /// Tag der Liste (lokal); bestimmt bei Reisen die Zeiten der Zeitspalte.
+  final DateTime? day;
   final bool weekGridCompact;
 
   /// Horizontaler Außenabstand der Zeile im Listen-Modus ([ListTile.contentPadding]).
@@ -72,6 +75,7 @@ class BaseCalendarCard extends StatelessWidget {
     this.titleFontSize,
     this.titleFontWeight,
     this.showTimeColumn = true,
+    this.day,
     this.weekGridCompact = false,
     this.listTileHorizontalPadding,
     this.showInlineTimeRange,
@@ -117,7 +121,7 @@ class BaseCalendarCard extends StatelessWidget {
 
     void onCardTap() {
       HapticFeedback.heavyImpact();
-      BaseBottomModal.show(context, entry: entry);
+      BaseBottomModal.show(context, entry: entry, day: day);
     }
 
     final collapse = timeColumnCollapse.clamp(0.0, 1.0);
@@ -146,6 +150,7 @@ class BaseCalendarCard extends StatelessWidget {
                         opacity: collapse,
                         child: TimeColumn(
                           entry: entry,
+                          day: day,
                           textColor: style.timeTextColor,
                           alignToContentHeight: !timeColumnMorphing,
                           suppressEdgeNudge: modalHeaderPreview,
@@ -155,6 +160,7 @@ class BaseCalendarCard extends StatelessWidget {
                   )
                 : TimeColumn(
                     entry: entry,
+                    day: day,
                     textColor: style.timeTextColor,
                     alignToContentHeight: true,
                     suppressEdgeNudge: modalHeaderPreview,
@@ -196,7 +202,7 @@ class BaseCalendarCard extends StatelessWidget {
         customBorder: cardShape,
         onTap: () {
           HapticFeedback.heavyImpact();
-          BaseBottomModal.show(context, entry: entry);
+          BaseBottomModal.show(context, entry: entry, day: day);
         },
         child: ClipSmoothRect(
           radius: AppSquircle.borderRadius(AppRadius.s),

@@ -45,8 +45,10 @@ abstract final class CalendarNowAnchor {
     if (schedule.endTime != null) {
       return AppDateTime.toLocal(schedule.endTime!);
     }
+    final start = AppDateTime.toLocal(schedule.startTime);
     if (next != null) {
-      return AppDateTime.toLocal(next.startTime);
+      final nextStart = AppDateTime.toLocal(next.startTime);
+      if (AppDateTime.isSameLocalDay(start, nextStart)) return nextStart;
     }
     return null;
   }

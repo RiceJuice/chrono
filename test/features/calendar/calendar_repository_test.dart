@@ -160,9 +160,9 @@ void main() {
 
       final (startUtc, endUtc) = AppDateTime.utcBoundsForLocalDay(day);
       final params = db.reads.single.parameters;
-      expect(params[0], endUtc.toIso8601String());
-      expect(params[1], startUtc.toIso8601String());
-      expect(params[6], '2026-03-10');
+      expect(params[0], startUtc.toIso8601String());
+      expect(params[1], endUtc.toIso8601String());
+      expect(params[2], '2026-03-10');
     });
   });
 
@@ -193,6 +193,18 @@ void main() {
         const Duration(minutes: 45),
       );
       expect(first.recurrenceId, DateTime.utc(2026, 3, 2, 7));
+    });
+
+    test('Instanzen behalten alle Choere der Serie', () async {
+      final entries = await _range(
+        [
+          {...weekly(), 'choir': '["Giehl","Rädlinger"]'},
+        ],
+        weekStart,
+        weekEnd,
+      );
+
+      expect(entries.first.choirs, hasLength(2));
     });
 
     test('series_end schliesst den letzten Tag noch ein', () async {

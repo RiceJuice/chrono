@@ -39,8 +39,7 @@ class _WeekScheduleViewState extends ConsumerState<WeekScheduleView>
   void initState() {
     super.initState();
     _phoneSeamlessScroll = ScrollController(
-      initialScrollOffset:
-          CalendarStartupState.phoneSeamlessScrollOffset ?? 0,
+      initialScrollOffset: CalendarStartupState.phoneSeamlessScrollOffset ?? 0,
     );
     final monday = AppDateTime.localMondayOfWeek(ref.read(focusedDayProvider));
     final initialPage = pageIndexForMonday(monday);
@@ -115,27 +114,29 @@ class _WeekScheduleViewState extends ConsumerState<WeekScheduleView>
                     )
                   : PageView.builder(
                       controller: _weekPageController,
-                      physics: _SnappyPageViewPhysics(
-                        widthFactor: _viewportWidthFactor(),
-                      ).applyTo(
-                        ScrollConfiguration.of(
-                          context,
-                        ).getScrollPhysics(context),
-                      ),
+                      physics:
+                          _SnappyPageViewPhysics(
+                            widthFactor: _viewportWidthFactor(),
+                          ).applyTo(
+                            ScrollConfiguration.of(
+                              context,
+                            ).getScrollPhysics(context),
+                          ),
                       itemCount: kWeekPageCount,
                       onPageChanged: _handlePageChanged,
                       itemBuilder: (context, pageIndex) {
                         final pageMonday = mondayForPageIndex(pageIndex);
                         final transition = _activeTransition;
-                        final allDaySectionHeight = resolveWeekAllDaySectionHeight(
-                          ref,
-                          focusMonday: AppDateTime.localMondayOfWeek(
-                            ref.watch(focusedDayProvider),
-                          ),
-                          transitionFromMonday: transition?.fromMonday,
-                          transitionToMonday: transition?.toMonday,
-                          extraMondays: [pageMonday],
-                        );
+                        final allDaySectionHeight =
+                            resolveWeekAllDaySectionHeight(
+                              ref,
+                              focusMonday: AppDateTime.localMondayOfWeek(
+                                ref.watch(focusedDayProvider),
+                              ),
+                              transitionFromMonday: transition?.fromMonday,
+                              transitionToMonday: transition?.toMonday,
+                              extraMondays: [pageMonday],
+                            );
                         return WeekScheduleGrid(
                           monday: pageMonday,
                           showTimelineColumn: false,
@@ -201,7 +202,10 @@ class _WeekScheduleViewState extends ConsumerState<WeekScheduleView>
               .toList(growable: false),
         )
         .toList(growable: false);
-    final bounds = computeWeekScheduleBoundsOrDefault(regularEntriesByDay);
+    final bounds = computeWeekScheduleBoundsOrDefault(
+      regularEntriesByDay,
+      days: weekDays,
+    );
 
     final transition = _activeTransition;
     final allDayRowHeight = resolveWeekAllDaySectionHeight(
@@ -284,9 +288,8 @@ class _WeekScheduleViewState extends ConsumerState<WeekScheduleView>
     final transitionController = _ensureTransitionController();
     transitionController.stop();
     transitionController.value = 0;
-    final simulationVelocity = DayContentTransitionPhysics.simulationVelocityFor(
-      pageDelta: pageDelta,
-    );
+    final simulationVelocity =
+        DayContentTransitionPhysics.simulationVelocityFor(pageDelta: pageDelta);
     final simulation = SpringSimulation(
       DayContentTransitionPhysics.spring,
       0,

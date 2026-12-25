@@ -109,7 +109,8 @@ extension BackendDietCodec on BackendDiet {
   static BackendDiet fromBackend(String? raw) {
     final value = _normalize(raw);
     return switch (value) {
-      'vegetarisch' || 'vegetarian' => BackendDiet.vegetarian,
+      // Vegan zählt für Profil und Filter als vegetarisch.
+      'vegetarisch' || 'vegetarian' || 'vegan' => BackendDiet.vegetarian,
       'keine einschränkung' ||
       'keine einschraenkung' ||
       'omnivore' ||
@@ -186,6 +187,35 @@ extension BackendDietLabel on BackendDiet {
       BackendDiet.withMeat => 'Mit Fleisch',
       BackendDiet.withFish => 'Mit Fisch',
       BackendDiet.unknown => 'Unbekannt',
+    };
+  }
+}
+
+/// Genaue Kennzeichnung eines Gerichts für das Foto-Badge im Speiseplan.
+///
+/// [BackendDiet] bleibt die grobe Einteilung für Profil und Filter; diese Art
+/// unterscheidet zusätzlich vegan sowie Fleisch und Fisch.
+enum MealDietKind { vegetarian, vegan, meat, fish, unknown }
+
+extension MealDietKindCodec on MealDietKind {
+  static MealDietKind fromBackend(String? raw) {
+    return switch (_normalize(raw)) {
+      'vegetarisch' || 'vegetarian' => MealDietKind.vegetarian,
+      'vegan' => MealDietKind.vegan,
+      'mit fleisch' || 'fleisch' || 'meat' => MealDietKind.meat,
+      'mit fisch' || 'fisch' || 'fish' => MealDietKind.fish,
+      _ => MealDietKind.unknown,
+    };
+  }
+
+  /// Badge-Text; `null`, wenn kein Badge gezeigt wird.
+  String? get badgeLabel {
+    return switch (this) {
+      MealDietKind.vegetarian => 'Vegetarisch',
+      MealDietKind.vegan => 'Vegan',
+      MealDietKind.meat => 'Mit Fleisch',
+      MealDietKind.fish => 'Mit Fisch',
+      MealDietKind.unknown => null,
     };
   }
 }

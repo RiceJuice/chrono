@@ -26,8 +26,19 @@ bool isCalendarEventVisibleInUtcWindow(
   if (event.type == CalendarEntryType.breakType) {
     return true;
   }
-  final start = event.startTime.toUtc();
-  return !start.isBefore(startUtc) && start.isBefore(endExclusiveUtc);
+  // Überlappung des Zeitraums (Start/Ende und Ablaufplan) mit dem Fenster.
+  var start = event.startTime.toUtc();
+  var end = event.endTime.toUtc();
+  if (end.isBefore(start)) end = start;
+  final first = event.firstScheduleStart?.toUtc();
+  final last = event.lastScheduleEnd?.toUtc();
+  if (first != null && first.isBefore(start)) start = first;
+  if (last != null && last.isAfter(end)) end = last;
+
+  if (!start.isBefore(endExclusiveUtc)) return false;
+  if (end.isAfter(startUtc)) return true;
+  // Ohne Dauer zählt der Beginn: im Fenster, wenn er nicht davor liegt.
+  return !end.isAfter(start) && !start.isBefore(startUtc);
 }
 
 /// Blendet Serien-Instanzen aus, wenn ein passender Eintrag in

@@ -89,7 +89,7 @@ Map<DateTime, CalendarDayMarkerData> buildCalendarDayMarkers(
     var dayStart = normalizeCalendarDay(start);
     final endDay = normalizeCalendarDay(end);
     while (!dayStart.isAfter(endDay)) {
-      final nextDayStart = dayStart.add(const Duration(days: 1));
+      final nextDayStart = AppDateTime.addLocalCalendarDays(dayStart, 1);
       final effectiveStart = start.isAfter(dayStart) ? start : dayStart;
       final effectiveEnd = end.isBefore(nextDayStart) ? end : nextDayStart;
       final startMinute = effectiveStart

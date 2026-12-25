@@ -38,15 +38,16 @@ class CalendarEntryMapper {
 
     final rawType = _asString(_rowValue(row, 'type'));
     final backendType = CalendarEventTypeCodec.fromBackend(rawType);
-    final choir = _parseChoir(_rowValue(row, 'choir'));
+    final choirs = parseChoirs(_rowValue(row, 'choir'));
+    final choir = choirs.isEmpty ? BackendChoir.unknown : choirs.first;
     final voices = _parseVoices(_asString(_rowValue(row, 'voices')));
     final voice = voices.isEmpty ? BackendVoice.unknown : voices.first;
     final schoolTrack = BackendSchoolTrackCodec.fromBackend(
       _asString(_rowValue(row, 'schooltrack')),
     );
-    final diet = BackendDietCodec.fromBackend(
-      _asString(_rowValue(row, 'diet')),
-    );
+    final dietRaw = _asString(_rowValue(row, 'diet'));
+    final diet = BackendDietCodec.fromBackend(dietRaw);
+    final dietKind = MealDietKindCodec.fromBackend(dietRaw);
 
     final domainType = _toDomainType(backendType);
     final subjectId = _asSubjectId(_rowValue(row, 'subject_id'));
@@ -69,10 +70,12 @@ class CalendarEntryMapper {
       type: domainType,
       subjectId: subjectId,
       choir: choir,
+      choirs: choirs,
       voice: voice,
       voices: voices,
       schoolTrack: schoolTrack,
       diet: diet,
+      dietKind: dietKind,
       className: _asString(_rowValue(row, 'class')),
       imagePaths: null,
       tags: null,
@@ -97,13 +100,15 @@ class CalendarEntryMapper {
     final backendType = CalendarEventTypeCodec.fromBackend(rawType);
     final eventName = _asString(_rowValue(row, 'event_name')) ?? '';
     final description = _asString(_rowValue(row, 'description'));
-    final choir = _parseChoir(_rowValue(row, 'choir'));
+    final choirs = parseChoirs(_rowValue(row, 'choir'));
+    final choir = choirs.isEmpty ? BackendChoir.unknown : choirs.first;
     final voices = _parseVoices(_asString(_rowValue(row, 'voices')));
     final schoolTrackRaw = _asString(_rowValue(row, 'schooltrack'));
     final dietRaw = _asString(_rowValue(row, 'diet'));
     final voice = voices.isEmpty ? BackendVoice.unknown : voices.first;
     final schoolTrack = BackendSchoolTrackCodec.fromBackend(schoolTrackRaw);
     final diet = BackendDietCodec.fromBackend(dietRaw);
+    final dietKind = MealDietKindCodec.fromBackend(dietRaw);
     final domainType = _toDomainType(backendType);
     final subjectId = _asSubjectId(_rowValue(row, 'subject_id'));
     final imagePaths = _decodeStringList(_rowValue(row, 'image_paths'));
@@ -135,10 +140,12 @@ class CalendarEntryMapper {
       type: domainType,
       subjectId: subjectId,
       choir: choir,
+      choirs: choirs,
       voice: voice,
       voices: voices,
       schoolTrack: schoolTrack,
       diet: diet,
+      dietKind: dietKind,
       className: _asString(_rowValue(row, 'class')),
       imagePaths: imagePaths,
       tags: null,
@@ -146,6 +153,14 @@ class CalendarEntryMapper {
       seriesId: parsedSeriesId,
       recurrenceId: parsedRecurrenceId,
       isRecurringInstance: isRecurringInstance,
+      isTrip: parseIsTrip(_rowValue(row, 'is_trip')),
+      isCancelled: parseIsTrip(_rowValue(row, 'is_cancelled')),
+      firstScheduleStart: _parseDateTimeOrNull(
+        _rowValue(row, 'first_schedule_start'),
+      ),
+      lastScheduleEnd: _parseDateTimeOrNull(
+        _rowValue(row, 'last_schedule_end'),
+      ),
     );
   }
 
@@ -222,9 +237,25 @@ class CalendarEntryMapper {
     return AppDateTime.parseDatabaseTimeOnDate(seriesStart, raw);
   }
 
-  static BackendChoir _parseChoir(Object? raw) {
-    final token = PostgresEnumArrayCodec.decodeFirstToken(_asString(raw));
-    return BackendChoirCodec.fromBackend(token);
+  /// Alle bekannten Chöre aus Array-/JSON-/Skalar-Darstellung (ohne Duplikate).
+  static List<BackendChoir> parseChoirs(Object? raw) {
+    final out = <BackendChoir>[];
+    for (final token in PostgresEnumArrayCodec.decodeTokens(_asString(raw))) {
+      final parsed = BackendChoirCodec.fromBackend(token);
+      if (parsed != BackendChoir.unknown && !out.contains(parsed)) {
+        out.add(parsed);
+      }
+    }
+    return out;
+  }
+
+  /// Liest `is_trip` robust (0/1, bool, 'true'/'false', '1'/'0').
+  static bool parseIsTrip(Object? raw) {
+    if (raw == null) return false;
+    if (raw is bool) return raw;
+    if (raw is num) return raw != 0;
+    final text = raw.toString().trim().toLowerCase();
+    return text == '1' || text == 'true' || text == 't';
   }
 
   static List<BackendVoice> _parseVoices(String? voicesRaw) {

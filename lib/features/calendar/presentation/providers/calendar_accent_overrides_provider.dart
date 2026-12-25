@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../domain/filter/calendar_filter_text.dart';
+import '../../domain/calendar_entry_choir.dart';
 import '../../domain/layout/school_track_lane_order.dart';
 import '../../domain/models/calendar_entry.dart';
 import 'filter/calendar/calendar_filters_provider.dart';
@@ -78,16 +78,19 @@ class CalendarAccentOverridesNotifier
 
   Future<void> _persist() async {
     final preferences = await SharedPreferences.getInstance();
-    final encoded = jsonEncode({
-      for (final e in state.entries) e.key.name: e.value.toARGB32(),
-    } as Map<String, dynamic>);
+    final encoded = jsonEncode(
+      {for (final e in state.entries) e.key.name: e.value.toARGB32()}
+          as Map<String, dynamic>,
+    );
     await preferences.setString(_prefsKey, encoded);
   }
 }
 
 final calendarAccentOverridesProvider =
-    NotifierProvider<CalendarAccentOverridesNotifier,
-        Map<CalendarEntryType, Color>>(CalendarAccentOverridesNotifier.new);
+    NotifierProvider<
+      CalendarAccentOverridesNotifier,
+      Map<CalendarEntryType, Color>
+    >(CalendarAccentOverridesNotifier.new);
 
 Color resolveCalendarEntryAccent(WidgetRef ref, CalendarEntry entry) {
   final type = entry.type;
@@ -95,8 +98,9 @@ Color resolveCalendarEntryAccent(WidgetRef ref, CalendarEntry entry) {
     final ownChoirs = ref.watch(
       calendarFiltersProvider.select((filters) => filters.defaultChoirs),
     );
-    if (ownChoirs.isNotEmpty && !_entryMatchesUserChoir(entry.choir, ownChoirs)) {
-      return _choirMarkerAccent(entry.choir);
+    if (ownChoirs.isNotEmpty &&
+        !calendarEntryMatchesOwnChoirs(entry, ownChoirs)) {
+      return _choirMarkerAccent(calendarEntryDisplayChoir(entry, ownChoirs));
     }
   }
 
@@ -106,9 +110,11 @@ Color resolveCalendarEntryAccent(WidgetRef ref, CalendarEntry entry) {
     );
     Color accent;
     if (entry.accentPreferenceKey != null) {
-      final subjectOverrides = ref.watch(subjectAccentOverridesProvider).value ??
+      final subjectOverrides =
+          ref.watch(subjectAccentOverridesProvider).value ??
           const <String, Color>{};
-      accent = subjectOverrides[entry.accentPreferenceKey!] ?? entry.accentColor;
+      accent =
+          subjectOverrides[entry.accentPreferenceKey!] ?? entry.accentColor;
     } else {
       accent = entry.accentColor;
     }
@@ -147,12 +153,6 @@ Color resolveCalendarEntryLeadingIndicatorColor(
 
 bool _isChoirBeigeAccent(Color color) =>
     color.toARGB32() == AppColorSchemes.accent.toARGB32();
-
-bool _entryMatchesUserChoir(BackendChoir choir, List<String> userChoirs) {
-  if (choir == BackendChoir.unknown) return true;
-  final normalized = normalizeCalendarFilterText(choir.toBackend());
-  return normalized != null && userChoirs.contains(normalized);
-}
 
 Color _choirMarkerAccent(BackendChoir choir) {
   const palette = CalendarMarkerColorPalette.standard;

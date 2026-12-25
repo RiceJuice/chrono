@@ -222,10 +222,7 @@ class WeekAllDayBreakRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final layout = layoutWeekAllDayBreaks(entriesByDay: entriesByDay);
-    final barHeight = math.max(
-      0.0,
-      sectionHeight - kWeekAllDayDayLabelHeight,
-    );
+    final barHeight = math.max(0.0, sectionHeight - kWeekAllDayDayLabelHeight);
     final scheme = Theme.of(context).colorScheme;
     final borderColor = Theme.of(context).brightness == Brightness.dark
         ? const Color(0xFFFFFFFF).withValues(alpha: 0.15)
@@ -241,9 +238,7 @@ class WeekAllDayBreakRow extends StatelessWidget {
             children: [
               if (showTimelineColumn)
                 const SizedBox(width: kCalendarTimelineGutterWidth),
-              Expanded(
-                child: WeekAllDayDayLabelsRow(weekDays: weekDays),
-              ),
+              Expanded(child: WeekAllDayDayLabelsRow(weekDays: weekDays)),
             ],
           ),
           SizedBox(
@@ -260,13 +255,11 @@ class WeekAllDayBreakRow extends StatelessWidget {
                         padding: const EdgeInsets.only(top: 4, right: 8),
                         child: Text(
                           'Ganztägig',
-                          style:
-                              Theme.of(context).textTheme.labelSmall?.copyWith(
-                                    color: scheme.onSurface.withValues(
-                                      alpha: 0.65,
-                                    ),
-                                    height: 1.1,
-                                  ),
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                color: scheme.onSurface.withValues(alpha: 0.65),
+                                height: 1.1,
+                              ),
                         ),
                       ),
                     ),
@@ -310,7 +303,8 @@ class WeekAllDayBreakSpanLayer extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final barHeight = sectionHeight ?? constraints.maxHeight;
-        final laneLimit = maxVisibleLanes ??
+        final laneLimit =
+            maxVisibleLanes ??
             weekAllDayVisibleLaneLimit(barHeight + kWeekAllDayDayLabelHeight);
         final visibleSpans = layout.spans
             .where((span) => span.lane < laneLimit)
@@ -468,7 +462,8 @@ class _WeekAllDayBreakCellBody extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final barHeight = sectionHeight ?? constraints.maxHeight;
-          final laneLimit = maxVisibleLanes ??
+          final laneLimit =
+              maxVisibleLanes ??
               weekAllDayVisibleLaneLimit(barHeight + kWeekAllDayDayLabelHeight);
           final visibleSpans = spans
               .where((span) => span.lane < laneLimit)
@@ -550,16 +545,56 @@ class _WeekEntryCardFrame extends StatelessWidget {
       height: math.max(1.0, placement.height),
       child: Padding(
         padding: EdgeInsets.only(
-          top: verticalGap + placement.insetTop,
-          bottom: verticalGap + placement.insetBottom,
+          top: placement.continuesBefore ? 0 : verticalGap + placement.insetTop,
+          bottom: placement.continuesAfter
+              ? 0
+              : verticalGap + placement.insetBottom,
         ),
-        child: MediaQuery(
-          data: const MediaQueryData(textScaler: TextScaler.linear(0.92)),
-          child: CalendarEntryCard(
-            entry: placement.entry,
-            applyPastStyling: false,
-            showTimeColumn: false,
-            weekGridCompact: true,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            MediaQuery(
+              data: const MediaQueryData(textScaler: TextScaler.linear(0.92)),
+              child: CalendarEntryCard(
+                entry: placement.entry,
+                applyPastStyling: false,
+                showTimeColumn: false,
+                weekGridCompact: true,
+              ),
+            ),
+            if (placement.continuesBefore)
+              const _WeekContinuationMark(atTop: true),
+            if (placement.continuesAfter)
+              const _WeekContinuationMark(atTop: false),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Dezentes Fortsetzungszeichen an der Kante eines mehrtägigen Termins.
+class _WeekContinuationMark extends StatelessWidget {
+  const _WeekContinuationMark({required this.atTop});
+
+  final bool atTop;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.onSurface;
+    return Positioned(
+      left: 0,
+      right: 0,
+      top: atTop ? 0 : null,
+      bottom: atTop ? null : 0,
+      child: IgnorePointer(
+        child: ExcludeSemantics(
+          child: Icon(
+            atTop
+                ? Icons.keyboard_arrow_up_rounded
+                : Icons.keyboard_arrow_down_rounded,
+            size: 14,
+            color: color.withValues(alpha: 0.7),
           ),
         ),
       ),
@@ -617,11 +652,7 @@ class _WeekNowLineState extends State<WeekNowLine> {
       return const SizedBox.shrink();
     }
 
-    final top = topForMinute(
-      nowMinute,
-      widget.bounds,
-      widget.hourHeight,
-    );
+    final top = topForMinute(nowMinute, widget.bounds, widget.hourHeight);
     return Positioned(
       left: 0,
       right: 0,

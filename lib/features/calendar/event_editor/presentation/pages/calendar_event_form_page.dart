@@ -856,6 +856,8 @@ class _CalendarEventFormPageState extends ConsumerState<CalendarEventFormPage> {
       ),
       sectionGap,
       EventExtraSection(
+        state: _formState,
+        onChanged: _applyFormState,
         descriptionController: _descriptionController,
         noteController: _noteController,
       ),
@@ -991,10 +993,12 @@ bool _formStatesEqual(CalendarEventFormState a, CalendarEventFormState b) {
       a.startTime == b.startTime &&
       a.endTime == b.endTime &&
       a.choir == b.choir &&
+      _listEquals(a.additionalChoirs, b.additionalChoirs) &&
       _listEquals(a.voices, b.voices) &&
       a.schoolTrack == b.schoolTrack &&
       a.className == b.className &&
       a.diet == b.diet &&
+      a.isTrip == b.isTrip &&
       a.subjectId == b.subjectId &&
       _listEquals(a.imagePaths, b.imagePaths) &&
       _seriesEditEquals(a.seriesEdit, b.seriesEdit);
