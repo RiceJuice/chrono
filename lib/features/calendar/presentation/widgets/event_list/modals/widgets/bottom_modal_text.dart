@@ -113,7 +113,15 @@ class _EventBottomModalTextContent extends ConsumerWidget {
         ),
         child: Text(
           entry.eventName,
-          style: titleStyle ?? theme.textTheme.titleLarge,
+          semanticsLabel: CalendarPresentationTheme.cancelledTitleSemantics(
+            entry.eventName,
+            isCancelled: entry.isCancelled,
+          ),
+          style: _titleStyleFor(
+            context,
+            entry,
+            titleStyle ?? theme.textTheme.titleLarge,
+          ),
         ),
       );
     }
@@ -172,7 +180,15 @@ class _EventBottomModalTextContent extends ConsumerWidget {
         children: [
           Text(
             entry.eventName,
-            style: titleStyle ?? theme.textTheme.titleLarge,
+            semanticsLabel: CalendarPresentationTheme.cancelledTitleSemantics(
+              entry.eventName,
+              isCancelled: entry.isCancelled,
+            ),
+            style: _titleStyleFor(
+              context,
+              entry,
+              titleStyle ?? theme.textTheme.titleLarge,
+            ),
           ),
           detailsColumn,
           if (includeScheduleSection)
@@ -406,7 +422,18 @@ class _StandardBottomModalTextContent extends ConsumerWidget {
             const SizedBox(height: AppSpacing.s),
           ],
           if (titleSuffix == null)
-            Text(lessonTitle, style: titleStyle ?? theme.textTheme.titleLarge)
+            Text(
+              lessonTitle,
+              semanticsLabel: CalendarPresentationTheme.cancelledTitleSemantics(
+                lessonTitle,
+                isCancelled: entry.isCancelled,
+              ),
+              style: _titleStyleFor(
+                context,
+                entry,
+                titleStyle ?? theme.textTheme.titleLarge,
+              ),
+            )
           else
             Text.rich(
               TextSpan(
@@ -505,3 +532,11 @@ class _StandardBottomModalTextContent extends ConsumerWidget {
     );
   }
 }
+
+TextStyle? _titleStyleFor(
+  BuildContext context,
+  CalendarEntry entry,
+  TextStyle? style,
+) => entry.isCancelled
+    ? CalendarPresentationTheme.cancelledTitleStyle(context, style)
+    : style;

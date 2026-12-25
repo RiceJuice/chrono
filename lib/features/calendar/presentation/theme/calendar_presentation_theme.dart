@@ -36,6 +36,30 @@ class CalendarPresentationTheme {
     return HSLColor.fromColor(error).withLightness(0.7).toColor();
   }
 
+  /// Titelstil ausgefallener Termine: rot und durchgestrichen.
+  static TextStyle? cancelledTitleStyle(
+    BuildContext context,
+    TextStyle? baseStyle,
+  ) {
+    final textColor =
+        baseStyle?.color ?? Theme.of(context).colorScheme.onSurface;
+    return baseStyle?.copyWith(
+      color: cancelledTextColor(
+        context,
+        onDarkBackground:
+            ThemeData.estimateBrightnessForColor(textColor) == Brightness.light,
+      ),
+      decoration: TextDecoration.lineThrough,
+    );
+  }
+
+  /// Vorlesetext für den Titel; nennt den Ausfall ausdrücklich, weil Farbe und
+  /// Strich nicht vorgelesen werden. `null` heißt: Titel unverändert vorlesen.
+  static String? cancelledTitleSemantics(
+    String title, {
+    required bool isCancelled,
+  }) => isCancelled ? '$title, fällt aus' : null;
+
   static Color pastTextColor(BuildContext context) {
     return Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.58);
   }

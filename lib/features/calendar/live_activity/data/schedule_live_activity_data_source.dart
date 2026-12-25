@@ -25,6 +25,9 @@ class ScheduleLiveActivityDataSource {
       SELECT DISTINCT event_id
       FROM $kEventSchedulesTable
       WHERE start_time >= ? AND start_time < ?
+        AND event_id NOT IN (
+          SELECT id FROM $kCalendarEventsTable WHERE is_cancelled = 1
+        )
       ''',
       [
         dayStart.toUtc().toIso8601String(),
@@ -45,6 +48,7 @@ class ScheduleLiveActivityDataSource {
              ce.choir, ce.voices
       FROM $kCalendarEventsTable ce
       WHERE ce.type = 'event'
+        AND COALESCE(ce.is_cancelled, 0) = 0
         AND ce.start_time >= ? AND ce.start_time < ?
         AND NOT EXISTS (
           SELECT 1 FROM $kEventSchedulesTable es WHERE es.event_id = ce.id
@@ -69,6 +73,7 @@ class ScheduleLiveActivityDataSource {
       FROM $kCalendarEventsTable ce
       WHERE ce.id = ?
         AND ce.type = 'event'
+        AND COALESCE(ce.is_cancelled, 0) = 0
         AND NOT EXISTS (
           SELECT 1 FROM $kEventSchedulesTable es WHERE es.event_id = ce.id
         )
@@ -105,6 +110,9 @@ class ScheduleLiveActivityDataSource {
       SELECT id, event_id, start_time
       FROM $kEventSchedulesTable
       WHERE start_time >= ? AND start_time < ?
+        AND event_id NOT IN (
+          SELECT id FROM $kCalendarEventsTable WHERE is_cancelled = 1
+        )
       ORDER BY start_time ASC
       ''',
       [
@@ -147,10 +155,12 @@ class ScheduleLiveActivityDataSource {
   }
 
   Stream<void> watchScheduleChanges() {
-    return _db.watch(
-      'SELECT COUNT(*) AS c FROM $kEventSchedulesTable',
-      triggerOnTables: const {kEventSchedulesTable, kCalendarEventsTable},
-    ).map((_) {});
+    return _db
+        .watch(
+          'SELECT COUNT(*) AS c FROM $kEventSchedulesTable',
+          triggerOnTables: const {kEventSchedulesTable, kCalendarEventsTable},
+        )
+        .map((_) {});
   }
 
   List<EventSchedule> _mapRows(ResultSet rows) {

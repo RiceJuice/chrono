@@ -359,11 +359,6 @@ class TextContent extends StatelessWidget {
     final subtitleColor = secondaryTextColor ?? theme.colorScheme.onSurface;
     final title =
         titleOverride ?? calendarEntryCardTitle(entry, compact: compact);
-    final onDarkCard =
-        ThemeData.estimateBrightnessForColor(
-          primaryTextColor ?? theme.colorScheme.onSurface,
-        ) ==
-        Brightness.light;
     final baseTitleStyle = theme.textTheme.bodyLarge?.copyWith(
       color: primaryTextColor,
       height: compact ? 0.95 : 1,
@@ -373,14 +368,12 @@ class TextContent extends StatelessWidget {
       letterSpacing: compactSubtitle != null ? 0 : null,
     );
     final titleStyle = entry.isCancelled
-        ? baseTitleStyle?.copyWith(
-            color: CalendarPresentationTheme.cancelledTextColor(
-              context,
-              onDarkBackground: onDarkCard,
-            ),
-            decoration: TextDecoration.lineThrough,
-          )
+        ? CalendarPresentationTheme.cancelledTitleStyle(context, baseTitleStyle)
         : baseTitleStyle;
+    final titleSemantics = CalendarPresentationTheme.cancelledTitleSemantics(
+      title,
+      isCancelled: entry.isCancelled,
+    );
     final showIndicatorsRow =
         !compact &&
         entry.type == CalendarEntryType.lesson &&
@@ -410,6 +403,7 @@ class TextContent extends StatelessWidget {
         if (titleSuffix == null)
           Text(
             title,
+            semanticsLabel: titleSemantics,
             maxLines: compact
                 ? (compactTitleMaxLines ?? 2).clamp(1, 2)
                 : titleMaxLines,
@@ -423,6 +417,7 @@ class TextContent extends StatelessWidget {
           Text.rich(
             TextSpan(
               text: title,
+              semanticsLabel: titleSemantics,
               children: [
                 WidgetSpan(
                   alignment: PlaceholderAlignment.middle,

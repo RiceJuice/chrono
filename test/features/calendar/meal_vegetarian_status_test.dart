@@ -5,6 +5,7 @@ import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/meal_images_preference_provider.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/meal_vegetarian_status_provider.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/meal_card.dart';
+import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/calendar_meal_diet_tag.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/meal_diet_badge.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -132,5 +133,18 @@ void main() {
       expect(find.byType(MealDietIcon), findsNothing);
       semantics.dispose();
     });
+  });
+
+  testWidgets('Fischgericht zeigt das Fischsymbol', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: CalendarMealDietTag(
+          status: MealVegetarianStatus.notVegetarian,
+          dietKind: MealDietKind.fish,
+        ),
+      ),
+    );
+    expect(find.byIcon(Icons.set_meal), findsOneWidget);
+    expect(find.byTooltip('Mit Fisch'), findsOneWidget);
   });
 }

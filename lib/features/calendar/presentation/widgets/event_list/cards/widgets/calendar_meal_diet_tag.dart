@@ -5,17 +5,21 @@ import 'package:chronoapp/features/calendar/domain/filter/calendar_meal_diet_fil
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/modals/widgets/meal_diet_badge.dart';
 import 'package:flutter/material.dart';
 
-/// Farbiges Symbol-Etikett hinter dem Gerichtnamen: Blatt für vegetarisch,
-/// Hähnchenkeule für nicht vegetarisch, in den Farben der Schiebepille im
+/// Farbiges Symbol-Etikett am Gericht: Blatt für vegetarisch, Fisch für
+/// Fischgerichte, sonst Hähnchenkeule für nicht vegetarisch, in den Farben der Schiebepille im
 /// Speiseplan. Bei [MealVegetarianStatus.unknown] erscheint nichts.
 class CalendarMealDietTag extends StatelessWidget {
   const CalendarMealDietTag({
     super.key,
     required this.status,
+    this.dietKind = MealDietKind.unknown,
     this.large = false,
   });
 
   final MealVegetarianStatus status;
+
+  /// Genaue Kennzeichnung des Gerichts; bestimmt das Symbol, falls bekannt.
+  final MealDietKind dietKind;
 
   /// Größere Variante für die Detailansicht.
   final bool large;
@@ -35,9 +39,13 @@ class CalendarMealDietTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = labelFor(status);
-    final kind = _kindFor(status);
-    if (label == null || kind == null) return const SizedBox.shrink();
+    final fallbackLabel = labelFor(status);
+    final fallbackKind = _kindFor(status);
+    if (fallbackLabel == null || fallbackKind == null) {
+      return const SizedBox.shrink();
+    }
+    final label = dietKind.badgeLabel ?? fallbackLabel;
+    final kind = dietKind == MealDietKind.unknown ? fallbackKind : dietKind;
     final colors = MealDietColors.of(kind);
     // Mit der Systemschrift wachsen, aber die Titelzeile nicht sprengen.
     final iconSize = MediaQuery.textScalerOf(

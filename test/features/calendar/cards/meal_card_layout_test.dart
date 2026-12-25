@@ -65,7 +65,7 @@ void main() {
   });
 
   group('MealCard mit Bildanzeige (B01)', () {
-    testWidgets('Bildstreifen hat vor dem Laden die Grundgröße', (
+    testWidgets('Bildstreifen hat vor dem Laden mindestens die Grundgröße', (
       tester,
     ) async {
       await _pumpCard(
@@ -76,12 +76,12 @@ void main() {
 
       final strip = find.byType(CalendarEntryCachedImage);
       expect(strip, findsOneWidget);
+      // Bei langen Gerichtnamen wächst die Karte und das Bild mit ihr.
+      final size = tester.getSize(strip);
+      expect(size.width, AppDimensions.eventCardImageWidth);
       expect(
-        tester.getSize(strip),
-        const Size(
-          AppDimensions.eventCardImageWidth,
-          AppDimensions.eventCardImageHeight,
-        ),
+        size.height,
+        greaterThanOrEqualTo(AppDimensions.eventCardImageHeight),
       );
     });
 

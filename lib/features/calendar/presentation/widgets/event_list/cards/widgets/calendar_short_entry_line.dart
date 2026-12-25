@@ -1,6 +1,7 @@
 import 'package:chronoapp/core/time/app_date_time.dart';
 import 'package:chronoapp/features/calendar/domain/models/calendar_entry.dart';
 import 'package:chronoapp/features/calendar/presentation/helpers/lesson_week_grid_display_name.dart';
+import 'package:chronoapp/features/calendar/presentation/theme/calendar_presentation_theme.dart';
 import 'package:flutter/material.dart';
 
 /// Unterhalb dieser Kartenhöhe nutzt das Wochenraster das einzeilige
@@ -53,13 +54,16 @@ class CalendarShortEntryLine extends StatelessWidget {
       ?subtitle,
     ].join(' · ');
     final time = AppDateTime.formatLocalHourMinute(entry.startTime);
-    final titleStyle = theme.textTheme.bodyMedium?.copyWith(
+    final baseTitleStyle = theme.textTheme.bodyMedium?.copyWith(
       color: primaryTextColor,
       fontSize: fontSize,
       fontWeight: FontWeight.w500,
       height: 1,
     );
-    final timeStyle = titleStyle?.copyWith(
+    final titleStyle = entry.isCancelled
+        ? CalendarPresentationTheme.cancelledTitleStyle(context, baseTitleStyle)
+        : baseTitleStyle;
+    final timeStyle = baseTitleStyle?.copyWith(
       color: secondaryTextColor.withValues(alpha: 0.58),
       fontWeight: FontWeight.w400,
     );
@@ -96,7 +100,15 @@ class CalendarShortEntryLine extends StatelessWidget {
                     child: Text.rich(
                       TextSpan(
                         children: [
-                          TextSpan(text: title, style: titleStyle),
+                          TextSpan(
+                            text: title,
+                            semanticsLabel:
+                                CalendarPresentationTheme.cancelledTitleSemantics(
+                                  title,
+                                  isCancelled: entry.isCancelled,
+                                ),
+                            style: titleStyle,
+                          ),
                           if (showTime)
                             TextSpan(text: '  $time', style: timeStyle),
                         ],

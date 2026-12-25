@@ -1,3 +1,4 @@
+import 'package:chronoapp/features/calendar/presentation/theme/calendar_presentation_theme.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/calendar_accent_overrides_provider.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/event_schedules_providers.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/event_list/cards/widgets/calendar_card_image_strip.dart';
@@ -212,7 +213,7 @@ class _EventCardState extends State<EventCard> {
                                     const SizedBox(height: 2),
                                   ],
                                   _buildTitle(
-                                    theme,
+                                    context,
                                     entry,
                                     style,
                                     showScheduleIndicator:
@@ -291,20 +292,28 @@ class _EventCardState extends State<EventCard> {
   }
 
   Widget _buildTitle(
-    ThemeData theme,
+    BuildContext context,
     CalendarEntry entry,
     CalendarCardStyle style, {
     required bool showScheduleIndicator,
   }) {
-    final titleStyle = theme.textTheme.titleMedium?.copyWith(
+    final baseStyle = Theme.of(context).textTheme.titleMedium?.copyWith(
       color: style.primaryTextColor,
       height: 1,
       fontSize: 17,
       fontWeight: FontWeight.w500,
     );
+    final titleStyle = entry.isCancelled
+        ? CalendarPresentationTheme.cancelledTitleStyle(context, baseStyle)
+        : baseStyle;
+    final semanticsLabel = CalendarPresentationTheme.cancelledTitleSemantics(
+      entry.eventName,
+      isCancelled: entry.isCancelled,
+    );
     if (!showScheduleIndicator) {
       return Text(
         entry.eventName,
+        semanticsLabel: semanticsLabel,
         textHeightBehavior: _compactTextHeightBehavior,
         style: titleStyle,
       );
@@ -314,6 +323,7 @@ class _EventCardState extends State<EventCard> {
     return Text.rich(
       TextSpan(
         text: entry.eventName,
+        semanticsLabel: semanticsLabel,
         children: [
           WidgetSpan(
             alignment: PlaceholderAlignment.middle,
