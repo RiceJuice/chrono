@@ -74,14 +74,10 @@ List<DayScheduleListItem> buildDayScheduleListItems({
 
 /// Mehrtägige Termine (Reisen) werden an jedem Reisetag nach dem sichtbaren
 /// Beginn dieses Tages sortiert (erster Tag: Abfahrt, Folgetage: Tagesbeginn).
-/// Eintägige Termine mit früherem Ablaufplan (zum Beispiel Konzert mit
-/// Abfahrt mittags) stehen dort, wo ihre Zeitspalte beginnt.
+/// Eintägige Termine stehen an ihrem Beginn.
 DateTime? _sortStartOnDay(CalendarEntry entry, DateTime? day) {
   if (day == null || entry.type == CalendarEntryType.lesson) return null;
-  final span = calendarEntrySpan(entry);
-  if (!span.isMultiDay) {
-    return span.start.isBefore(entry.startTime.toLocal()) ? span.start : null;
-  }
+  if (!calendarEntrySpan(entry).isMultiDay) return null;
   return calendarEntryDayInfo(entry, day)?.visibleStart;
 }
 

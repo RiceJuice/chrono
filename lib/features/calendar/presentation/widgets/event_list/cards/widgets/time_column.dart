@@ -75,10 +75,10 @@ class TimeColumn extends StatelessWidget {
       ],
     );
 
-    // Breite einer Endzeit mit Strich („– 00:00“) als Mindestbreite, damit
+    // Breite einer Uhrzeit als Mindestbreite, damit
     // Karten mit „Start“/„Ende“ bündig mit eintägigen Karten stehen.
     final widthProbe = TextPainter(
-      text: TextSpan(text: '– 00:00', style: textStyle),
+      text: TextSpan(text: '00:00', style: textStyle),
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
       maxLines: 1,

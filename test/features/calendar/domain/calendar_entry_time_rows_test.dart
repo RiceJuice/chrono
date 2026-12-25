@@ -48,7 +48,7 @@ void main() {
   });
 
   test('ohne Tag: erste bis letzte Uhrzeit', () {
-    expect(_texts(calendarEntryTimeRows(kaufungen)), ['09:15', '– 24:00']);
+    expect(_texts(calendarEntryTimeRows(kaufungen)), ['09:15', '24:00']);
   });
 
   test('mehrtägig mit Uhrzeit: Start, ganztägig, Ende', () {
@@ -76,7 +76,7 @@ void main() {
     ]);
   });
 
-  test('eintägiges Konzert: erste bis letzte Uhrzeit mit Strich', () {
+  test('eintägiges Konzert: Konzertzeit, nicht Abfahrt und Ankunft', () {
     final e = _entry(
       start: _l(12, 16),
       end: _l(12, 18),
@@ -84,11 +84,11 @@ void main() {
       last: _l(12, 21, 30),
     );
     final rows = calendarEntryTimeRows(e, day: DateTime(2026, 7, 12));
-    expect(_texts(rows), ['13:00', '– 21:30']);
-    expect(rows.map((r) => r.semanticsLabel), ['13:00', 'bis 21:30']);
+    expect(_texts(rows), ['16:00', '18:00']);
+    expect(rows.map((r) => r.semanticsLabel), ['16:00', 'bis 18:00']);
   });
 
-  test('nur frühere Abfahrt: Ende der Terminzeile ist das Ende', () {
+  test('nur frühere Abfahrt: Terminzeit bleibt', () {
     final e = _entry(
       start: _l(12, 16),
       end: _l(12, 18),
@@ -96,18 +96,17 @@ void main() {
       last: _l(12, 17),
     );
     expect(_texts(calendarEntryTimeRows(e, day: DateTime(2026, 7, 12))), [
-      '13:00',
-      '– 18:00',
+      '16:00',
+      '18:00',
     ]);
   });
 
-  test('eintägig ohne Ablaufplan: Beginn und Ende mit Strich', () {
+  test('eintägig ohne Ablaufplan: Beginn und Ende', () {
     final e = _entry(start: _l(12, 16), end: _l(12, 18));
     expect(_texts(calendarEntryTimeRows(e, day: DateTime(2026, 7, 12))), [
       '16:00',
-      '– 18:00',
+      '18:00',
     ]);
-    expect(calendarEntryHasTravelTimes(e), isFalse);
   });
 
   test('Ablaufplan innerhalb der Konzertzeit: unverändert', () {
@@ -119,7 +118,7 @@ void main() {
     );
     expect(_texts(calendarEntryTimeRows(e, day: DateTime(2026, 7, 12))), [
       '16:00',
-      '– 18:00',
+      '18:00',
     ]);
   });
 
@@ -141,7 +140,7 @@ void main() {
     final e = _entry(start: _l(12, 20), end: _l(13));
     expect(_texts(calendarEntryTimeRows(e, day: DateTime(2026, 7, 12))), [
       '20:00',
-      '– 24:00',
+      '24:00',
     ]);
   });
 }

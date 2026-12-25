@@ -19,7 +19,7 @@ class CalendarTimeRow {
 
   final CalendarTimeRowKind kind;
 
-  /// Angezeigter Text, z. B. „09:15“, „– 18:00“, „Start“ oder „ganztägig“.
+  /// Angezeigter Text, z. B. „09:15“, „Start“ oder „ganztägig“.
   final String text;
 
   /// Text für VoiceOver; leer, wenn die Zeile nichts Eigenes beiträgt.
@@ -40,27 +40,6 @@ const String kCalendarAllDayLabel = 'ganztägig';
 const String kCalendarMultiDayStartLabel = 'Start';
 const String kCalendarMultiDayEndLabel = 'Ende';
 
-/// Zeigt die Zeitspalte Reisezeiten (Abfahrt, Ankunft) für [entry]?
-///
-/// Nur bei mehrtägigen Terminen oder wenn der erste Ablaufplan-Punkt vor dem
-/// Beginn bzw. der letzte nach dem Ende der Terminzeile liegt.
-bool calendarEntryHasTravelTimes(CalendarEntry entry) {
-  if (entry.type == CalendarEntryType.breakType) return false;
-  final span = calendarEntrySpan(entry);
-  if (span.isMultiDay) return true;
-  final departure = span.departure;
-  final arrival = span.arrival;
-  final start = entry.startTime.toLocal();
-  final end = entry.endTime.toLocal();
-  final earlier =
-      departure != null && _minute(departure).isBefore(_minute(start));
-  final later = arrival != null && _minute(arrival).isAfter(_minute(end));
-  return earlier || later;
-}
-
-DateTime _minute(DateTime t) =>
-    DateTime(t.year, t.month, t.day, t.hour, t.minute);
-
 String _hm(DateTime local) => AppDateTime.formatLocalHourMinute(local);
 
 /// Uhrzeit des Endes; genau 00:00 nach dem Beginn erscheint als „24:00“.
@@ -76,7 +55,7 @@ const CalendarTimeRow _allDayRow = CalendarTimeRow(
   semanticsLabel: kCalendarAllDayLabel,
 );
 
-/// Zeilen „09:00“ und „– 10:30“ eines Zeitraums an einem Tag.
+/// Zeilen „09:00“ und „10:30“ eines Zeitraums an einem Tag.
 List<CalendarTimeRow> _rangeRows(DateTime start, DateTime end) {
   final from = _hm(start);
   final to = _endHm(end, start);
@@ -97,7 +76,7 @@ List<CalendarTimeRow> _rangeRows(DateTime start, DateTime end) {
     ),
     CalendarTimeRow(
       kind: CalendarTimeRowKind.end,
-      text: '– $to',
+      text: to,
       semanticsLabel: 'bis $to',
     ),
   ];
@@ -105,13 +84,13 @@ List<CalendarTimeRow> _rangeRows(DateTime start, DateTime end) {
 
 /// Zeilen der Zeitspalte eines Termins.
 ///
-/// Maßgeblich ist der ganze Zeitraum: früheste Zeit aus Beginn und erstem
-/// Ablaufplan-Punkt (Abfahrt) bis späteste aus Ende und letztem
-/// Ablaufplan-Punkt (Ankunft). Konzertbeginn und -ende erscheinen nicht
-/// zusätzlich.
+/// Eintägige Termine zeigen Beginn und Ende des Termins; Abfahrt und Ankunft
+/// stehen im Ablaufplan. Bei mehrtägigen Terminen zählt der ganze Zeitraum:
+/// früheste Zeit aus Beginn und erstem Ablaufplan-Punkt bis späteste aus Ende
+/// und letztem Ablaufplan-Punkt.
 ///
 /// * Ohne Uhrzeit (Beginn 00:00): „ganztägig“.
-/// * An einem Tag: „09:00“ und darunter „– 10:30“.
+/// * An einem Tag: „09:00“ und darunter „10:30“.
 /// * Mehrtägig wie in anderen Kalendern: am ersten Tag die Startzeit mit
 ///   „Start“, am letzten Tag die Endzeit mit „Ende“ (genau 00:00 des
 ///   Folgetags als „24:00“), dazwischen „ganztägig“.
@@ -127,7 +106,11 @@ List<CalendarTimeRow> calendarEntryTimeRows(
 
   final span = calendarEntrySpan(entry);
   final hasClock = calendarStartHasClockTime(span.start);
-  if (!span.isMultiDay || day == null) {
+  if (!span.isMultiDay) {
+    if (!calendarEntryHasClockTime(entry)) return const [_allDayRow];
+    return _rangeRows(entry.startTime.toLocal(), entry.endTime.toLocal());
+  }
+  if (day == null) {
     if (!hasClock) return const [_allDayRow];
     return _rangeRows(span.start, span.end);
   }

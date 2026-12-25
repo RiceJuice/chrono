@@ -131,9 +131,7 @@ void main() {
     expect(calendarEntryTimeRangeText(_noClock), 'ganztägig');
   });
 
-  testWidgets('eintägig ohne Ablaufplan: Beginn und Ende mit Strich', (
-    tester,
-  ) async {
+  testWidgets('eintägig ohne Ablaufplan: Beginn und Ende', (tester) async {
     final entry = CalendarEntry(
       id: 's',
       eventName: 'Probe',
@@ -144,6 +142,6 @@ void main() {
     );
     await _pump(tester, TimeColumn(entry: entry, day: DateTime(2026, 7, 12)));
     expect(find.text('16:00'), findsOneWidget);
-    expect(find.text('– 18:00'), findsOneWidget);
+    expect(find.text('18:00'), findsOneWidget);
   });
 }

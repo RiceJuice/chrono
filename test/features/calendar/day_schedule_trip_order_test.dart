@@ -49,7 +49,7 @@ void main() {
     expect(ids(DateTime(2026, 7, 12), [noon, trip]), ['trip', 'noon']);
   });
 
-  test('eintägiges Konzert mit Abfahrt mittags steht ab der Abfahrt', () {
+  test('eintägiges Konzert steht an seinem Beginn, nicht an der Abfahrt', () {
     // Konzert 18:30, Ablaufplan ab 12:05 (Mittagessen, Abfahrt 13:00).
     final concert = _e(
       'konzert',
@@ -62,8 +62,8 @@ void main() {
     final lesson = _e('vormittag', _l(10, 11, 20), _l(10, 12, 5));
     expect(ids(DateTime(2026, 7, 10), [dinner, concert, lesson]), [
       'vormittag',
-      'konzert',
       'abend',
+      'konzert',
     ]);
   });
 }
