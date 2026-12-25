@@ -1,4 +1,5 @@
 import 'package:chronoapp/core/theme/app_theme.dart';
+import 'package:chronoapp/core/widgets/app_smooth_event_modal_sheet.dart';
 import 'package:chronoapp/features/calendar/domain/preview/calendar_settings_kind.dart';
 import 'package:chronoapp/features/calendar/presentation/providers/calendar_providers.dart';
 import 'package:chronoapp/features/calendar/presentation/widgets/calendar_header/calendar_filter_bottom_sheet.dart';
@@ -222,6 +223,99 @@ void main() {
       await tester.pump();
       expect(find.text('Giehl · Bass'), findsOneWidget);
       expect(button().onPressed, isNull);
+    });
+  });
+
+  group('Wegwischen', () {
+    Future<void> open(WidgetTester tester, {required double height}) async {
+      await _pump(
+        tester,
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => AppSmoothModalSheet.showFitted<void>(
+              context: context,
+              builder: (_) => _sheet,
+            ),
+            child: const Text('Öffnen'),
+          ),
+        ),
+      );
+      tester.view.physicalSize = Size(430, height);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Öffnen'));
+      await tester.pumpAndSettle();
+      expect(find.text('Kalender-Ansicht'), findsOneWidget);
+    }
+
+    ScrollPosition position(WidgetTester tester) => tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byType(CalendarFilterBottomSheet),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position;
+
+    testWidgets('schließt das Fenster ohne Scrollinhalt', (tester) async {
+      await open(tester, height: 1000);
+      expect(position(tester).maxScrollExtent, 0);
+      await tester.fling(find.text('Chor'), const Offset(0, 200), 1000);
+      await tester.pumpAndSettle();
+      expect(find.text('Kalender-Ansicht'), findsNothing);
+      expect(find.text('Öffnen'), findsOneWidget);
+    });
+
+    testWidgets('schließt auch bei scrollbarem Inhalt vom oberen Rand', (
+      tester,
+    ) async {
+      await open(tester, height: 600);
+      expect(position(tester).maxScrollExtent, greaterThan(0));
+      await tester.fling(find.text('Chor'), const Offset(0, 200), 1000);
+      await tester.pumpAndSettle();
+      expect(find.text('Kalender-Ansicht'), findsNothing);
+    });
+
+    testWidgets('langsames Ziehen über ein Drittel schließt', (tester) async {
+      await open(tester, height: 600);
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('Chor')),
+      );
+      for (var i = 0; i < 30; i++) {
+        await gesture.moveBy(const Offset(0, 10));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await tester.pump(const Duration(seconds: 1));
+      await gesture.up(timeStamp: const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.text('Kalender-Ansicht'), findsNothing);
+    });
+
+    testWidgets('kurzes langsames Ziehen schließt nicht', (tester) async {
+      await open(tester, height: 600);
+      await tester.timedDrag(
+        find.text('Chor'),
+        const Offset(0, 60),
+        const Duration(seconds: 1),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Kalender-Ansicht'), findsOneWidget);
+    });
+
+    testWidgets('gescrollter Inhalt scrollt zuerst zurück', (tester) async {
+      await open(tester, height: 600);
+      position(tester).jumpTo(position(tester).maxScrollExtent);
+      await tester.pumpAndSettle();
+      final before = position(tester).pixels;
+      await tester.timedDrag(
+        find.text('Farben anpassen'),
+        const Offset(0, 40),
+        const Duration(seconds: 1),
+      );
+      await tester.pumpAndSettle();
+      expect(position(tester).pixels, lessThan(before));
+      expect(find.text('Fertig'), findsOneWidget);
     });
   });
 

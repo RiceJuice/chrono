@@ -3,6 +3,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:chronoapp/core/haptics/app_haptics.dart';
 import 'package:chronoapp/core/widgets/app_modal_sheet.dart';
+import 'package:chronoapp/core/widgets/app_smooth_event_modal_sheet.dart';
 import 'package:chronoapp/features/calendar/live_activity/presentation/schedule_live_activity_deep_link_pending.dart';
 import 'package:chronoapp/features/calendar/live_activity/presentation/schedule_live_activity_open_request_provider.dart';
 import 'package:chronoapp/features/calendar/presentation/pages/calendar_search_page.dart';
@@ -85,10 +86,8 @@ class _CalendarPageState extends ConsumerState<CalendarPage>
 
   Future<void> _openCalendarFilters() async {
     HapticFeedback.heavyImpact();
-    await AppModalSheet.show<void>(
+    await AppSmoothModalSheet.showFitted<void>(
       context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
       builder: (_) => const CalendarFilterBottomSheet(
         mode: CalendarFilterBottomSheetMode.calendarSettings,
       ),

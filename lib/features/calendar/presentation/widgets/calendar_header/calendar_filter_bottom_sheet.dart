@@ -57,6 +57,7 @@ class CalendarFilterBottomSheet extends ConsumerWidget {
             20,
           ),
           child: SingleChildScrollView(
+            primary: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,

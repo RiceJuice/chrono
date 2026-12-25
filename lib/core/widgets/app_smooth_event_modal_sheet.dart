@@ -9,6 +9,32 @@ import 'package:smooth_sheets/smooth_sheets.dart';
 abstract final class AppSmoothModalSheet {
   AppSmoothModalSheet._();
 
+  /// Fenster in Inhaltshöhe, das sich auch aus gescrolltem Inhalt heraus nach
+  /// unten wegwischen lässt: Am oberen Rand bewegt der Finger das Sheet.
+  ///
+  /// Der Inhalt von [builder] muss seinen Scrollbereich mit `primary: true`
+  /// anlegen, damit Scrollen und Wegwischen zusammenarbeiten.
+  static Future<T?> showFitted<T>({
+    required BuildContext context,
+    required WidgetBuilder builder,
+  }) {
+    AppModalSheetTracker.retainMainNavigationHidden();
+    return showModalSheet<T>(
+      context: context,
+      useRootNavigator: true,
+      swipeDismissible: true,
+      barrierColor: Colors.black54,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      transitionDuration: kAppModalSheetMotion.duration,
+      transitionCurve: kAppModalSheetMotion.curve,
+      swipeDismissSensitivity: appFittedModalSwipeDismissSensitivity(),
+      viewportPadding: EdgeInsets.only(top: appSheetTopOffset(context)),
+      builder: (ctx) => AppModalSheetMediaScope(
+        child: _AppFittedSmoothSheet(child: Builder(builder: builder)),
+      ),
+    ).whenComplete(AppModalSheetTracker.releaseMainNavigationHidden);
+  }
+
   static Future<T?> show<T>({
     required BuildContext context,
     required Widget Function(BuildContext context) builder,
@@ -49,6 +75,89 @@ abstract final class AppSmoothModalSheet {
   }
 }
 
+class _AppFittedSmoothSheet extends StatefulWidget {
+  const _AppFittedSmoothSheet({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_AppFittedSmoothSheet> createState() => _AppFittedSmoothSheetState();
+}
+
+class _AppFittedSmoothSheetState extends State<_AppFittedSmoothSheet> {
+  final SheetScrollController _scrollController = SheetScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Sheet(
+      physics: const EventModalSheetPhysics(),
+      scrollConfiguration: const SheetScrollConfiguration(
+        scrollSyncMode: SheetScrollHandlingBehavior.onlyFromTop,
+      ),
+      decoration: const MaterialSheetDecoration(
+        size: SheetSize.fit,
+        color: Colors.transparent,
+        clipBehavior: Clip.none,
+      ),
+      child: MediaQuery.removePadding(
+        context: context,
+        removeTop: true,
+        child: AppModalSheetChrome(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const _SheetDragHandle(),
+              Flexible(
+                child: SheetScrollable(
+                  controller: _scrollController,
+                  child: widget.child,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Griff wie bei [showModalBottomSheet] mit `showDragHandle: true`.
+class _SheetDragHandle extends StatelessWidget {
+  const _SheetDragHandle();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      label: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      container: true,
+      button: true,
+      onTap: () => Navigator.of(context).maybePop(),
+      child: SizedBox.square(
+        dimension: kMinInteractiveDimension,
+        child: Center(
+          child: Container(
+            width: 32,
+            height: 4,
+            decoration: BoxDecoration(
+              color:
+                  theme.bottomSheetTheme.dragHandleColor ??
+                  theme.colorScheme.onSurfaceVariant,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Event-Detail-Bottom-Sheet: ein koordinierter Scroll via [smooth_sheets].
 class AppSmoothEventModalSheet extends StatefulWidget {
   const AppSmoothEventModalSheet({
@@ -64,7 +173,8 @@ class AppSmoothEventModalSheet extends StatefulWidget {
     BuildContext context,
     ScrollController scrollController,
     ValueListenable<bool> isFullyExpanded,
-  ) builder;
+  )
+  builder;
 
   final Color? color;
   final double initialSize;
@@ -87,7 +197,8 @@ class _AppSmoothEventModalSheetState extends State<AppSmoothEventModalSheet> {
   SheetOffset get _compactSnap =>
       SheetOffset.proportionalToViewport(widget.initialSize);
 
-  SheetOffset get _initialSnap => widget.startExpanded ? _fullSnap : _compactSnap;
+  SheetOffset get _initialSnap =>
+      widget.startExpanded ? _fullSnap : _compactSnap;
 
   @override
   void initState() {

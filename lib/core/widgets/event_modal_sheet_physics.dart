@@ -25,9 +25,17 @@ SwipeDismissSensitivity appEventModalSwipeDismissSensitivity() {
   );
 }
 
+/// Schließen für Fenster in Inhaltshöhe: bewusstes Wischen nötig, also ein
+/// Wisch nach unten (etwa 0,75 Bildschirmhöhen pro Sekunde, wie bei
+/// Material-Sheets) oder Ziehen um mindestens ein Drittel der Fensterhöhe.
+SwipeDismissSensitivity appFittedModalSwipeDismissSensitivity() {
+  return const SwipeDismissSensitivity(
+    minFlingVelocityRatio: 0.75,
+    dismissalOffset: SheetOffset(0.67),
+  );
+}
+
 /// Scroll-Physik für den Event-Sheet-Inhalt — kein iOS-Bounce am oberen Rand.
 ScrollPhysics eventModalContentScrollPhysics(BuildContext context) {
-  return const ClampingScrollPhysics(
-    parent: AlwaysScrollableScrollPhysics(),
-  );
+  return const ClampingScrollPhysics(parent: AlwaysScrollableScrollPhysics());
 }
